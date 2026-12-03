@@ -1,0 +1,45 @@
+# Dipendenze e licenze
+
+> Regola (CLAUDE.md): solo librerie mature con licenza compatibile; ogni dipendenza è annotata qui con la licenza verificata.
+> Verifica: campo `license` del pacchetto installato (npm) e pagina NuGet. Aggiornare questo file a ogni dipendenza aggiunta.
+> Ultima verifica: 2026-12-03.
+
+## Backend (.NET 10 LTS)
+
+| Pacchetto | Versione | Licenza | Uso |
+|---|---|---|---|
+| .NET SDK / ASP.NET Core | 10.0 | MIT | Piattaforma applicativa |
+| Microsoft.EntityFrameworkCore.SqlServer | 10.0.15 | MIT | Accesso a SQL Server |
+| Microsoft.EntityFrameworkCore.Design | 10.0.15 | MIT | Migrazioni (solo sviluppo) |
+| Microsoft.Extensions.Hosting.WindowsServices | 10.0.15 | MIT | Worker come servizio Windows |
+| xunit, xunit.runner.visualstudio | 2.9.3, 3.1.4 | Apache-2.0 | Test |
+| Microsoft.NET.Test.Sdk | 17.14.1 | MIT | Test |
+| Microsoft.AspNetCore.Mvc.Testing | 10.0.15 | MIT | Test di integrazione dell'API |
+| coverlet.collector | 6.0.4 | MIT | Copertura dei test |
+
+I pacchetti Microsoft sono fissati alla serie **10.0.x** (le versioni 11.x sono per .NET 11).
+
+## Frontend
+
+| Pacchetto | Versione | Licenza | Uso |
+|---|---|---|---|
+| react, react-dom | 19.3.1 | MIT | Interfaccia |
+| @tanstack/react-query | 5.108.4 | MIT | Dati dal server, cache |
+| @tanstack/react-table | 9.3.1 | MIT | Tabelle |
+| radix-ui | 1.8.1 | MIT | Componenti accessibili (base di shadcn/ui) |
+| shadcn | 4.24.0 | MIT | Componenti shadcn/ui (stile `radix-nova`) e loro CSS |
+| class-variance-authority | 0.7.1 | Apache-2.0 | Varianti dei componenti |
+| cn | 0.5.2 | MIT | Unione delle classi Tailwind (progetto shadcn-ui) |
+| tw-animate-css | 1.4.0 | MIT | Animazioni dei componenti |
+| lucide-react | 1.87.0 | ISC | Icone (vedi nota) |
+| @fontsource/poppins | 5.3.0 | OFL-1.1 (font) | Font Poppins, solo caratteri latini |
+| tailwindcss, @tailwindcss/vite | 4.3.5 | MIT | Stili (sviluppo) |
+| vite, @vitejs/plugin-react | 8.4.1, 6.3.1 | MIT | Build (sviluppo) |
+| typescript | 7.0.2 | Apache-2.0 | Linguaggio (sviluppo) |
+| oxlint | 1.96.0 | MIT | Controllo del codice (sviluppo) |
+| @types/* | — | MIT | Tipi (sviluppo) |
+
+## Note
+- **Icone**: il design system Consulens usa Remix Icon (licenza Apache-2.0). shadcn/ui installa Lucide (ISC). Da decidere quando si costruisce l'interfaccia: Remix Icon per coerenza con la Piattaforma oppure Lucide.
+- **Quasimoda** (titoli): la Piattaforma la ospita in locale; licenza per il Hub da verificare (UI_UX_GUIDELINES). Fino ad allora i titoli usano Poppins.
+- Strumenti usati solo una volta per generare file (`create-vite`, CLI `shadcn init`) non sono dipendenze dell'applicazione.

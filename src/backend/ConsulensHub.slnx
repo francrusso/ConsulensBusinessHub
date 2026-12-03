@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/ConsulensHub.Api/ConsulensHub.Api.csproj" />
+    <Project Path="src/ConsulensHub.Core/ConsulensHub.Core.csproj" />
+    <Project Path="src/ConsulensHub.Worker/ConsulensHub.Worker.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/ConsulensHub.Tests/ConsulensHub.Tests.csproj" />
+  </Folder>
+</Solution>

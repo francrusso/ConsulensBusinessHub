@@ -12,6 +12,7 @@ Prima della produzione della Fase 1: testo della politica di conservazione (D-06
 3. `docs/OPEN_ISSUES.md` — criticità aperte
 4. `docs/ROADMAP.md` — ordine di analisi e fasi
 5. Il documento specifico del modulo su cui si lavora
+6. `docs/DEVELOPMENT.md` — struttura del codice, avvio, comandi; `docs/DEPENDENCIES.md` — licenze
 
 ## Regole permanenti
 - Distinguere sempre: requisiti confermati, proposte AI, decisioni da prendere, funzionalità escluse, funzionalità future.
