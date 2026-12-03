@@ -129,7 +129,21 @@ dotnet ef migrations add <Nome> --project src/ConsulensHub.Core --startup-projec
 dotnet ef migrations script --idempotent --project src/ConsulensHub.Core --startup-project src/ConsulensHub.Core -o ../../publish/migrations.sql
 ```
 Lo script SQL idempotente si esegue sul database con l'utente dedicato alle migrazioni (SECURITY.md §5), mai con
-l'utente dell'applicazione.
+l'utente dell'applicazione. La prima migrazione è `InitialOrganization` (personale, team, micro team, audit, coda verso
+la Piattaforma, chiavi di idempotenza).
+
+Permessi dell'utente SQL dell'applicazione (SECURITY.md §4–5), da eseguire una volta per database:
+```sql
+ALTER ROLE db_datareader ADD MEMBER [<utente applicazione>];
+ALTER ROLE db_datawriter ADD MEMBER [<utente applicazione>];
+DENY UPDATE, DELETE ON dbo.AuditLog TO [<utente applicazione>];   -- audit in sola aggiunta
+```
+
+## Organizzazione (API)
+Personale, team e micro team sono sotto `/api/v1/staff`, `/teams`, `/micro-teams`, audit in `/api/v1/audit`
+(API_SPECIFICATION §1). Ogni modifica scrive la voce di audit nella stessa transazione; le modifiche ai micro team mettono in
+coda (`PlatformSyncOutbox`) il messaggio per la Piattaforma, inviato dal Worker (da sviluppare). Le modifiche richiedono
+`If-Match` con la versione letta e l'intestazione anti-CSRF; le creazioni accettano `Idempotency-Key`.
 
 ## Regole di lavoro
 - Prima di scrivere codice di un modulo: requisiti approvati in `docs/DECISIONS.md` (Fase 1: D-080).

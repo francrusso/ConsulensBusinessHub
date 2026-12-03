@@ -19,7 +19,7 @@ Tre interfacce:
 | Versione | nel percorso (`/v1`); un cambio incompatibile crea `/v2` |
 | Errori | [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) `application/problem+json` con `type`, `title`, `status`, `detail`, `traceId` |
 | Paginazione | a cursore: `?cursor=…&limit=…` (max 100); risposta `{ "items": [...], "nextCursor": "…" \| null }` |
-| Concorrenza | le risorse modificabili espongono `ETag` (da `RowVersion`); le modifiche richiedono `If-Match`, altrimenti `428`; conflitto `412` |
+| Concorrenza | le risorse modificabili espongono `ETag` (da `Version`, es. `"3"`) e il campo `version`; le modifiche richiedono `If-Match`, altrimenti `428`; conflitto `412` |
 | Idempotenza | ogni `POST` che crea o invia accetta `Idempotency-Key` (UUID); la stessa chiave restituisce la stessa risposta per 24 h |
 | Tracciamento | `traceparent` (W3C) propagato fino alle chiamate verso la Piattaforma |
 | Audit | ogni scrittura produce una voce in `AuditLog`; ogni lettura di scheda/profilo fiscale una voce in `AccessLog` (D-025) |
@@ -83,6 +83,12 @@ Esempio (intestazione, abbreviato):
 | `GET/POST /api/v1/staff`, `PATCH /api/v1/staff/{id}` | Personale (abilita, disabilita, segna "uscito") | REQ-ORG-001, D-077 |
 | `GET/POST /api/v1/teams`, `PATCH /api/v1/teams/{id}`, `PUT /api/v1/teams/{id}/members` | Team e componenti | REQ-ORG-002 |
 | `GET/POST /api/v1/micro-teams`, `PATCH /api/v1/micro-teams/{id}`, `PUT /api/v1/micro-teams/{id}/members` | Micro team; ogni modifica va in outbox verso la Piattaforma | REQ-ORG-003, D-022 |
+
+Regole implementate (Fase 1):
+- `PATCH /staff/{id}`: `displayName`, `isActive`, `isSuperAdmin` (solo un Super Amministratore; resta sempre almeno un Super Amministratore attivo); `hasLeft: true` registra l'uscita (D-077), da sola e senza ritorno. Disattivazione o uscita: fine delle appartenenze a team e micro team e revoca prioritaria verso la Piattaforma; rifiutata (`409`) per il commercialista di un micro team attivo finché i suoi clienti non sono riassegnati.
+- `PATCH /micro-teams/{id}`: `name`, oppure `isActive: false` (disattivazione, non reversibile). `PUT .../members`: `{ "taxAnalystStaffUserIds": [...] }`; il commercialista non può essere anche tax analyst; un commercialista guida un solo micro team attivo.
+- `PUT /teams/{id}/members`: `{ "staffUserIds": [...] }`, solo persone attive; lo storico resta (`FromDate`/`ToDate`).
+- Errori: `404`, `409` (regola), `412` (versione superata), `422` (dati non validi), `428` (`If-Match` mancante), con `detail` in italiano da mostrare all'utente.
 | `GET /api/v1/roles`, `PUT /api/v1/roles/{id}/permissions` | Permessi granulari | REQ-ORG-004, 005 |
 | `GET /api/v1/audit?entityType=&entityId=&cursor=` | Consultazione audit (sola lettura) | REQ-ORG-006 |
 | `GET /api/v1/integrations/status` | Stato di outbox, sincronizzazioni, ultimi errori | D-078 |
@@ -112,8 +118,8 @@ Da sviluppare nella Piattaforma (D-079). Usate **solo** dal backend del Hub.
 | Metodo e percorso | Scopo | Effetti nella Piattaforma |
 |---|---|---|
 | `PUT /api/hub/v1/customers/{customerId}/advisor` | Imposta il commercialista: `{ "advisorId": 567, "requestedBy": "email@…" }` | aggiorna `AssegnazioniConsulente`; aggiorna il campo commercialista in ActiveCampaign (D-016, fino alla dismissione di AC) |
-| `PUT /api/hub/v1/micro-teams/{microTeamId}` | Composizione del micro team: `{ "advisorId": 567, "memberUserIds": [ … ], "version": 12 }` | visibilità dei clienti estesa ai componenti (D-022); `version` crescente: una versione vecchia viene ignorata |
-| `DELETE /api/hub/v1/micro-teams/{microTeamId}/members/{userId}` | Revoca immediata di un componente (priorità, D-022) | |
+| `PUT /api/hub/v1/micro-teams/{microTeamId}` | Composizione del micro team: `{ "advisorId": 567, "memberEmails": [ … ], "isActive": true, "version": 12 }` (tax analyst per email: proposta D-086) | visibilità dei clienti estesa ai componenti (D-022); `version` crescente: una versione vecchia viene ignorata |
+| `DELETE /api/hub/v1/micro-teams/{microTeamId}/members/{email}` | Revoca immediata di un componente (priorità, D-022) | |
 | `GET /api/hub/v1/micro-teams` | Stato attuale, per la riconciliazione periodica | |
 
 Errori: `404` cliente o consulente inesistente, `409` versione superata, `422` dati non validi. Gli errori temporanei (`5xx`, timeout) vengono ripetuti dall'outbox con attese crescenti; dopo i tentativi massimi notifica agli amministratori (D-078).

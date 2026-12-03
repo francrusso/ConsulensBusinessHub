@@ -94,13 +94,13 @@ Vista ridotta per la ricerca globale: CustomerId, nome, cognome, denominazione, 
 
 ## B. Database del Hub (`ConsulensHub`)
 
-Convenzioni: chiavi `uniqueidentifier` (sequenziali), `CreatedAt`/`UpdatedAt` UTC, `RowVersion` per la concorrenza ottimistica, cancellazione **logica** (`DeletedAt`) dove serve recuperabilità, nessuna cancellazione fisica di dati di persone uscite (D-077).
+Convenzioni: chiavi `uniqueidentifier` (sequenziali), `CreatedAt`/`UpdatedAt` UTC, `Version` (intero che cresce a ogni modifica) per la concorrenza ottimistica, cancellazione **logica** (`DeletedAt`) dove serve recuperabilità, nessuna cancellazione fisica di dati di persone uscite (D-077).
 
 ### B.1 Personale e accessi
 | Tabella | Colonne principali | Note |
 |---|---|---|
 | `StaffUsers` | Id, GoogleSubject (unique), Email (unique), DisplayName, IsActive, IsSuperAdmin, LeftAt | Login Google Workspace (D-023); `LeftAt` = "uscito", mai cancellato (D-077) |
-| `Teams` | Id, Name, Kind (`Operational`, `MarketingSupport`, `Administrative`, `Sales`, `Custom`) | D-018, configurabili |
+| `Teams` | Id, Name (unique), Kind (`Operational`, `MarketingSupport`, `Administrative`, `Sales`, `Custom`), IsActive | D-018, configurabili |
 | `TeamMemberships` | TeamId, StaffUserId, FromDate, ToDate | storico dei cambi team (D-078) |
 | `Roles`, `Permissions`, `RolePermissions`, `StaffUserRoles` | | permessi granulari configurati aperti (D-024, D-025) |
 
@@ -109,7 +109,8 @@ Convenzioni: chiavi `uniqueidentifier` (sequenziali), `CreatedAt`/`UpdatedAt` UT
 |---|---|---|
 | `MicroTeams` | Id, Name, AdvisorStaffUserId, AdvisorPlatformUserId, IsActive | il commercialista è sia utente del Hub sia `CONS_USER` della Piattaforma |
 | `MicroTeamMembers` | MicroTeamId, StaffUserId, Role (`Advisor`, `TaxAnalyst`), FromDate, ToDate | storico |
-| `PlatformSyncOutbox` | Id, Kind (`MicroTeamChanged`, `AdvisorChanged`), PayloadJson, IdempotencyKey (unique), Status, Attempts, NextAttemptAt, LastError | invio alla Piattaforma via API con tentativi crescenti (D-022, D-078); revoche con priorità |
+| `PlatformSyncOutbox` | Id, Kind (`MicroTeamChanged`, `MicroTeamMemberRevoked`, `AdvisorChanged`), PayloadJson, IdempotencyKey (unique), Priority, Status, Attempts, NextAttemptAt, LastError | invio alla Piattaforma via API con tentativi crescenti (D-022, D-078); revoche con priorità; scritto nella stessa transazione della modifica |
+| `IdempotencyRecords` | StaffUserId + Key (chiave), Request, StatusCode, ResponseJson, CreatedAt | risposte memorizzate per `Idempotency-Key` (24 h, API_SPECIFICATION) |
 
 ### B.3 Note e contatti sul cliente
 | Tabella | Colonne principali | Note |

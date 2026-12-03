@@ -1,3 +1,4 @@
+using ConsulensHub.Core.Modules.Audit;
 using ConsulensHub.Core.Modules.Organization;
 using ConsulensHub.Core.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -14,7 +15,7 @@ public sealed class StaffDirectoryTests
         .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
     private readonly FakeTimeProvider _clock = new(new DateTimeOffset(2026, 12, 3, 9, 0, 0, TimeSpan.Zero));
 
-    private StaffDirectory Directory(string? bootstrap = null) => new(_db,
+    private StaffDirectory Directory(string? bootstrap = null) => new(_db, new AuditTrail(_db, _clock),
         Options.Create(new StaffAccessOptions { AllowedDomains = [Domain], BootstrapSuperAdminEmail = bootstrap }),
         _clock, NullLogger<StaffDirectory>.Instance);
 

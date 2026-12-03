@@ -1,11 +1,15 @@
 using ConsulensHub.Api.Auth;
 using ConsulensHub.Api.Infrastructure;
+using ConsulensHub.Api.Organization;
 using ConsulensHub.Core;
 using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddProblemDetails();          // errors as RFC 9457 (docs/API_SPECIFICATION.md)
+builder.Services.AddExceptionHandler<HubExceptionHandler>();
+builder.Services.ConfigureHttpJsonOptions(options =>
+    options.SerializerOptions.Converters.Add(new System.Text.Json.Serialization.JsonStringEnumConverter()));
 builder.Services.AddHealthChecks();
 builder.Services.AddHubCore(builder.Configuration);
 builder.Services.AddHubAuthentication(builder.Configuration, builder.Environment);
@@ -45,6 +49,8 @@ app.MapHealthChecks("/health");
 var api = app.MapGroup("/api/v1").RequireAuthorization();
 api.MapGet("/ping", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapAuthEndpoints(api);
+api.MapOrganizationEndpoints();
+api.MapAuditEndpoints();
 
 // Unknown /api paths return 404; every other path serves the SPA.
 app.MapFallback("/api/{**path}", () => Results.Problem(statusCode: StatusCodes.Status404NotFound));

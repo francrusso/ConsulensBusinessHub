@@ -34,11 +34,11 @@ public sealed class HubApiFactory : WebApplicationFactory<Program>
         });
     }
 
-    public async Task<StaffUser> AddStaffAsync(string email)
+    public async Task<StaffUser> AddStaffAsync(string email, bool isSuperAdmin = false)
     {
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<HubDbContext>();
-        var staff = StaffUser.Create(email, "Mario Rossi");
+        var staff = StaffUser.Create(email, "Mario Rossi", isSuperAdmin);
         db.StaffUsers.Add(staff);
         await db.SaveChangesAsync();
         return staff;

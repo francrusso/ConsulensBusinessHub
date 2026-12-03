@@ -727,6 +727,13 @@ Già decisi altrove: dipendente assente (D-075), cliente con abbonamento scaduto
 - Decisione: codice e documentazione del Hub nel repo `~/Desktop/coding/ConsulensBusinessHub`, pubblicato su GitHub come **`francrusso/ConsulensBusinessHub`** (account personale; lasciato lì per scelta dell'utente, non in `Goodware-Systems`). Il repository deve restare **privato** (contiene indirizzi interni e la descrizione di problemi di sicurezza dei sistemi esistenti).
 - Conseguenze: un eventuale trasferimento a `Goodware-Systems` si fa da GitHub (Settings › Transfer ownership) senza cambiare nulla in locale.
 
+### D-086 — Identificare i tax analyst verso la Piattaforma per email
+- Stato: **PROPOSTA AI — da decidere**
+- Data: 2026-12-03
+- Contesto: la specifica approvata (D-083) invia alla Piattaforma `memberUserIds` (id utente della Piattaforma). Ma oggi i tax analyst usano l'account del commercialista e non hanno un account proprio (D-021, OI-26 accettato): non esiste un id da inviare.
+- Proposta: il Hub invia la composizione con il commercialista per id Piattaforma (`advisorId`) e i tax analyst per **email aziendale** (`memberEmails`); la Piattaforma li abbina per email quando avranno un account proprio. Implementato così nella coda verso la Piattaforma; il formato finale si fissa quando si sviluppa l'API della Piattaforma (D-079).
+- Alternativa: inviare solo il commercialista finché i tax analyst non hanno account propri.
+
 ---
 
 ## Proposte AI in attesa di decisione

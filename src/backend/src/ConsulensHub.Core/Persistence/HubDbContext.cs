@@ -1,4 +1,7 @@
+using ConsulensHub.Core.Modules.Audit;
+using ConsulensHub.Core.Modules.Idempotency;
 using ConsulensHub.Core.Modules.Organization;
+using ConsulensHub.Core.Modules.PlatformSync;
 using Microsoft.EntityFrameworkCore;
 
 namespace ConsulensHub.Core.Persistence;
@@ -10,6 +13,11 @@ namespace ConsulensHub.Core.Persistence;
 public sealed class HubDbContext(DbContextOptions<HubDbContext> options) : DbContext(options)
 {
     public DbSet<StaffUser> StaffUsers => Set<StaffUser>();
+    public DbSet<Team> Teams => Set<Team>();
+    public DbSet<MicroTeam> MicroTeams => Set<MicroTeam>();
+    public DbSet<AuditEntry> AuditLog => Set<AuditEntry>();
+    public DbSet<PlatformSyncMessage> PlatformSyncOutbox => Set<PlatformSyncMessage>();
+    public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

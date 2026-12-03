@@ -1,3 +1,4 @@
+using ConsulensHub.Core.Modules.Audit;
 using ConsulensHub.Core.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -21,7 +22,7 @@ public enum SignInOutcome
 public sealed record SignInDecision(SignInOutcome Outcome, StaffUser? Staff = null);
 
 /// <summary>Decides who may use the Hub (REQ-ORG-001, D-023).</summary>
-public sealed class StaffDirectory(HubDbContext db, IOptions<StaffAccessOptions> options, TimeProvider clock, ILogger<StaffDirectory> logger)
+public sealed class StaffDirectory(HubDbContext db, AuditTrail audit, IOptions<StaffAccessOptions> options, TimeProvider clock, ILogger<StaffDirectory> logger)
 {
     public async Task<SignInDecision> SignInAsync(GoogleIdentity identity, CancellationToken ct = default)
     {
@@ -64,6 +65,7 @@ public sealed class StaffDirectory(HubDbContext db, IOptions<StaffAccessOptions>
 
         var staff = StaffUser.Create(email, displayName, isSuperAdmin: true);
         db.StaffUsers.Add(staff);
+        audit.Record(null, "staff.bootstrap_super_admin", "StaffUser", staff.Id, after: staff.AuditView());
         logger.LogWarning("First Super Administrator created from StaffAccess:BootstrapSuperAdminEmail");
         return staff;
     }
