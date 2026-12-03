@@ -1,0 +1,35 @@
+const messages: Record<string, string> = {
+  domain: 'Puoi accedere solo con un account Google Workspace aziendale.',
+  unverified: "L'indirizzo email dell'account Google non è verificato.",
+  'not-enabled': 'Il tuo account non è abilitato al Business Hub. Chiedi a un amministratore di abilitarlo.',
+  disabled: 'Il tuo account è disattivato. Rivolgiti a un amministratore.',
+  'account-mismatch': 'Questo indirizzo è collegato a un altro account Google. Rivolgiti a un amministratore.',
+  failed: 'Accesso non riuscito. Riprova.',
+}
+
+export function LoginPage() {
+  const error = new URLSearchParams(window.location.search).get('error')
+  const returnUrl = window.location.pathname === '/login' ? '/' : window.location.pathname + window.location.search
+  const message = error ? (messages[error] ?? messages.failed) : null
+
+  return (
+    <main className="flex min-h-screen items-center justify-center p-6">
+      <section className="w-full max-w-sm rounded-xl border bg-card p-8 shadow-card">
+        <p className="text-xs tracking-[0.2em] text-muted-foreground">CONSULENS</p>
+        <h1 className="mb-6 text-2xl font-semibold">Business Hub</h1>
+        {message && (
+          <div role="alert" className="mb-5 rounded-md bg-danger p-3 text-sm text-danger-foreground">
+            {message}
+          </div>
+        )}
+        <a
+          href={`/api/v1/auth/login?returnUrl=${encodeURIComponent(returnUrl)}`}
+          className="inline-flex h-11 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-[#2058d8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        >
+          Accedi con Google
+        </a>
+        <p className="mt-4 text-xs text-muted-foreground">Usa il tuo account Google Workspace aziendale.</p>
+      </section>
+    </main>
+  )
+}

@@ -12,9 +12,14 @@
 | Microsoft.EntityFrameworkCore.SqlServer | 10.0.15 | MIT | Accesso a SQL Server |
 | Microsoft.EntityFrameworkCore.Design | 10.0.15 | MIT | Migrazioni (solo sviluppo) |
 | Microsoft.Extensions.Hosting.WindowsServices | 10.0.15 | MIT | Worker come servizio Windows |
+| Microsoft.AspNetCore.Authentication.OpenIdConnect | 10.0.15 | MIT | Login con Google Workspace |
+| Microsoft.Extensions.Options.ConfigurationExtensions | 10.0.15 | MIT | Lettura della configurazione |
+| dotnet-ef (strumento) | 10.0.15 | MIT | Migrazioni (solo sviluppo) |
 | xunit, xunit.runner.visualstudio | 2.9.3, 3.1.4 | Apache-2.0 | Test |
 | Microsoft.NET.Test.Sdk | 17.14.1 | MIT | Test |
 | Microsoft.AspNetCore.Mvc.Testing | 10.0.15 | MIT | Test di integrazione dell'API |
+| Microsoft.EntityFrameworkCore.InMemory | 10.0.15 | MIT | Database in memoria per i test |
+| Microsoft.Extensions.TimeProvider.Testing | 10.0.0 | MIT | Orologio controllabile nei test |
 | coverlet.collector | 6.0.4 | MIT | Copertura dei test |
 
 I pacchetti Microsoft sono fissati alla serie **10.0.x** (le versioni 11.x sono per .NET 11).

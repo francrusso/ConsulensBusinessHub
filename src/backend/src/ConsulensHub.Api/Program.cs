@@ -1,14 +1,27 @@
+using ConsulensHub.Api.Auth;
 using ConsulensHub.Api.Infrastructure;
 using ConsulensHub.Core;
+using Microsoft.AspNetCore.HttpOverrides;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddProblemDetails();          // errors as RFC 9457 (docs/API_SPECIFICATION.md)
 builder.Services.AddHealthChecks();
 builder.Services.AddHubCore(builder.Configuration);
+builder.Services.AddHubAuthentication(builder.Configuration, builder.Environment);
+builder.Services.AddHubAntiforgery(builder.Environment);
+
+// Behind the reverse proxy (D-061): trust forwarded scheme/IP only from the configured proxies.
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    foreach (var proxy in builder.Configuration.GetSection("ReverseProxy:KnownProxies").Get<string[]>() ?? [])
+        options.KnownProxies.Add(System.Net.IPAddress.Parse(proxy));
+});
 
 var app = builder.Build();
 
+app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 if (!app.Environment.IsDevelopment())
@@ -22,10 +35,16 @@ app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseHubAntiforgery();
+
 app.MapHealthChecks("/health");
 
-var api = app.MapGroup("/api/v1");
-api.MapGet("/ping", () => Results.Ok(new { status = "ok" }));
+// Every API endpoint requires a signed-in staff member unless marked AllowAnonymous.
+var api = app.MapGroup("/api/v1").RequireAuthorization();
+api.MapGet("/ping", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
+app.MapAuthEndpoints(api);
 
 // Unknown /api paths return 404; every other path serves the SPA.
 app.MapFallback("/api/{**path}", () => Results.Problem(statusCode: StatusCodes.Status404NotFound));

@@ -78,13 +78,58 @@ interfaccia. Per pubblicare solo il backend: `-p:SkipFrontend=true`.
   dotnet user-secrets set "ConnectionStrings:Hub" "<stringa di connessione al DB di sviluppo>"
   ```
 - Sul server si usano variabili d'ambiente (es. `ConnectionStrings__Hub`).
-- Senza la stringa `ConnectionStrings:Hub` l'applicazione parte comunque, ma senza database.
+- Senza la stringa `ConnectionStrings:Hub` l'applicazione parte comunque (controllo di salute, pagine), ma nessuno può accedere.
+
+## Accesso con Google Workspace (D-023)
+
+Il login usa OpenID Connect con Google. Serve un **client OAuth** creato da un amministratore di Google Workspace
+nella [Google Cloud Console](https://console.cloud.google.com/):
+
+1. Crea (o scegli) un progetto Google Cloud dell'organizzazione.
+2. **Google Auth Platform › Branding / Audience**: tipo di utenti **Interno** (solo account del dominio aziendale).
+3. **Clients › Create client** › tipo **Web application**, nome "Consulens Business Hub".
+4. **Authorized redirect URIs**:
+   - sviluppo: `http://localhost:5173/signin-google`
+   - test: `https://<indirizzo del Hub di test>/signin-google`
+   - produzione: `https://<indirizzo del Hub>/signin-google`
+5. Annota **Client ID** e **Client secret**: il secret **non va mai** in chat, email o nel repository.
+
+Configurazione in locale (user secrets, fuori dal repository):
+```bash
+cd src/backend/src/ConsulensHub.Api
+dotnet user-secrets init
+dotnet user-secrets set "Authentication:Google:ClientId" "<client id>"
+dotnet user-secrets set "Authentication:Google:ClientSecret" "<client secret>"
+dotnet user-secrets set "StaffAccess:AllowedDomains:0" "<dominio Google Workspace aziendale>"
+dotnet user-secrets set "StaffAccess:BootstrapSuperAdminEmail" "<email del primo Super Amministratore>"
+```
+Sul server le stesse chiavi diventano variabili d'ambiente con `__` (es. `Authentication__Google__ClientSecret`).
+
+Regole applicate (SECURITY.md §2, testate in `ConsulensHub.Tests`):
+- entra solo chi ha un account del dominio aziendale (claim `hd` di Google), email verificata, ed è **abilitato** nel
+  Hub (`StaffUsers`, attivo);
+- il primo Super Amministratore viene creato al suo primo accesso da `BootstrapSuperAdminEmail`, **solo finché non
+  esiste nessun Super Amministratore**;
+- sessione in cookie `HttpOnly`, `SameSite=Strict`, 60 minuti di inattività, massimo 8 ore; un utente disattivato
+  perde l'accesso entro un minuto;
+- senza `Authentication:Google:*` il pulsante di accesso risponde "non configurato"; senza `ConnectionStrings:Hub`
+  nessuno può accedere.
 
 ## Database
 - `ConsulensHub` (dati del Hub): in sviluppo un'istanza SQL Server di sviluppo (es. container Docker di SQL Server su
   Mac, oppure il DB `ConsulensHub_Test` sul .21 se raggiungibile in VPN). **Mai il database di produzione.**
 - Viste `hub.*` della Piattaforma (DATABASE_SCHEMA §A): si leggono dal DB `Consulens` di **test** con l'utente SQL
   dedicato in sola lettura.
+
+### Migrazioni
+Lo strumento `dotnet-ef` è nel manifesto degli strumenti del repository (`dotnet tool restore` la prima volta).
+```bash
+cd src/backend
+dotnet ef migrations add <Nome> --project src/ConsulensHub.Core --startup-project src/ConsulensHub.Core --output-dir Persistence/Migrations
+dotnet ef migrations script --idempotent --project src/ConsulensHub.Core --startup-project src/ConsulensHub.Core -o ../../publish/migrations.sql
+```
+Lo script SQL idempotente si esegue sul database con l'utente dedicato alle migrazioni (SECURITY.md §5), mai con
+l'utente dell'applicazione.
 
 ## Regole di lavoro
 - Prima di scrivere codice di un modulo: requisiti approvati in `docs/DECISIONS.md` (Fase 1: D-080).

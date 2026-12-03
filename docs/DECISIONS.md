@@ -721,6 +721,12 @@ Già decisi altrove: dipendente assente (D-075), cliente con abbonamento scaduto
 - Restano prima della produzione della Fase 1: testo della politica di conservazione (D-069), prova di ripristino.
 - Conseguenze: documenti di analisi della Fase 1 completi (D-080, D-082, D-083, D-084). Si può passare allo scaffolding del progetto e allo sviluppo della Fase 1.
 
+### D-085 — Repository del Business Hub
+- Stato: **CONFERMATO**
+- Data: 2026-12-03
+- Decisione: codice e documentazione del Hub nel repo `~/Desktop/coding/ConsulensBusinessHub`, pubblicato su GitHub come **`francrusso/ConsulensBusinessHub`** (account personale; lasciato lì per scelta dell'utente, non in `Goodware-Systems`). Il repository deve restare **privato** (contiene indirizzi interni e la descrizione di problemi di sicurezza dei sistemi esistenti).
+- Conseguenze: un eventuale trasferimento a `Goodware-Systems` si fa da GitHub (Settings › Transfer ownership) senza cambiare nulla in locale.
+
 ---
 
 ## Proposte AI in attesa di decisione

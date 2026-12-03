@@ -4,6 +4,13 @@
 
 Integrazioni: Gestionale, Piattaforma, WooCommerce, Google Workspace, ActiveCampaign, Tidio, ClickUp, ESP.
 
+## Google Workspace — login del personale (D-023)
+
+- OpenID Connect (flusso *authorization code* con PKCE) su `https://accounts.google.com`, scope `openid email profile`.
+- Client OAuth di tipo "Web application", pubblico **Interno**; redirect URI `/signin-google` per ogni ambiente.
+- Nessun token Google conservato: il Hub usa solo l'identità (sub, email, hd) e crea la propria sessione.
+- Configurazione e procedura: `DEVELOPMENT.md` § "Accesso con Google Workspace".
+
 ## Piattaforma Consulens (D-079)
 
 - **Lettura:** viste SQL in sola lettura nel DB `Consulens`, schema dedicato (proposta: `hub`), utente SQL dedicato al Hub con solo `SELECT` sulle viste.

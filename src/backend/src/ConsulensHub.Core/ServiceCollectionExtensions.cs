@@ -1,3 +1,4 @@
+using ConsulensHub.Core.Modules.Organization;
 using ConsulensHub.Core.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -19,6 +20,13 @@ public static class ServiceCollectionExtensions
             services.AddDbContext<HubDbContext>(options =>
                 options.UseSqlServer(hubConnection, sql => sql.EnableRetryOnFailure()));
         }
+
+        services.AddSingleton(TimeProvider.System);
+        services.Configure<StaffAccessOptions>(configuration.GetSection(StaffAccessOptions.SectionName));
+        // Without a database the Hub still starts (health check, static pages) but nobody can sign in.
+        services.AddScoped(sp => sp.GetService<HubDbContext>() is { } db
+            ? ActivatorUtilities.CreateInstance<StaffDirectory>(sp, db)
+            : throw new InvalidOperationException("ConnectionStrings:Hub non configurata: il login richiede il database del Hub."));
 
         return services;
     }

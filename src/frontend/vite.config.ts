@@ -11,10 +11,13 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    // In development the API runs on its own port: requests to /api, /health and /hubs are forwarded to it.
+    // In development the API runs on its own port: these paths are forwarded to it, so the browser sees a single
+    // site (as in production). /signin-google and /auth/complete are the Google sign-in return path.
     proxy: {
       '/api': 'http://localhost:5216',
       '/health': 'http://localhost:5216',
+      '/signin-google': 'http://localhost:5216',
+      '/auth/complete': 'http://localhost:5216',
       '/hubs': { target: 'http://localhost:5216', ws: true },
     },
   },
