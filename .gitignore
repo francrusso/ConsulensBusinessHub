@@ -1,0 +1,38 @@
+# --- Secrets (never commit, see docs/SECURITY.md §5) ---
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.key
+appsettings.*.local.json
+appsettings.Production.json
+secrets.json
+tidio.json
+
+# --- .NET ---
+bin/
+obj/
+*.user
+*.suo
+.vs/
+TestResults/
+*.binlog
+
+# --- Node / frontend ---
+node_modules/
+dist/
+.vite/
+coverage/
+*.tsbuildinfo
+npm-debug.log*
+
+# --- Editors / OS ---
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db
+
+# --- Local Claude settings ---
+.claude/settings.local.json

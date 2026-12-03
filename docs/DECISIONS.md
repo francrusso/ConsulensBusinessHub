@@ -1,0 +1,733 @@
+# Registro delle decisioni
+
+> Fonte unica di ciò che è stato deciso. Gli agenti AI **non devono** richiedere di nuovo
+> informazioni già presenti qui come "Confermato".
+>
+> Legenda stato: **CONFERMATO** · **PROPOSTA AI** · **DA DECIDERE** · **ESCLUSO** · **FUTURO**
+
+## Formato
+
+```
+### D-NNN — Titolo
+- Stato:
+- Data:
+- Contesto:
+- Decisione:
+- Alternative considerate:
+- Conseguenze:
+- Riferimenti: (OI-xx, REQ-xx)
+```
+
+---
+
+## Requisiti confermati dal brief iniziale (2026-12-03)
+
+### D-001 — Sistemi da sostituire
+- Stato: CONFERMATO
+- Decisione: Tidio, ActiveCampaign e ClickUp vengono sostituiti progressivamente. Google Workspace, WordPress/WooCommerce, Gestionale e Piattaforma Consulens restano.
+
+### D-002 — Business Hub solo interno
+- Stato: CONFERMATO
+- Decisione: Il Hub è usato solo dal personale Consulens. Nessun Customer Hub per partner, nessuna assistenza personalizzata per partner white label.
+
+### D-003 — Assistenza disattivabile per white label
+- Stato: CONFERMATO
+- Decisione: Live chat e ticketing disattivati nelle versioni white label, sia in UI sia nelle autorizzazioni backend, con isolamento dati e accessi.
+
+### D-004 — Migrazione progressiva
+- Stato: CONFERMATO
+- Decisione: Il Hub nasce come aggregatore; i software esistenti continuano a funzionare finché ciascun modulo non è collaudato. Ordine delle fasi modificabile.
+
+### D-005 — Architettura modulare, no microservizi superflui
+- Stato: CONFERMATO
+
+### D-006 — Metodo di lavoro
+- Stato: CONFERMATO
+- Decisione: Analisi prima dello sviluppo; una domanda principale alla volta; wireframe/mockup approvati prima delle UI principali; codice AI revisionato e collaudato prima del rilascio.
+
+---
+
+### D-008 — Repository della Piattaforma
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione: la Piattaforma Consulens è il repo `~/Desktop/coding/ConsulensNew` (GitHub `Goodware-Systems/ConsulensNew`). Gli altri repo locali (ConsulensHr, ConsulensPartner, consulens-woofattura…) non sono rilevanti per il Hub.
+- Riferimenti: ARCHITECTURE §1
+
+### D-009 — Repository del Gestionale
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione: il Gestionale è il repo `Goodware-Systems/GestionaleConsulens` (clonato in `~/Desktop/coding/GestionaleConsulens`, branch `master2`), che contiene anche `GestionaleUnsicWeb` e `WidgetServerFirma`.
+- Riferimenti: ARCHITECTURE §1
+
+### D-010 — Uso attuale di pratiche e pipeline "SERVIZI PLUS"
+- Stato: CONFERMATO (descrizione dell'as-is)
+- Data: 2026-12-03
+- Contesto: OI-23.
+- Fatti:
+  - Quando un cliente acquista un **servizio plus** su WooCommerce, in ActiveCampaign viene creata un'**offerta (deal) nella pipeline "SERVIZI PLUS"** sul contatto con la stessa email usata per l'acquisto (stessa email di abbonamento e servizi).
+  - L'**avanzamento operativo** del servizio è tracciato tramite le **fasi della pipeline** e **tutte le note** sono scritte sull'offerta in ActiveCampaign.
+  - Le **pratiche del gestionale** vengono aperte automaticamente in corrispondenza, ma **oggi non sono usate** dal team operativo.
+- Conseguenza: la pipeline AC svolge oggi il ruolo di **strumento operativo di erogazione** (post-vendita), non solo commerciale. L'email è la chiave di collegamento tra WooCommerce, AC e Piattaforma.
+
+### D-011 — Separare opportunità commerciale e pratica di erogazione
+- Stato: CONFERMATO (assorbita ed estesa da D-053)
+- Data: 2026-12-03
+- Proposta: nel Hub due oggetti distinti:
+  - **Opportunità** (CRM, pre-vendita): lead → trattativa → vinta/persa.
+  - **Pratica** (erogazione, post-vendita): nasce automaticamente dall'ordine WooCommerce di un servizio plus, ha un **flusso a fasi per tipo di servizio**, operatore/team assegnato, scadenze, note, task, allegati, storico; visibile nella scheda cliente e collegabile ai ticket.
+- Motivo: oggi la stessa pipeline AC mescola vendita ed erogazione; separarle permette SLA, carichi di lavoro e automazioni corretti.
+- Alternative: (a) replicare il modello AC (pipeline unica); (b) riattivare le pratiche del gestionale desktop.
+- Da decidere: se le tabelle `Pratiche`/`FlussiLavorazione` del gestionale vengono migrate nel Hub e dismesse.
+
+### D-012 — Struttura attuale della pipeline "SERVIZI PLUS" (da screenshot)
+- Stato: CONFERMATO (as-is, da screenshot del 2026-12-03)
+- Fasi visibili: **PRESA IN CARICO** (26 offerte aperte) → **IN LAVORAZIONE** (11) → **EVASA** (17). Eventuali fasi successive non visibili.
+- Le fasi sono **uguali per tutti i servizi**; il titolo dell'offerta è il nome del servizio.
+- Servizi osservati: Variazione CCIAA; Iscrizione CCIAA; Iscrizione CCIAA + SCIA; Variazione/Integrazione codice ATECO AdE (ditta individuale); Iscrizione INAIL; Ravvedimento operoso F24; Servizio Civis modifica delega F24; Variazioni dichiarazione dei redditi e rateizzo F24; Conferma credito dichiarazione dei redditi.
+- Osservazioni:
+  - Titoli non uniformi per lo stesso servizio ("Pratiche CCIAA", "Pratiche in CCIAA", "Pratiche Variazione CCIAA") → reportistica per servizio inaffidabile.
+  - Valore offerta incoerente (€0 / €100) → non utilizzabile per fatturato.
+  - 20 offerte su 26 in "Presa in carico" hanno **task scaduti da 3–5 mesi**: nessun controllo efficace su ritardi e scadenze.
+  - La maggior parte delle offerte non ha task: i passi reali sono probabilmente nelle note.
+
+### D-013 — Fasi delle pratiche
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione (precisata da D-053: fasi configurabili per tipo di pratica): le pratiche dei servizi plus hanno **tre fasi uguali per tutti i servizi plus**: Presa in carico → In lavorazione → Evasa. Nessun flusso specifico per servizio.
+- Conseguenze: il tipo di servizio è un attributo della pratica (derivato dal prodotto WooCommerce), non determina le fasi.
+- Futuro (non confermato): checklist facoltative per tipo di servizio, se emergerà il bisogno.
+
+### D-014 — Assegnazione delle pratiche
+- Stato: CONFERMATO (as-is e regola)
+- Data: 2026-12-03
+- Decisione: la pratica è assegnata al **commercialista assegnato al cliente**. Oggi è un campo sia del contatto sia dell'offerta in ActiveCampaign.
+- Nota: la Piattaforma ha una propria assegnazione 1:1 cliente → consulente (`AssegnazioniConsulente`, default al consulente principale alla registrazione), **non sincronizzata** con il campo AC (`ActiveCampaignService` non invia il consulente). Vedi OI-25.
+
+### D-015 — Aggiornamento attuale del commercialista assegnato
+- Stato: CONFERMATO (as-is)
+- Data: 2026-12-03
+- Fatti: l'assegnazione o il cambio del commercialista viene fatto **a mano in due posti**: campo personalizzato in ActiveCampaign e pannello amministratore della Piattaforma.
+
+### D-016 — Fonte autorevole del commercialista assegnato
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione: fonte unica = **Piattaforma (`AssegnazioniConsulente`)**, perché governa già i permessi di visibilità dei consulenti. Il Hub mostra e modifica l'assegnazione scrivendo sulla Piattaforma; il campo AC viene aggiornato automaticamente fino alla dismissione di AC; le pratiche aperte seguono il nuovo assegnatario secondo regola da definire.
+- Alternativa scartata: il Hub come fonte (più accoppiamento, modifiche alla Piattaforma).
+- Ogni cambio di assegnazione è registrato nell'audit log (chi, quando, da → a).
+- Regola sulle pratiche aperte: vedi D-017.
+
+### D-017 — Pratiche aperte al cambio di commercialista
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione: quando cambia il commercialista assegnato a un cliente, **tutte le sue pratiche aperte passano automaticamente al nuovo commercialista**. Le pratiche evase restano attribuite a chi le ha lavorate (storico invariato).
+- Comportamento proposto (PROPOSTA AI, da confermare insieme ai task): notifica al nuovo assegnatario con l'elenco delle pratiche ricevute; riassegnazione registrata nello storico della pratica e nell'audit log; riassegnazione massiva possibile quando un dipendente lascia l'azienda.
+
+### D-018 — Struttura organizzativa interna
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Team:
+  1. **Team Operativo** — commercialisti e tax analyst, organizzati in **micro team** (coppie commercialista + tax analyst).
+  2. **Team Marketing e Supporto**
+  3. **Amministrativo**
+  4. **Commerciale**
+- Da chiarire: numero di persone per team; ruolo del tax analyst rispetto a clienti e pratiche; eventuali collaboratori esterni.
+
+### D-019 — Il cliente appartiene al micro team
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione: il cliente è di fatto seguito dal **micro team** (commercialista + tax analyst), non dal solo commercialista.
+
+### D-020 — Modello di assegnazione al micro team
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione:
+  - La **Piattaforma resta fonte del commercialista assegnato** (D-016, invariata).
+  - La **composizione dei micro team** (quale tax analyst lavora con quale commercialista) è un dato organizzativo interno, gestito nel **Business Hub**.
+  - Il micro team del cliente si **ricava**: cliente → commercialista (Piattaforma) → micro team (Hub). Nessun secondo campo da tenere allineato.
+  - Pratiche, ticket e attività del cliente sono **visibili e lavorabili da tutto il micro team**; il commercialista resta il **responsabile**, chiunque dei due può prendere in carico.
+  - D-017 si applica al micro team: cambiando commercialista, le pratiche aperte passano al nuovo micro team.
+- Da verificare: il tax analyst oggi vede in Piattaforma i clienti del suo commercialista? (`AssegnazioniConsulente` è 1:1 cliente → consulente.)
+
+### D-021 — Accesso attuale dei tax analyst alla Piattaforma
+- Stato: CONFERMATO (as-is)
+- Data: 2026-12-03
+- Fatti: i tax analyst usano **l'account del commercialista** del loro micro team per accedere alla Piattaforma. Vedi OI-26.
+
+### D-022 — Dove risiede la composizione dei micro team
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione: **opzione A** — la composizione dei micro team è gestita nel **Business Hub** (conferma D-020) e **copiata automaticamente nella Piattaforma** per i controlli di accesso.
+- Alternativa scartata: B (composizione nella Piattaforma).
+- Requisiti conseguenti (PROPOSTA AI, da confermare in SECURITY/INTEGRATIONS):
+  - Copia affidabile: evento registrato nella stessa transazione della modifica (outbox), invio idempotente con tentativi automatici.
+  - **Revoche prioritarie**: la rimozione di una persona da un micro team deve arrivare in Piattaforma entro pochi secondi; se la copia fallisce, allarme agli amministratori.
+  - Riconciliazione periodica Hub ↔ Piattaforma con segnalazione delle differenze.
+  - Se il Hub non è raggiungibile, la Piattaforma usa l'ultima composizione ricevuta.
+
+### D-023 — Autenticazione del personale nel Business Hub
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione: tutto il personale (quattro team ed eventuali collaboratori) accede al Hub con il **proprio account Google Workspace aziendale** (OpenID Connect). Nessuna password gestita dal Hub.
+- Conseguenze (PROPOSTA AI): accesso consentito solo al dominio aziendale e solo a utenti abilitati nel Hub; la disattivazione dell'account Google revoca l'accesso; ruoli e permessi restano gestiti nel Hub; verifica in due passaggi da imporre lato Google Workspace.
+
+### D-024 — Visibilità dei dati nel Business Hub
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione: **tutto il personale vede tutti i dati di tutti i clienti** (fiscali, pratiche, pagamenti, assistenza, CRM, attività), indipendentemente da team e micro team.
+- Nota: diverso dalla Piattaforma, dove un consulente vede solo i clienti assegnati; il micro team (D-020) nel Hub determina responsabilità e assegnazioni, non la visibilità.
+
+### D-025 — Tutele associate alla visibilità totale
+- Stato: CONFERMATO (parzialmente)
+- Data: 2026-12-03
+- Confermato:
+  1. **Registro degli accessi** ai dati sensibili (apertura scheda fiscale, documenti, download): chi, quando, cosa.
+  3. **Permessi granulari presenti nel modello**, configurati inizialmente come "tutti vedono tutto e possono fare tutto": restringere in futuro è configurazione, non sviluppo.
+- Respinto:
+  2. Esportazioni massive e funzioni di amministrazione **non sono riservate**: tutto il personale può esportare e amministrare.
+- Rischio residuo accettato: vedi OI-27.
+- Vincolo tecnico (PROPOSTA AI, coerente con le regole del progetto): l'audit log registra anche esportazioni e azioni di amministrazione e **non può essere disattivato né cancellato** dall'interfaccia, da nessun utente.
+
+### D-026 — Flusso attuale di assistenza e priorità della scheda cliente
+- Stato: CONFERMATO (as-is)
+- Data: 2026-12-03
+- Flusso di oggi quando un cliente scrive (Tidio, ticket o live chat):
+  1. Stato abbonamento e acquisti → **WooCommerce**
+  2. Comunicazioni precedenti → **note di ActiveCampaign** (contatto e offerte)
+  3. Altri ticket/chat aperti → **Tidio**
+  4. Profilo fiscale (regime, ATECO, dati fiscali) → **Piattaforma**
+- Conseguenza (confermata e dettagliata in D-030): la prima versione della scheda cliente mostra in una sola schermata:
+  - intestazione: anagrafica, commercialista e micro team, **stato abbonamento**;
+  - **profilo fiscale**: regime, ATECO, forma giuridica, dati fiscali (dalla Piattaforma);
+  - **acquisti** (ordini e abbonamenti; letti dalle copie WooCommerce già presenti nella Piattaforma, con eventuale lettura diretta da WooCommerce);
+  - **cronologia unificata** delle comunicazioni: note AC + conversazioni Tidio;
+  - **ticket e chat aperti** e **pratiche aperte**.
+
+### D-027 — Piano Tidio attuale
+- Stato: CONFERMATO (as-is)
+- Data: 2026-12-03
+- Fatto: piano **Growth**. Secondo la documentazione Tidio l'OpenAPI (conversazioni/ticket) è riservata a Plus/Premium, ma nell'account (Sviluppatore → Tidio APIs) è stato possibile **generare le credenziali API**. Gli endpoint effettivamente utilizzabili (conversazioni, ticket, contatti) vanno verificati con una prova tecnica prima dello sviluppo. Le credenziali non vanno mai scritte in chat, nel codice o nei documenti.
+
+### D-028 — Conversazioni Tidio nella Fase 1
+- Stato: **CONFERMATO — opzione A** (2026-12-03, dopo la prova tecnica)
+- Decisione:
+  - **Fase 1**: la scheda cliente **non** mostra conversazioni e ticket Tidio; la cronologia contiene note AC, pagamenti, pratiche ed eventi di sistema. Il riquadro "Ticket e chat aperti" compare dalla Fase 2.
+  - **Fase 2 (passaggio)**: si attiva il piano **Tidio Plus per un solo mese**, si importa tutto lo storico via OpenAPI (D-042), poi si disdice Tidio.
+  - Alternative scartate: Plus subito (costo fino alla dismissione); export manuale su Growth (probabilmente incompleto per i ticket).
+- Proposta originale:
+- Data: 2026-12-03
+- Proposta: la scheda cliente della Fase 1 mostra in **sola lettura** conversazioni e ticket Tidio tramite API, se la prova tecnica conferma l'accesso agli endpoint sul piano Growth. In caso contrario si torna all'opzione "niente Tidio nella Fase 1 + sostituzione anticipata".
+- Tidio resta comunque il primo sistema da sostituire (ROADMAP).
+- Esito prova tecnica (2026-12-03): **HTTP 403** su tutti gli endpoint con il piano Growth. La condizione della proposta non è soddisfatta (vedi OI-28).
+
+### D-029 — Pagamenti degli abbonamenti
+- Stato: CONFERMATO (as-is)
+- Data: 2026-12-03
+- Fatto: i clienti pagano tramite **WooCommerce con gateway Stripe**. Fonte autorevole di ordini, abbonamenti e stato dei rinnovi: **WooCommerce** (pagamento effettivo: Stripe).
+- Rinnovi e pagamenti falliti gestiti da **WooCommerce Subscriptions** (tentativi automatici ed email al cliente; l'abbonamento passa in stato "in sospeso" se il pagamento non riesce).
+- Alcuni clienti pagano con **bonifico**: l'ordine viene segnato **manualmente come completato** in WooCommerce. Il Hub legge comunque lo stato da WooCommerce.
+- Pagamento fallito: il cliente riceve l'email automatica di WooCommerce/Stripe; inoltre il **personale lo contatta manualmente via Tidio** per chiedere di pagare (processo manuale, non tracciato in modo strutturato).
+- PROPOSTA AI (da decidere con le automazioni): segnalazione degli abbonamenti in sospeso nella scheda cliente e in una vista dedicata; eventuale attività automatica all'Amministrativo o promemoria al cliente dopo N giorni.
+- FUTURO (idea AI): riconoscimento automatico dei bonifici in entrata sul conto Consulens, sfruttando le integrazioni bancarie già presenti (FlowPay/Fabrick).
+
+### D-030 — Contenuto della scheda cliente v1 (Fase 1)
+- Stato: **CONFERMATO** (wireframe approvato il 2026-12-03)
+- Data: 2026-12-03
+- Wireframe: canvas "Consulens Business Hub – Wireframe Fase 1" (https://claude.ai/artifact/WqZHepRjaGTqCirSRnVLEX), tavole Scheda cliente, Ricerca globale, Centro notifiche.
+- Struttura generale del Hub: menu laterale (moduli delle fasi successive visibili ma marcati con la fase), barra superiore con ricerca globale (Ctrl K), campanella notifiche, menu utente.
+- Scheda cliente, sezioni:
+  1. **Intestazione**: anagrafica (nome, email, telefono, P.IVA, cliente dal), stato del cliente, stato abbonamento (evidenza di rinnovo fallito/in sospeso/scaduto), tag (regime, fonte, servizi), **micro team** (commercialista + tax analyst) con azione "Cambia commercialista" (D-016); azioni rapide (nuova nota, apri in Piattaforma, apri ordini WooCommerce; avvia chat dalla Fase 2).
+  2. **Avviso in evidenza** per rinnovo fallito, con azione "Registra contatto" (D-029).
+  3. **Abbonamento**: piano, stato, prossimo rinnovo, metodo di pagamento, tentativi di addebito, ticket videocall disponibili.
+  4. **Profilo fiscale** (Piattaforma): regime, forma giuridica, ATECO, inizio attività, cassa previdenziale, stato deleghe.
+  5. **Acquisti e pagamenti** (WooCommerce): data, prodotto, importo, metodo (carta/bonifico), stato.
+  6. **Pratiche aperte** e **ticket/chat aperti** (questi ultimi dalla Fase 2: in Fase 1 non disponibili, D-028).
+  7. **Cronologia unificata** con filtri (Tutto, Note, Conversazioni, Pagamenti, Pratiche): note AC importate, conversazioni, eventi di pagamento, cambi di fase delle pratiche, eventi di sistema (es. assegnazione commercialista).
+  8. Indicazione che l'accesso alla scheda è registrato nel registro accessi (D-025).
+- Ricerca globale: per nome, email, telefono, codice fiscale, P.IVA, numero ordine; risultati raggruppati per Clienti, Ordini, Ticket e chat, Pratiche, con filtri e navigazione da tastiera.
+- Centro notifiche: pannello laterale con schede Tutte / Non lette / Menzioni, "segna tutte come lette", collegamento alle preferenze (Hub + email, D-072). Esempi di notifiche Fase 1: rinnovo fallito, menzione in nota, errore di sincronizzazione micro team, cambio commercialista.
+- Conseguenze: REQ-CLI-001…010 e REQ-HUB-001…003 in `REQUIREMENTS.md`; sezione "Wireframe approvati" in `UI_UX_GUIDELINES.md`.
+
+### D-031 — Canali di assistenza attuali
+- Stato: CONFERMATO (as-is)
+- Data: 2026-12-03
+- Canali in ingresso:
+  1. **Chat dentro la Piattaforma** (clienti autenticati, `NORM_USER`)
+  2. **Chat sul sito pubblico** (WordPress; visitatori anonimi/prospect)
+  3. **Ticket email di Tidio**
+  4. **Email a `assistenza@consulens.online`**
+- Nessun canale social (Messenger, Instagram, WhatsApp). Volumi mensili non ancora forniti.
+- Le email ad `assistenza@` sono **inoltrate automaticamente a Tidio** e la risposta parte da Tidio. Al passaggio al Hub: l'inoltro viene sostituito dalla lettura diretta della casella via Gmail API (tipo di casella — utente o gruppo — da verificare in fase tecnica), con periodo di doppia ricezione per evitare perdite.
+- Conseguenza (PROPOSTA AI): il Customer Care del Hub deve coprire widget autenticato in Piattaforma, widget pubblico sul sito con raccolta lead, ed **email-to-ticket** sulla casella di assistenza (Gmail API), con risposte inviate dalla stessa casella.
+
+### D-032 — Primo livello di assistenza
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione: tutte le chat e i ticket arrivano al **team Marketing e Supporto** (primo livello), che risponde sempre per primo. Solo le **domande fiscali** vengono inoltrate al **commercialista** (micro team) del cliente (secondo livello).
+- Inoltro: vedi D-033.
+
+### D-033 — Passaggio al commercialista e comunicazione interna sui ticket (as-is)
+- Stato: CONFERMATO (as-is)
+- Data: 2026-12-03
+- Fatti:
+  - Il supporto **assegna la conversazione al commercialista in Tidio**; il commercialista **risponde direttamente al cliente**.
+  - Precisazioni per il collega: **nota interna in Tidio**.
+  - Se supporto e commercialista devono discutere tra loro: **creano un task in ClickUp** e ne parlano nei commenti.
+- Problema: la discussione interna su un caso sta in ClickUp, separata dalla conversazione in Tidio e dalla scheda cliente.
+
+### D-034 — Discussione interna direttamente sul ticket
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione:
+  - Nel ticket/conversazione del Hub: **note interne con menzioni** (@commercialista, @tax analyst) e notifica al menzionato; le note non sono mai visibili al cliente.
+  - Discussione interna e conversazione con il cliente nello **stesso posto**, entrambe visibili nella cronologia della scheda cliente.
+  - Il **task collegato** si crea dal ticket solo quando c'è lavoro da svolgere con scadenza (non per parlarsi); il task resta collegato a ticket e cliente.
+  - Assegnazione al commercialista = assegnazione al micro team (D-020).
+
+### D-035 — Orari di assistenza e comportamento fuori orario
+- Stato: CONFERMATO (as-is e regola)
+- Data: 2026-12-03
+- Orario: **lunedì–venerdì, 9:00–17:30**.
+- Fuori orario / nessun operatore in chat: messaggio automatico "siamo chiusi, ti rispondiamo prima possibile", con richiesta di lasciare email e messaggio → si apre un ticket.
+- Miglioramenti (PROPOSTA AI):
+  - Clienti autenticati in Piattaforma: **nessuna richiesta di email** (identità già nota); la conversazione diventa ticket automaticamente.
+  - Sito pubblico: richiesta email (e consenso privacy) prima di aprire il ticket; il contatto diventa lead.
+  - Calendario **festività** configurabile; tempi di risposta (SLA) calcolati solo in orario lavorativo.
+
+### D-036 — Obiettivi sui tempi di risposta (SLA)
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- As-is: **nessun obiettivo** definito.
+- Proposta: valori iniziali **misurati e mostrati, non bloccanti** (avvisi solo al superamento), calcolati in orario lavorativo (D-035); revisione dopo 2–3 mesi di dati reali.
+
+| Indicatore | Obiettivo iniziale | Al superamento |
+|---|---|---|
+| Chat: prima risposta | 5 minuti | evidenza in coda |
+| Ticket/email: prima risposta | 4 ore lavorative | avviso al team Supporto |
+| Domanda fiscale (2° livello): risposta del micro team | 2 giorni lavorativi | avviso al micro team |
+| Pratica: presa in carico → in lavorazione | 2 giorni lavorativi | avviso al micro team |
+| Pratica ferma nella stessa fase | 10 giorni lavorativi | avviso al micro team e segnalazione in dashboard |
+
+### D-037 — Categorie delle richieste di assistenza
+- Stato: CONFERMATO (categorie e collegamenti) · instradamento rigido RESPINTO (vedi D-038)
+- Data: 2026-12-03
+- Categorie confermate: **Abbonamenti e pagamenti**, **Fatturazione**, **Piattaforma** (uso/problemi tecnici), **Domande fiscali**, **Consigli sull'attività**.
+- Proposta di instradamento e collegamenti:
+
+| Categoria | Gestita da | Collegabile a |
+|---|---|---|
+| Abbonamenti e pagamenti | Supporto (con Amministrativo se serve) | Abbonamento/ordine WooCommerce |
+| Fatturazione | Supporto | Fattura in Piattaforma (n. documento, esito SDI) |
+| Piattaforma | Supporto → **sviluppo** per i bug | Segnalazione tecnica (schermata, errore) |
+| Domande fiscali | Micro team (2° livello) | F24, dichiarazione, delega, pratica |
+| Consigli sull'attività | Micro team; possibile **opportunità commerciale** (servizio plus / consulenza a pagamento) | Opportunità CRM |
+
+- La colonna "Gestita da" è solo un **default configurabile**, non un vincolo: chiunque può gestire qualsiasi categoria (D-038).
+
+### D-038 — Nessun vincolo di competenza; configurazione da super amministratore
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione:
+  - **Tutti possono gestire tutto**: nessuna categoria è riservata a un team; assegnazioni e passaggi sono liberi (D-032 resta la prassi abituale, non un blocco).
+  - Deve esistere un **account/ruolo Super Amministratore** da cui configurare tutto senza sviluppo: categorie, regole di assegnazione predefinite, orari e festività, SLA, risposte predefinite, team e micro team, utenti, integrazioni, automazioni.
+- Conseguenza: ogni regola di instradamento è **configurazione**, mai codice.
+
+### D-039 — Funzionalità Tidio usate e proposta per quelle non usate
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Usate oggi: **live chat**, **ticket email**, **risposte predefinite**, **tag sulle conversazioni**.
+- Non usate: chatbot/Flows, Lyro (AI), valutazione dell'assistenza, statistiche Tidio.
+- Decisione:
+  - **Includere** statistiche di assistenza (servono già per misurare gli SLA, D-036) e una **valutazione semplice** a fine conversazione (1–5 o pollice su/giù, facoltativa).
+  - **Escludere** chatbot/Flows.
+  - **Futuro**: assistente AI e knowledge base (richiedono analisi privacy, OI-13).
+
+### D-040 — Chat assente nel white label UNSIC (as-is)
+- Stato: CONFERMATO (as-is)
+- Data: 2026-12-03
+- Fatto: i clienti dell'istanza UNSIC **non vedono** la chat Tidio.
+- Requisito (coerente con D-003): il widget di assistenza del Hub si attiva solo con un'impostazione esplicita dell'istanza (`Modules:Support:Enabled`, default **disattivato**); il backend del Hub rifiuta richieste provenienti da istanze diverse da Consulens.
+
+### D-041 — Database separato per il white label
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Fatto: l'istanza UNSIC usa un **database separato** da quello di Consulens.
+- Regola: il Business Hub si collega **solo** ai database Consulens; nessuna connessione, credenziale o integrazione verso database o istanze white label. Ogni nuovo partner white label dovrà seguire lo stesso schema (DB separato).
+
+### D-042 — Storico Tidio da migrare
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione: alla dismissione di Tidio si importa **tutto lo storico** delle conversazioni e dei ticket nel Hub, collegato ai clienti (match per email; i non riconosciuti restano come contatti/lead).
+- Politica di conservazione: esistente, vedi D-069.
+
+### D-043 — Uso attuale di ClickUp
+- Stato: CONFERMATO (as-is)
+- Data: 2026-12-03
+- Usi:
+  1. **Progetti interni**: sviluppo della Piattaforma, marketing.
+  2. **Compiti personali e promemoria**.
+  3. **Comunicazione tra team diversi**.
+  4. **Gestione task e stato di avanzamento dei progetti**.
+  5. Discussione interna sui casi di assistenza (sostituita da D-034).
+- Da valutare (PROPOSTA AI successiva): se lo sviluppo software della Piattaforma debba restare nel Hub o passare a strumenti di sviluppo già in uso (GitHub Issues/Projects), dato che il codice è su GitHub.
+
+### D-044 — Funzionalità ClickUp usate
+- Stato: CONFERMATO (as-is, dichiarazione dell'utente)
+- Data: 2026-12-03
+- Fatto: vengono usate **tutte** le funzionalità elencate: gerarchia spazi/cartelle/liste; viste elenco, kanban, calendario, tabella, Gantt; stati personalizzati; sotto-attività e checklist; ricorrenze; dipendenze; campi personalizzati; tracciamento tempo; commenti e menzioni; chat; dashboard e obiettivi; modelli; automazioni.
+
+### D-045 — Strategia di sostituzione di ClickUp
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione: **Opzione A — ricostruire nel Hub tutte le funzionalità ClickUp usate** (D-044): gerarchia, tutte le viste incluso Gantt, stati personalizzati, sotto-attività/checklist, ricorrenze, dipendenze, campi personalizzati, tracciamento tempo, commenti/menzioni, chat, dashboard/obiettivi, modelli, automazioni.
+- Alternative scartate: B (divisione per tipo di lavoro), C (strumento open source esterno).
+- Conseguenze (PROPOSTA AI):
+  - Resta la fase più ampia: sviluppo **per rilasci incrementali** (prima attività operative collegate ai clienti, poi progetti, viste avanzate, Gantt/dipendenze/obiettivi/tempo), con ClickUp attivo fino al collaudo completo.
+  - Uso di librerie mature per i componenti complessi (Gantt, calendario, kanban, editor di testo), con verifica delle licenze.
+  - Rischio accettato: OI-29.
+
+### D-046 — Struttura attuale di ClickUp
+- Stato: CONFERMATO (as-is)
+- Data: 2026-12-03
+- Struttura: **uno spazio per ogni team**; nello spazio **Operativo** **una cartella per ogni micro team**; inoltre **alcuni spazi condivisi tra più team** (progetti/argomenti trasversali).
+- Conseguenza: gli spazi devono poter avere membri di team diversi (permessi per spazio configurabili, default aperti come da D-024).
+- Proposta (PROPOSTA AI): nel Hub le cartelle dei micro team sono **create e aggiornate automaticamente** dai micro team definiti in organizzazione (D-020), non a mano.
+- Da chiarire: liste dentro le cartelle dei micro team e struttura degli altri spazi.
+
+### D-047 — Collegamento attività ↔ cliente
+- Stato: CONFERMATO (as-is) · PROPOSTA AI (to-be)
+- Data: 2026-12-03
+- As-is: il cliente è identificato scrivendo la sua **email nel titolo o nella descrizione** del task ClickUp (testo libero, nessun collegamento strutturato).
+- Proposta:
+  - Nel Hub ogni attività ha un **campo cliente strutturato** (ricerca per nome, email, P.IVA, CF); l'attività compare nella scheda cliente.
+  - Attività create da ticket/pratica ereditano automaticamente il cliente.
+  - **Migrazione**: estrazione automatica delle email da titolo e descrizione per collegare i task ai clienti; i task con email non riconosciuta o assente finiscono in un report da verificare a mano.
+
+### D-048 — Natura delle attività
+- Stato: CONFERMATO (as-is)
+- Data: 2026-12-03
+- Fatto: **nessuna attività ricorrente** configurata; le attività sono **periodiche** (legate a periodi/scadenze) e **richieste spot**, create a mano.
+- Nota: la funzione "ricorrenze" resta nel perimetro (D-045) ma non è prioritaria.
+- Per i periodi (es. dichiarazione dei redditi) si crea **un'attività per ogni cliente** interessato, a mano.
+- Creazione massiva da modello: esclusa (D-049).
+
+### D-049 — Creazione massiva di attività periodiche
+- Stato: ESCLUSO (l'utente non ne ha bisogno, 2026-12-03)
+- Data: 2026-12-03
+- Proposta: funzione "Campagna di attività":
+  1. si sceglie un **modello** (titolo, descrizione, checklist, scadenza, campi);
+  2. si filtrano i clienti (regime fiscale, forma giuridica, abbonamento attivo/tipo, micro team, tag);
+  3. **anteprima** dell'elenco con esclusioni manuali;
+  4. creazione di **un'attività per cliente**, collegata al cliente e assegnata al suo micro team;
+  5. vista di avanzamento della campagna (quante completate, in ritardo, per micro team).
+- Idempotenza: rilanciare la stessa campagna non duplica le attività dei clienti già inclusi; i nuovi clienti che rientrano nel filtro si possono aggiungere.
+
+### D-050 — Pipeline ActiveCampaign esistenti
+- Stato: CONFERMATO (as-is, parziale)
+- Data: 2026-12-03
+- Pipeline: **SERVIZI PLUS** (erogazione, D-010), **pipeline per regime fiscale**, **pipeline per micro team**.
+- Fonti dei lead: **campagne Facebook e Instagram** e **form sul sito web**.
+- Da chiarire: cosa rappresenta un'offerta nelle pipeline per regime e per micro team, e le loro fasi.
+- Le campagne Meta usano il **modulo interno (Lead Ads)**: il lead compila i dati su Facebook/Instagram. Integrazione necessaria: Meta Lead Ads (webhook `leadgen` + Graph API), con mappatura campagna/modulo → fonte.
+- Requisito (PROPOSTA AI): ogni lead registra la **fonte** (canale, campagna, form) per misurare le conversioni per campagna.
+
+### D-051 — Struttura della pipeline per regime (es. "Forfettario", da screenshot)
+- Stato: CONFERMATO (as-is, parziale)
+- Data: 2026-12-03
+- Fasi visibili: **Lead da contattare** (126 offerte, ~31.500 €) → **In contatto** (208, ~38.000 €) → **€ Abbonamento acquistato** (10) → **Affidamento** (7) → **Cambio commercialista in corso** (26) → (altre fasi non visibili).
+- Il titolo dell'offerta indica **fonte/campagna** (es. "REGIME FORFETTARIO LUG26", "PROMO 197€ FORFETTARIO MAR25", "PAGINA CONTATTI SITO", "LEAD HOME / PREZZI", "PROMO … BLACKFRIDAY24").
+- Uso di "azione successiva" (es. "Chiamare") e task con scadenza.
+- Osservazioni:
+  - La stessa pipeline unisce **vendita** (lead → contatto → acquisto) e **attivazione del cliente** (affidamento → cambio commercialista).
+  - Fonte/campagna scritta nel **titolo** → statistiche per campagna non affidabili.
+  - Offerte e task scaduti da 1–2 anni ancora aperti (es. promo Black Friday 2024): mancano regole di chiusura per lead inattivi; i valori della pipeline (~70.000 €) sono gonfiati.
+  - Valore offerta incoerente (297 € / 0 €).
+- **Automazioni per fase**: all'ingresso in ogni fase partono task, email di notifica interne, note sull'offerta ed email al cliente (dettaglio da raccogliere → AUTOMATION_ENGINE).
+
+### D-052 — Analisi ActiveCampaign via API (sintesi)
+- Stato: CONFERMATO (as-is, dati letti via API il 2026-12-03) — dettaglio in `AC_INVENTORY.md`
+- Numeri: 28.723 contatti, 18 utenti, 244 tag, 113 campi contatto (molti duplicati: Nome/first_name, phone/Cellulare…), 13 campi offerta, 31 liste, 6 form, **28 pipeline**, **182 automazioni** (125 attive).
+- Le pipeline coprono **sei tipi di processo diversi**:
+  1. **Vendita + attivazione cliente per regime** (Forfettario, Semplificato, Ordinario): lead → contatto → acquisto → affidamento → cambio commercialista / apertura P.IVA → deleghe → **operativa**. I clienti attivi restano come offerte aperte nelle fasi finali (es. Forfettario: 620 "cambio commercialista effettuato", 569 "P.IVA operativa"); quasi nessuna offerta segnata "vinta" (2), 18.822 "perse".
+  2. **Erogazione servizi**: SERVIZI PLUS (+ copia per un team), **DICHIARAZIONE DEI REDDITI 2026** (questionario firmato → delega firmata → precompilata richiesta → scaricata → in lavorazione → evasa; 882 evase).
+  3. **Linea Credito d'imposta "Investimenti Mezzogiorno"** e affini (CIM, Industria 4.0, intermediari): processo di vendita e pratica con mandato, libro cespiti, richiesta AdE.
+  4. **Consulenza/Risparmio fiscale** e report.
+  5. **Partnership**: influencer, affiliati online/offline, ordini professionali, partner, agenzie plugin.
+  6. **Prove prodotto**: plugin WooCommerce, Revolut.
+  Inoltre pipeline **per micro team** (Forfettario | [persona]) **senza offerte aperte**, pipeline di test e copie.
+- Automazioni principali per volume: assegnazione consulente commerciale; iscrizione da form Facebook; double opt-in newsletter; **invio eventi di conversione a Facebook**; notifica nuovo acquisto; sollecito lettera d'incarico OTP; gestione servizi plus; **rinnovi abbonamenti per regime**; automazioni di fase del ciclo cliente; flusso dichiarazione dei redditi; prenotazione call (deleghe, pre-apertura P.IVA).
+- Molte automazioni attive sono legate a iniziative concluse (webinar 2022–2023, campagne passate) o a test.
+- Sicurezza: la chiave API di ActiveCampaign è salvata in `appsettings.json` del repo della Piattaforma (OI-30).
+
+### D-053 — Tre processi distinti nel Hub (revisione di D-011 e D-013)
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione:
+  1. **Vendita** (CRM): lead → in contatto → … → **acquisto = opportunità vinta** (chiusa). Il regime è un campo dell'opportunità; viste filtrate per regime invece di una pipeline per regime. Fonte/campagna in campi strutturati.
+  2. **Attivazione cliente (onboarding)**: parte con l'acquisto; fasi affidamento → cambio commercialista *oppure* apertura P.IVA → deleghe → operativo. Termina quando il cliente è operativo: lo **stato del cliente** si legge nella scheda, non come offerta aperta per sempre.
+  3. **Pratiche di erogazione** con **tipi di pratica configurabili**, ognuno con le proprie fasi: Servizio plus (3 fasi, D-013), Dichiarazione dei redditi (6 fasi), Credito d'imposta, ecc.
+- Conseguenze: D-013 resta valida per i servizi plus; le fasi diventano configurabili per tipo di pratica. Le pipeline per micro team non servono più (assegnazione derivata, D-020).
+- Migrazione: si portano solo pipeline e automazioni in uso, il resto viene archiviato (esportato) senza ricostruirlo.
+
+### D-054 — Linee di business attive
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione: **tutte e sei** le linee sono attive e vanno gestite nel Hub: (1) vendita e attivazione per regime; (2) servizi plus e dichiarazione dei redditi; (3) credito d'imposta "Investimenti Mezzogiorno" con intermediari; (4) consulenza/report risparmio fiscale; (5) partnership (influencer, affiliati, ordini professionali, agenzie); (6) prove prodotto (plugin WooCommerce, Revolut).
+
+### D-055 — Criterio di migrazione delle automazioni AC
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione: si ricostruiscono nel Hub solo le automazioni **attive che servono le sei linee (D-054)** e quelle trasversali (ingresso lead da form e Meta, assegnazione consulente commerciale, double opt-in, eventi di conversione Facebook, notifica acquisto, rinnovi per regime, solleciti lettera d'incarico, prenotazione call). Escluse e archiviate: automazioni di webinar ed eventi conclusi (2022–2023), campagne passate, test, copie, automazioni legate alle pipeline per micro team. L'elenco finale "migra / archivia" è in `AC_AUTOMATIONS_MIGRATION.md`, da validare dall'utente.
+- 2026-12-03: le automazioni 2022–2023 di guide, call center, notifiche CIM e campagne risparmio fiscale **non sono più in uso** → archiviate.
+
+### D-056 — Volumi e tipi di email marketing
+- Stato: CONFERMATO (as-is)
+- Data: 2026-12-03
+- Fatti: **nessuna newsletter**. Invii massivi occasionali: **1–2 avvisi ai clienti** e, periodicamente, **offerte ai lead conservati**. Il resto sono email automatiche delle automazioni (D-051, D-052).
+- Distinzione (PROPOSTA AI): avvisi ai clienti = comunicazioni di servizio (nessun consenso marketing richiesto); offerte ai lead = marketing (richiede consenso valido e link di disiscrizione).
+
+### D-057 — Invio delle email marketing e automatiche
+- Stato: CONFERMATO (transitorio, D-058)
+- Data: 2026-12-03
+- Decisione: le email (avvisi, offerte, email delle automazioni) **continuano a essere inviate tramite ActiveCampaign**, integrato con il Hub via **API e webhook**. Gmail API resta per email 1:1 e ticket.
+- Proposte AI scartate: Amazon SES, Brevo.
+- Conseguenze: il Hub aggiorna contatti, campi e tag in AC e/o avvia le automazioni di invio; AC notifica al Hub (webhook) aperture, click, disiscrizioni, bounce; i consensi devono restare allineati.
+
+### D-058 — ActiveCampaign per le email: transitorio
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione: l'invio tramite ActiveCampaign (D-057) è **transitorio**. Nella fase di sostituzione di AC il Hub avrà il proprio modulo email (editor, invii massivi e automatici, bounce, reclami, disiscrizioni) con **Brevo** come servizio di invio (scelta dell'utente, 2026-12-03), integrato dietro un'interfaccia sostituibile. D-001 resta valida.
+- Contesto originario: D-001 prevede l'eliminazione di ActiveCampaign. Se AC resta come motore di invio, resta anche il suo costo (eventualmente con piano ridotto) e parte delle automazioni email resta in AC.
+
+### D-059 — Team di sviluppo
+- Stato: CONFERMATO (as-is)
+- Data: 2026-12-03
+- Fatti: lo sviluppo con Claude Code è svolto da **una sola persona** (l'utente), che è anche l'**unica revisora** del codice. **Nessuna esperienza con React**; l'utente chiede supporto.
+- Conseguenze (PROPOSTA AI): vedi OI-32. Stack e metodo scelti per minimizzare ciò che va imparato e massimizzare i controlli automatici.
+
+### D-060 — Stack tecnologico di base
+- Stato: CONFERMATO (frontend React) · **CONFERMATO per la Fase 1** (dettagli, 2026-12-03) · librerie delle fasi successive da confermare quando servono
+- Data: 2026-12-03
+- Confermato: **frontend React (TypeScript)**; backend **C#/.NET** (competenza esistente).
+- Confermato per la Fase 1: backend **ASP.NET Core .NET 10 LTS**, EF Core + SQL Server, SignalR, servizio Windows separato per i lavori in background, monolite modulare; frontend **Vite + React + TypeScript**, **shadcn/ui** (Radix + Tailwind) con token Consulens, **TanStack Query e Table**. Licenze: tutte MIT.
+- Da confermare alla rispettiva fase, con verifica della licenza: React Flow, FullCalendar (solo edizione MIT, non Premium), dnd-kit, editor di testo ricco, GrapesJS/MJML, libreria Gantt.
+- Proposta di dettaglio (da confermare in ARCHITECTURE):
+  - Backend: ASP.NET Core su **.NET 10 LTS**, EF Core, SQL Server, SignalR (tempo reale), monolite modulare.
+  - Frontend: Vite + React + TypeScript, componenti shadcn/ui (Radix + Tailwind), TanStack Query e Table, React Flow (editor automazioni), FullCalendar, dnd-kit (kanban), editor di testo ricco; libreria Gantt da scegliere verificando la licenza.
+  - Tutte le licenze verificate prima dell'adozione (preferenza MIT/Apache/BSD).
+
+### D-061 — Hosting su server Windows/IIS
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione: il Hub è ospitato sui **server Windows/IIS** di Consulens, come la Piattaforma; esposto su internet tramite il reverse proxy esistente (necessario per widget chat e webhook Meta/AC/WooCommerce).
+- Conseguenze tecniche (PROPOSTA AI):
+  - Applicazione web in IIS con **WebSocket abilitati** (SignalR).
+  - **Processi in background** (automazioni, sincronizzazioni, invii, webhook in coda) in un **servizio Windows separato** (.NET Worker), non nel pool IIS, per non perdere lavori ai riavvii del pool.
+  - **Database dedicato** `ConsulensHub` (nome fissato in D-082) su SQL Server, con utenza applicativa a privilegi minimi (OI-21) e backup inclusi nelle procedure esistenti.
+  - Ambienti: test sul server .21, produzione sul server di produzione, distinti da `ASPNETCORE_ENVIRONMENT` come la Piattaforma.
+  - Deploy automatizzato via GitHub Actions da valutare per ridurre errori manuali.
+- Server: **tutto sul server 10.0.1.21**, **produzione inclusa** (confermato dall'utente dopo segnalazione dei rischi, OI-33).
+- Misure richieste (PROPOSTA AI, requisiti di SECURITY):
+  - Il .21 è trattato come **server di produzione**: backup giornalieri verificati con prova di ripristino, monitoraggio, aggiornamenti di sicurezza, accessi ristretti e registrati.
+  - Test e produzione del Hub separati: **database distinti** (`BusinessHub_Test`, `BusinessHub`), **siti IIS e pool distinti**, **servizi Windows distinti**, configurazioni e segreti distinti.
+  - Limiti di risorse per l'ambiente di test (pool IIS, job) e import/migrazioni di prova eseguiti fuori orario.
+  - La produzione del Hub non deve mai usare i database di collaudo della Piattaforma: per leggere i dati della Piattaforma di produzione si collega al SQL Server del .20 con utenza in sola lettura.
+
+### D-062 — Nessuna "Fase 0" di correzioni di sicurezza sui sistemi esistenti
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione: non si pianifica una fase dedicata a correggere i problemi di sicurezza rilevati nei sistemi esistenti (OI-21 credenziali `admin` nel gestionale, OI-22 password operatori in chiaro, OI-26 account condivisi, OI-30 chiave AC nel repo).
+- Rischio accettato dall'utente; i punti restano registrati in OPEN_ISSUES.
+- Vincoli che restano per il Hub (regole del progetto, brief §13): il Hub non usa l'utenza `admin` né credenziali condivise; nessun segreto nel codice o nel repo; utenze SQL dedicate a privilegi minimi; account personali per ogni utente.
+
+### D-063 — Ordine delle fasi di rilascio
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione:
+  1. **Fondamenta + Scheda cliente** (Google login, organizzazione e micro team, audit, integrazioni in lettura con Piattaforma, WooCommerce, AC, Tidio)
+  2. **Customer Care** → dismissione **Tidio**
+  3. **Pratiche e attività operative** → fine delle pipeline di erogazione in AC
+  4. **CRM (vendita + attivazione) e Automation Engine**, email ancora via AC
+  5. **Project management e funzionalità ClickUp complete** → dismissione **ClickUp**
+  6. **Modulo email con Brevo** → dismissione **ActiveCampaign**
+- Nessuna fase 0 (D-062).
+
+### D-064 — Assegnazione dei lead ai commerciali
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione: i nuovi lead sono assegnati **a turno (round robin) tra i commerciali disponibili**.
+- As-is: oggi **due commerciali**: uno **interno** e uno **esterno** (collaboratore).
+- Proposta (PROPOSTA AI): "disponibile" = attivo nel Hub e non segnato assente/in ferie; regola configurabile dal Super Amministratore (D-038); l'assegnazione è registrata nello storico del lead.
+- Da chiarire: accesso del commerciale esterno ai dati (D-065).
+
+### D-065 — Accesso dei collaboratori esterni
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione: i collaboratori esterni (es. commerciale esterno) **vedono tutto** come i dipendenti (D-024). Accesso con account Google Workspace aziendale (D-023).
+- Raccomandazione (non bloccante): nomina scritta a autorizzato/responsabile del trattamento per ogni collaboratore esterno; disattivazione immediata dell'account a fine collaborazione.
+- Contesto: D-024 prevede che tutto il personale veda tutti i dati di tutti i clienti (inclusi dati fiscali). Un collaboratore esterno non è dipendente: per il GDPR serve un accordo di nomina (responsabile/autorizzato al trattamento) e l'accesso andrebbe limitato a quanto necessario.
+
+### D-066 — Lead inattivi
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione: lead/opportunità senza attività né avanzamento: **avviso al commerciale dopo 30 giorni**, **chiusura automatica come "persa – nessuna risposta" dopo 90 giorni**. Il contatto resta disponibile per future offerte (nel rispetto dei consensi).
+- Proposta (PROPOSTA AI): soglie configurabili dal Super Amministratore; "attività" = nota, email, chiamata, cambio fase o task completato; alla migrazione da AC la stessa regola si applica alle offerte aperte ferme da oltre 90 giorni (chiuse come perse, storico conservato).
+
+### D-067 — Provvigioni dei commerciali
+- Stato: CONFERMATO — **per ora solo statistiche di vendita per commerciale**; calcolo provvigioni = **FUTURO** (indicazione dell'utente, 2026-12-03)
+- Data: 2026-12-03
+- Decisione: i commerciali (incluso l'esterno) sono pagati **anche a provvigione**; il Hub **calcola le provvigioni**.
+- Esiste già un **portale partner** che gestisce le provvigioni **solo per i lead segnalati dai collaboratori/partner** (loro segnalazioni). Per evitare duplicazioni (PROPOSTA AI): il portale partner resta la fonte delle provvigioni sulle segnalazioni; il Hub calcola quelle dei commerciali e mostra il partner come fonte del lead.
+- Proposta (PROPOSTA AI): la vendita è attribuita al commerciale assegnato all'opportunità vinta; base di calcolo = ordine WooCommerce pagato (fonte autorevole, D-029); provvigione maturata solo a pagamento incassato e stornata in caso di rimborso; regole configurabili dal Super Amministratore; report per periodo esportabile.
+
+### D-068 — Indicatori prioritari (dashboard iniziale)
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Indicatori principali:
+  1. **Nuovi lead della settimana** (fonte: CRM del Hub / AC + Meta Lead Ads + form; per fonte e commerciale)
+  2. **Abbonamenti venduti** (fonte: ordini WooCommerce pagati; per regime/prodotto, confronto col periodo precedente)
+  3. **Rinnovi falliti** (fonte: WooCommerce Subscriptions in sospeso/falliti; con elenco clienti da sollecitare)
+- Gli altri indicatori del brief (assistenza, pratiche, produttività, campagne, automazioni) arrivano con i rispettivi moduli.
+
+### D-069 — Politica di conservazione dei dati
+- Stato: CONFERMATO (esiste) · contenuto DA ACQUISIRE
+- Data: 2026-12-03
+- Fatto: Consulens ha **già una politica di conservazione dei dati**. Il Hub dovrà applicarla (cancellazione/anonimizzazione automatica per categoria di dato). Testo da acquisire e riportare in SECURITY.md — **rimandato** dall'utente (2026-12-03); da riprendere prima della Fase 1 in produzione.
+
+### D-070 — Tecnologia del motore di automazioni
+- Stato: CONFERMATO — **Opzione A**, a condizione che sia gratuito
+- Data: 2026-12-03
+- Verifica licenza (2026-12-03): `elsa-workflows/elsa-core` e `elsa-workflows/elsa-studio` sono **MIT** (file LICENSE sul ramo `main` dei repository ufficiali); progetto attivo. Vincolo: si usano **solo componenti open source MIT**, nessuna estensione a pagamento.
+- Opzione A (scelta): **Elsa Workflows 3** (.NET, licenza MIT da verificare sul repository ufficiale) come **motore di esecuzione** (attese, "attendi evento", ripetizioni, versionamento, storico esecuzioni), eseguito nel servizio Windows (D-061); **editor visuale proprio in React Flow** con blocchi Consulens (trigger/condizioni/azioni del brief §6.9) che salva definizioni Elsa. Elsa Studio (Blazor, orientato agli sviluppatori) non esposto agli utenti.
+- Opzione B: **motore proprio** su misura (React Flow + tabelle SQL + job): massimo controllo, ma da costruire e mantenere le parti più difficili (attese durevoli, ripetizioni, versioni, prevenzione duplicati e loop).
+- Opzione C: **Elsa Studio così com'è** come editor: più rapido, ma interfaccia tecnica, in Blazor, incoerente col resto del Hub.
+- Hangfire/Quartz: non necessari se si adotta Elsa (ha il proprio scheduling); da rivalutare solo per job non legati alle automazioni (OI-08).
+
+### D-071 — Email del personale nella scheda cliente
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione: nella cronologia del cliente compaiono **solo le email inviate o ricevute tramite il Hub** (ticket, `assistenza@`, email scritte dal Hub via Gmail API con l'account dell'operatore). Nessuna sincronizzazione automatica né collegamento manuale delle caselle Gmail personali.
+- Conseguenza: per tracciare una comunicazione con il cliente, il personale scrive dal Hub (scheda cliente → "Invia email"); le risposte del cliente a quelle email rientrano nel Hub (thread Gmail).
+- Escluse: sincronizzazione delle caselle personali, collegamento manuale.
+
+### D-072 — Canali delle notifiche al personale
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione: notifiche **nel Hub** (campanella e centro notifiche) e via **email**. Escluse: notifiche browser, Google Chat.
+- Proposta di dettaglio (PROPOSTA AI): nel Hub tutte le notifiche; via email per default solo menzioni, assegnazioni e avvisi SLA, più riepilogo giornaliero facoltativo; preferenze per persona; email inviate da un account di servizio Google Workspace (es. `noreply@`), non tramite ActiveCampaign.
+
+### D-073 — Editor email
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione: **editor visuale a blocchi (drag & drop)** per le email (Fase 6).
+- Proposta tecnica (PROPOSTA AI): GrapesJS con preset/plugin MJML per generare HTML compatibile con i client di posta; licenze da verificare prima dell'adozione; modelli salvati e riutilizzabili; anteprima desktop/mobile e invio di prova obbligatorio prima di un invio massivo.
+
+### D-074 — Identità visiva del Hub
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione: il Hub adotta l'**identità visiva Consulens** (logo, colori, caratteri), ripresa dai token della Piattaforma (`ConsulensNew/.../wwwroot/assets/css/custom.css`).
+- Token rilevati: primario navy `#1C2D44`; accento blu `#256EFF`; secondario azzurro `#DEECFF`; testo `#345577`; caratteri **Quasimoda** (titoli) e **Poppins** (testo). Dettaglio in `UI_UX_GUIDELINES.md`.
+- Da verificare: licenza d'uso di Quasimoda (carattere commerciale) per il Hub.
+
+### D-075 — Caso limite: dipendente assente
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione:
+  - **Micro team**: l'altro membro copre automaticamente (vede già tutto); nessuna riassegnazione; le nuove notifiche vanno al membro presente.
+  - **Supporto e commerciali**: chi è assente viene saltato nel round robin dei nuovi ticket/lead; i suoi elementi aperti restano assegnati ma compaiono nella vista **"Assegnati ad assenti"**, da cui chiunque può prenderli in carico.
+  - L'assenza (inizio/fine) è impostata dalla persona o dal Super Amministratore.
+
+### D-076 — Caso limite: cliente con abbonamento scaduto o in sospeso
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione: il cliente può **sempre** usare chat e ticket. Il ticket/conversazione mostra in evidenza lo stato "abbonamento scaduto/in sospeso" all'operatore, che può usarlo per sollecitare il rinnovo.
+
+### D-077 — Caso limite: dipendente che lascia l'azienda
+- Stato: CONFERMATO
+- Data: 2026-12-03
+- Decisione:
+  1. Disattivazione dell'account Google → accesso al Hub revocato; il Super Amministratore segna la persona come "uscita" (con data).
+  2. Elenco di tutto il lavoro aperto (ticket, pratiche, attività, lead, opportunità) con **riassegnazione massiva** a uno o più colleghi.
+  3. Se era commercialista: proposta di riassegnazione dei suoi clienti a un nuovo commercialista (scritto in Piattaforma, D-016); le pratiche aperte seguono il nuovo micro team (D-017).
+  4. Se era tax analyst: il commercialista resta solo finché non viene associato un nuovo tax analyst.
+  5. **Conservazione integrale**: l'utente non viene mai eliminato; **tutti i suoi dati, messaggi, conversazioni, note, commenti e storico restano** consultabili e attribuiti a lui (mostrato come "uscito"). Nessuna cancellazione automatica legata all'uscita.
+
+### D-078 — Regole per i casi limite (brief §12)
+- Stato: CONFERMATO
+- Data: 2026-12-03
+
+| Caso | Regola |
+|---|---|
+| Due operatori sullo stesso ticket | Indicatore "sta scrivendo"; avviso prima dell'invio se l'altro ha già risposto |
+| Cliente con più abbonamenti | Tutti visibili in scheda; ticket collegabile a uno specifico |
+| Dipendente cambia team | Lavoro aperto resta a lui; nuove assegnazioni seguono il nuovo team |
+| Task eliminato | Cestino, recuperabile dal Super Amministratore; voce di audit |
+| Pagamento fallito | Indicatori e scheda cliente (D-068); solleciti automatici da decidere con le automazioni |
+| Disiscrizione marketing | Stop immediato marketing su Hub e AC; comunicazioni di servizio e ticket continuano |
+| Email non consegnata | Indirizzo segnato non valido; avviso a chi ha inviato nel ticket/scheda |
+| Automazione eseguita due volte | Riconoscimento del duplicato (chiave di idempotenza), nessuna azione ripetuta |
+| Automazione modificata durante l'esecuzione | Esecuzioni in corso sulla versione precedente; nuove sulla nuova |
+| API esterna non risponde | Tentativi con intervalli crescenti; avviso agli amministratori dopo ripetuti fallimenti; nessuna perdita (coda persistente) |
+| Dato modificato su due sistemi | Vince la fonte autorevole; il Hub non scrive dati di cui non è fonte |
+| Migrazione interrotta | Ripresa idempotente dal punto di interruzione; rapporto importati/scartati |
+| Utente white label sull'assistenza | Richiesta rifiutata; modulo disattivato da configurazione (D-040, D-041) |
+
+Già decisi altrove: dipendente assente (D-075), cliente con abbonamento scaduto (D-076), dipendente che lascia l'azienda (D-077), cambio commercialista (D-017).
+
+### D-079 — Integrazione del Hub con la Piattaforma (lettura e scrittura)
+- Stato: **CONFERMATO**
+- Data: 2026-12-03
+- Contesto: Piattaforma, Gestionale e bot condividono i database; il Hub non deve aumentare l'accoppiamento allo schema interno (217 tabelle) (OI-19).
+- Decisione:
+  - **Lettura**: viste SQL in sola lettura nel database `Consulens` (schema dedicato, es. `hub`), con contratto documentato (colonne, tipi, significato). Accesso tramite **utente SQL dedicato al Hub** con permesso `SELECT` sulle sole viste; l'utente `admin` non viene usato. Viste iniziali: anagrafica cliente, profilo fiscale, assegnazione commercialista, abbonamenti, ordini.
+  - **Scrittura**: solo tramite nuove API della Piattaforma (cambio commercialista D-016, composizione micro team D-022), autenticate e idempotenti.
+- Alternative considerate: lettura diretta delle tabelle (più rapida da avviare, fragile ai cambi di schema); API anche per le letture (più pulito, più lavoro sulla Piattaforma).
+- Conseguenze: le viste e le API vanno sviluppate nel repo `ConsulensNew` e versionate; un cambio di schema della Piattaforma richiede di aggiornare le viste mantenendo il contratto; contratto in `API_SPECIFICATION.md` / `INTEGRATIONS.md`.
+- Riferimenti: OI-19, D-016, D-022, REQ-CLI-001…010.
+
+### D-080 — Approvazione dei requisiti della Fase 1
+- Stato: **CONFERMATO**
+- Data: 2026-12-03
+- Decisione: approvati i requisiti della Fase 1 in `REQUIREMENTS.md`: **REQ-ORG-001…006** (accessi, team, micro team, permessi, audit), **REQ-CLI-001…010** (scheda cliente), **REQ-HUB-001…003** (menu, ricerca globale, centro notifiche). Wireframe approvati in D-030; integrazione Piattaforma in D-079; Tidio escluso dalla Fase 1 (D-028).
+- Conseguenze: lo sviluppo della Fase 1 è sbloccato. Prima del codice si completano per la Fase 1: `DATABASE_SCHEMA.md` (modello dati del Hub), `API_SPECIFICATION.md` (viste di lettura e API della Piattaforma), `SECURITY.md`; scaffolding del progetto secondo `ARCHITECTURE.md`. Le modifiche successive ai requisiti approvati richiedono una nuova decisione.
+- Fuori dalla Fase 1: SUP, PRA, CRM (requisiti ancora in bozza).
+
+### D-081 — Dati di pagamento per la scheda cliente
+- Stato: **CONFERMATO**
+- Data: 2026-12-03
+- Contesto: la copia locale `EcommerceOrdini` della Piattaforma non contiene stato dell'ordine né metodo di pagamento; per gli abbonamenti è nota solo la data del prossimo tentativo di addebito, non il numero di tentativi.
+- Decisione:
+  - Estendere la sincronizzazione ordini **nella Piattaforma** (`UserService.UpdateOrders` e webhook ordini) aggiungendo a `EcommerceOrdini` le colonne `Status` e `PaymentMethod` / `PaymentMethodTitle` (con riempimento iniziale degli ordini esistenti). La Piattaforma resta l'unica fonte; il Hub le legge da `hub.Orders`.
+  - Nella scheda cliente il riquadro abbonamento mostra **"Prossimo tentativo il …"** (da `payment_retry_date_gmt`) al posto del numero di tentativi.
+- Alternative considerate: lettura diretta di WooCommerce dal Hub (seconda integrazione da mantenere).
+- Conseguenze: modifica e migrazione nel repo `ConsulensNew` (prerequisito della Fase 1); aggiornati `DATABASE_SCHEMA.md` (A.6) e il wireframe.
+- Riferimenti: D-029, D-030, D-079, REQ-CLI-003, REQ-CLI-007.
+
+### D-082 — Approvazione del modello dati della Fase 1
+- Stato: **CONFERMATO**
+- Data: 2026-12-03
+- Decisione: approvato `DATABASE_SCHEMA.md` (Fase 1): viste di contratto `hub.*` nel DB `Consulens` e database dedicato `ConsulensHub` (personale, team, micro team con outbox, note, contatti, notifiche, ricerca, audit e registro accessi in sola aggiunta).
+- Conseguenze: le modifiche al modello passano da una nuova decisione; prossimi documenti: `API_SPECIFICATION.md`, `SECURITY.md`.
+
+### D-083 — Approvazione delle specifiche API della Fase 1
+- Stato: **CONFERMATO**
+- Data: 2026-12-03
+- Decisione: approvato `API_SPECIFICATION.md` (Fase 1): API del Hub per il frontend (sessione con cookie protetto dopo login Google, ETag/If-Match, Idempotency-Key, errori RFC 9457, paginazione a cursore), API della Piattaforma per il Hub (commercialista, micro team con versione, revoca, riconciliazione; solo rete interna, credenziali di servizio dedicate), eventi interni.
+- Conseguenze: le API della Piattaforma vanno sviluppate in `ConsulensNew` insieme a D-081; prossimo documento: `SECURITY.md`.
+
+### D-084 — Approvazione della sicurezza della Fase 1
+- Stato: **CONFERMATO**
+- Data: 2026-12-03
+- Decisione: approvato `SECURITY.md` (Fase 1), compresi: sessione di **8 ore** con scadenza per inattività di **60 minuti**; obiettivi di backup e ripristino **24 h** di perdita massima e **1 giorno lavorativo** di ripristino (da verificare con le procedure di backup attuali); utenti SQL a privilegi minimi; audit in sola aggiunta; segreti fuori dal codice; separazione test/produzione sul .21.
+- Restano prima della produzione della Fase 1: testo della politica di conservazione (D-069), prova di ripristino.
+- Conseguenze: documenti di analisi della Fase 1 completi (D-080, D-082, D-083, D-084). Si può passare allo scaffolding del progetto e allo sviluppo della Fase 1.
+
+---
+
+## Proposte AI in attesa di decisione
+
+Vedi `OPEN_ISSUES.md` (OI-01 … OI-16).
+
+### D-007 — Lingua della documentazione
+- Stato: **CONFERMATO**
+- Data: 2026-12-03
+- Decisione: documentazione funzionale in italiano; codice, nomi di tabelle/API e commenti tecnici in inglese.
