@@ -734,6 +734,27 @@ Già decisi altrove: dipendente assente (D-075), cliente con abbonamento scaduto
 - Proposta: il Hub invia la composizione con il commercialista per id Piattaforma (`advisorId`) e i tax analyst per **email aziendale** (`memberEmails`); la Piattaforma li abbina per email quando avranno un account proprio. Implementato così nella coda verso la Piattaforma; il formato finale si fissa quando si sviluppa l'API della Piattaforma (D-079).
 - Alternativa: inviare solo il commercialista finché i tax analyst non hanno account propri.
 
+### D-087 — Icone dell'interfaccia
+- Stato: **CONFERMATO**
+- Data: 2026-12-09
+- Decisione: **Remix Icon** (`@remixicon/react`), come il design system Consulens e la Piattaforma; Lucide rimossa. shadcn/ui configurato con `iconLibrary: remixicon`.
+- Licenza: dalla versione 4.8 le icone sono sotto "Remix Icon License 1.0" (non più Apache-2.0): uso libero in applicazioni anche commerciali; vietato rivendere le icone come prodotto a sé o usarle come logo. Compatibile con l'uso nel Hub.
+
+### D-088 — Navigazione tra le pagine del frontend
+- Stato: **CONFERMATO**
+- Data: 2026-12-09
+- Decisione: **React Router** (licenza MIT) per gli indirizzi delle pagine (`/clienti`, `/amministrazione/personale`, …).
+
+### D-089 — Stile della struttura del Hub
+- Stato: **CONFERMATO** (richiesta dell'utente, 2026-12-09; sostituisce una prima versione dello stesso giorno basata su un altro riferimento)
+- Data: 2026-12-09
+- Decisione: struttura **identica nel layout** al CRM indicato dall'utente come riferimento (menu + pagina), con i **colori della Piattaforma** (`ConsulensNew` `custom.css`) e il logotipo Consulens (`consulens.online`, `LENTE-BLURisorsa-1.svg`):
+  - **menu laterale** su fondo `#f0f7ff`: logotipo e "Business Hub" in alto, campo "Cerca" con tasto `/`, sezioni richiudibili (CRM, Analisi, Prossime fasi chiusa di default, Amministrazione), voce attiva su sfondo bianco con ombra leggera, **utente in basso** (iniziali, nome, email, menu "⋯" con "Esci");
+  - **pagina** su fondo bianco: intestazione con titolo e numero di elementi, notifiche e gruppo di avatar del personale; fascia di **indicatori**; **schede di filtro** sottolineate; barra con **ricerca** e azione principale in tinta (es. "+ Abilita persona"); **tabella a tutta larghezza** con intestazioni maiuscole, stati come etichette bordate e menu "⋯" per riga;
+  - personale, team e micro team come voci del menu.
+- Non riprodotti perché senza funzione nel Hub di oggi: grafici di andamento negli indicatori (non c'è storico), selezione multipla con barra di azioni, selettore di area di lavoro. Si aggiungono quando servono.
+- Su schermi stretti il menu si apre dal pulsante accanto al titolo.
+- Modifica il wireframe approvato (D-030) solo nello stile; contenuti e moduli restano quelli approvati.
 ---
 
 ## Proposte AI in attesa di decisione

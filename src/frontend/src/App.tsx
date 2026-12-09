@@ -1,41 +1,39 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Button } from '@/components/ui/button'
+import { Navigate, Route, Routes } from 'react-router'
+import { AppShell } from '@/app/AppShell'
+import { ComingSoon } from '@/app/ComingSoon'
+import { Toaster } from '@/components/ui/sonner'
+import { MicroTeamsPage } from '@/features/admin/MicroTeamsPage'
+import { StaffPage } from '@/features/admin/StaffPage'
+import { TeamsPage } from '@/features/admin/TeamsPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { useCurrentUser } from '@/features/auth/useCurrentUser'
-import { apiPost } from '@/lib/api'
 
 export default function App() {
   const me = useCurrentUser()
-  const queryClient = useQueryClient()
-  const logout = useMutation({
-    mutationFn: () => apiPost<void>('/auth/logout'),
-    onSettled: () => {
-      queryClient.clear()
-      window.location.assign('/login')
-    },
-  })
 
   if (me.isPending) return <p className="p-8 text-muted-foreground">Caricamento…</p>
-  if (me.isError) return <p className="p-8 text-danger-foreground">Il Business Hub non è raggiungibile: {me.error.message}</p>
+  if (me.isError) return <p role="alert" className="p-8 text-danger-foreground">Il Business Hub non è raggiungibile: {me.error.message}</p>
   if (me.data === null) return <LoginPage />
 
-  // Placeholder until the Hub shell (wireframe D-030) is built.
   return (
-    <main className="mx-auto flex min-h-screen max-w-xl flex-col justify-center gap-6 p-8">
-      <div>
-        <p className="text-xs tracking-[0.2em] text-muted-foreground">CONSULENS</p>
-        <h1 className="text-3xl font-semibold">Business Hub</h1>
-      </div>
-      <section className="rounded-xl border bg-card p-6 shadow-card">
-        <h2 className="mb-1 text-base font-semibold">Ciao, {me.data.displayName}</h2>
-        <p className="text-sm text-muted-foreground">
-          {me.data.email}
-          {me.data.isSuperAdmin && ' · Super Amministratore'}
-        </p>
-        <Button className="mt-4" variant="outline" onClick={() => logout.mutate()} disabled={logout.isPending}>
-          Esci
-        </Button>
-      </section>
-    </main>
+    <>
+      <Routes>
+        <Route element={<AppShell user={me.data} />}>
+          <Route index element={<Navigate to="/clienti" replace />} />
+          <Route path="login" element={<Navigate to="/" replace />} />
+          <Route path="dashboard" element={<ComingSoon title="Dashboard" text="La dashboard arriva quando il Hub leggerà i dati dei clienti dalla Piattaforma." />} />
+          <Route path="clienti" element={<ComingSoon title="Clienti" text="L'elenco e la scheda cliente arrivano con le viste di sola lettura della Piattaforma (D-079), il prossimo passo dopo l'amministrazione." />} />
+          <Route path="statistiche" element={<ComingSoon title="Statistiche" text="Le statistiche sono previste nelle fasi successive." />} />
+          <Route path="amministrazione">
+            <Route index element={<Navigate to="personale" replace />} />
+            <Route path="personale" element={<StaffPage />} />
+            <Route path="team" element={<TeamsPage />} />
+            <Route path="micro-team" element={<MicroTeamsPage />} />
+          </Route>
+          <Route path="*" element={<ComingSoon title="Pagina non trovata" text="L'indirizzo non corrisponde a nessuna pagina del Business Hub." />} />
+        </Route>
+      </Routes>
+      <Toaster position="bottom-right" richColors={false} />
+    </>
   )
 }

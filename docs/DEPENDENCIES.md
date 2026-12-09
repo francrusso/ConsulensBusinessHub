@@ -2,7 +2,7 @@
 
 > Regola (CLAUDE.md): solo librerie mature con licenza compatibile; ogni dipendenza è annotata qui con la licenza verificata.
 > Verifica: campo `license` del pacchetto installato (npm) e pagina NuGet. Aggiornare questo file a ogni dipendenza aggiunta.
-> Ultima verifica: 2026-12-03.
+> Ultima verifica: 2026-12-09.
 
 ## Backend (.NET 10 LTS)
 
@@ -36,7 +36,9 @@ I pacchetti Microsoft sono fissati alla serie **10.0.x** (le versioni 11.x sono 
 | class-variance-authority | 0.7.1 | Apache-2.0 | Varianti dei componenti |
 | cn | 0.5.2 | MIT | Unione delle classi Tailwind (progetto shadcn-ui) |
 | tw-animate-css | 1.4.0 | MIT | Animazioni dei componenti |
-| lucide-react | 1.87.0 | ISC | Icone (vedi nota) |
+| @remixicon/react | 4.9.0 | Apache-2.0 (componenti) · icone Remix Icon License 1.0 | Icone (D-087, vedi nota) |
+| react-router | 8.5.3 | MIT | Navigazione tra le pagine (D-088) |
+| sonner | 2.0.8 | MIT | Messaggi di conferma ed errore (componente shadcn/ui) |
 | @fontsource/poppins | 5.3.0 | OFL-1.1 (font) | Font Poppins, solo caratteri latini |
 | tailwindcss, @tailwindcss/vite | 4.3.5 | MIT | Stili (sviluppo) |
 | vite, @vitejs/plugin-react | 8.4.1, 6.3.1 | MIT | Build (sviluppo) |
@@ -45,6 +47,6 @@ I pacchetti Microsoft sono fissati alla serie **10.0.x** (le versioni 11.x sono 
 | @types/* | — | MIT | Tipi (sviluppo) |
 
 ## Note
-- **Icone**: il design system Consulens usa Remix Icon (licenza Apache-2.0). shadcn/ui installa Lucide (ISC). Da decidere quando si costruisce l'interfaccia: Remix Icon per coerenza con la Piattaforma oppure Lucide.
+- **Icone** (D-087): Remix Icon, come il design system Consulens. Il pacchetto React è Apache-2.0, le icone sono sotto "Remix Icon License 1.0" (dal 2026): uso libero nelle applicazioni, vietato rivenderle come pacchetto di icone o usarle come logo. Lucide (installata di serie da shadcn/ui) è stata rimossa.
 - **Quasimoda** (titoli): la Piattaforma la ospita in locale; licenza per il Hub da verificare (UI_UX_GUIDELINES). Fino ad allora i titoli usano Poppins.
 - Strumenti usati solo una volta per generare file (`create-vite`, CLI `shadcn init`) non sono dipendenze dell'applicazione.

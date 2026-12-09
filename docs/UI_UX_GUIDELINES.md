@@ -31,3 +31,8 @@ Design system "Consulens" (artifact https://claude.ai/artifact/BBs2HjXDp3nzB1JJU
 | Struttura generale + scheda cliente | https://claude.ai/artifact/WqZHepRjaGTqCirSRnVLEX#artboard-Main | Approvato (D-030) |
 | Ricerca globale | https://claude.ai/artifact/WqZHepRjaGTqCirSRnVLEX#artboard-Ricerca | Approvato (D-030) |
 | Centro notifiche | https://claude.ai/artifact/WqZHepRjaGTqCirSRnVLEX#artboard-Notifiche | Approvato (D-030) |
+
+## Stato dell'implementazione (frontend)
+- **Struttura** (`src/frontend/src/app/AppShell.tsx`, D-089): menu laterale su `#f0f7ff` con logotipo, ricerca, sezioni richiudibili e utente in basso; pagine bianche composte da intestazione (titolo + numero), indicatori, schede di filtro, barra con ricerca e azione principale, tabella a tutta larghezza (`src/frontend/src/components/common/PageHeader.tsx`). Ricerca globale e notifiche sono presenti ma non ancora attive (arrivano con i dati dei clienti e con le note).
+- **Amministrazione** (voci del menu: `/amministrazione/personale`, `/team`, `/micro-team`): indicatori calcolati dai dati, filtri e ricerca nell'elenco, tabelle ordinabili, azioni nel menu "⋮" di ogni riga, finestre di modifica con l'errore del server mostrato al loro interno; conferma esplicita per disattivazione, uscita e disattivazione del micro team.
+- Componenti: shadcn/ui (Radix) con bottoni a 7px e altezza 38px, badge a 5px con le varianti di stato (`success`, `warning`, `danger`, `info`, `muted`, `soft`), icone Remix Icon (D-087).

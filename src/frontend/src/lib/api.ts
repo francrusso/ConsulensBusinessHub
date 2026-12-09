@@ -30,8 +30,19 @@ function readCookie(name: string): string | undefined {
     ?.slice(name.length + 1)
 }
 
-async function request<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+type RequestOptions = {
+  /** Version the user edited: sent as If-Match (412 if someone changed it meanwhile). */
+  version?: number
+  /** Same key on a retry = the operation happens once (API_SPECIFICATION "Idempotenza"). */
+  idempotencyKey?: string
+  signal?: AbortSignal
+}
+
+async function request<T>(method: string, path: string, body?: unknown, options: RequestOptions = {}): Promise<T> {
+  const { version, idempotencyKey, signal } = options
   const headers: Record<string, string> = { Accept: 'application/json' }
+  if (version !== undefined) headers['If-Match'] = `"${version}"`
+  if (idempotencyKey) headers['Idempotency-Key'] = idempotencyKey
   if (method !== 'GET') {
     const token = readCookie('XSRF-TOKEN')
     if (token) headers['X-XSRF-TOKEN'] = decodeURIComponent(token)
@@ -52,5 +63,16 @@ async function request<T>(method: string, path: string, body?: unknown, signal?:
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T)
 }
 
-export const apiGet = <T,>(path: string, signal?: AbortSignal) => request<T>('GET', path, undefined, signal)
-export const apiPost = <T,>(path: string, body?: unknown) => request<T>('POST', path, body)
+export const apiGet = <T,>(path: string, signal?: AbortSignal) => request<T>('GET', path, undefined, { signal })
+export const apiPost = <T,>(path: string, body?: unknown, options?: RequestOptions) => request<T>('POST', path, body, options)
+export const apiPatch = <T,>(path: string, body: unknown, version: number) => request<T>('PATCH', path, body, { version })
+export const apiPut = <T,>(path: string, body: unknown, version: number) => request<T>('PUT', path, body, { version })
+
+/** Message to show the user: the API detail is already in Italian. */
+export function errorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.status === 412) return "Il dato è stato modificato da un'altra persona: ho ricaricato l'elenco, riprova."
+    return error.problem.detail ?? error.problem.title ?? `Errore ${error.status}`
+  }
+  return 'Il Business Hub non è raggiungibile. Riprova tra poco.'
+}

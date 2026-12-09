@@ -46,7 +46,8 @@ cd src/frontend
 npm install
 npm run dev
 ```
-Apri http://localhost:5173: la pagina deve dire "API raggiungibile". In sviluppo Vite inoltra all'API le richieste a
+Apri http://localhost:5173: senza sessione compare la pagina di accesso; dopo l'accesso, la struttura del Hub con il menu
+laterale. In sviluppo Vite inoltra all'API le richieste a
 `/api`, `/health` e `/hubs`, quindi frontend e API sembrano lo stesso sito (come in produzione).
 
 **Worker** (facoltativo, terzo terminale):
