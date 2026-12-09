@@ -1,5 +1,7 @@
 using ConsulensHub.Core.Modules.Audit;
 using ConsulensHub.Core.Modules.Customers;
+using ConsulensHub.Core.Modules.Notes;
+using ConsulensHub.Core.Modules.Notifications;
 using ConsulensHub.Core.Modules.Idempotency;
 using ConsulensHub.Core.Modules.Organization;
 using ConsulensHub.Core.Modules.PlatformSync;
@@ -18,6 +20,9 @@ public sealed class HubDbContext(DbContextOptions<HubDbContext> options) : DbCon
     public DbSet<MicroTeam> MicroTeams => Set<MicroTeam>();
     public DbSet<AuditEntry> AuditLog => Set<AuditEntry>();
     public DbSet<AccessLogEntry> AccessLog => Set<AccessLogEntry>();
+    public DbSet<CustomerNote> CustomerNotes => Set<CustomerNote>();
+    public DbSet<CustomerContactLog> CustomerContactLogs => Set<CustomerContactLog>();
+    public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<PlatformSyncMessage> PlatformSyncOutbox => Set<PlatformSyncMessage>();
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
 

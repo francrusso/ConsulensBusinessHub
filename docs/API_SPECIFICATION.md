@@ -47,7 +47,7 @@ Tre interfacce:
 | `GET /api/v1/customers/{customerId}/tax-profile` | Profilo fiscale e deleghe. Registra l'accesso (sezione `TaxProfile`) | REQ-CLI-002, 009 |
 | `GET /api/v1/customers/{customerId}/subscriptions` | Abbonamenti (piano, stato, rinnovo, metodo, prossimo tentativo, ticket videocall) | REQ-CLI-007 |
 | `GET /api/v1/customers/{customerId}/orders?cursor=` | Acquisti e pagamenti | REQ-CLI-003 |
-| `GET /api/v1/customers/{customerId}/timeline?types=note,payment,practice,system&cursor=` | Cronologia composta in lettura | REQ-CLI-004 |
+| `GET /api/v1/customers/{customerId}/timeline?types=note,contact&cursor=&limit=&includeDeleted=` | Cronologia composta in lettura, più recente prima; il cursore è l'istante dell'ultima voce vista. Oggi: note e contatti; pagamenti, pratiche ed eventi di sistema si aggiungono con D-081 e la Fase 3. `includeDeleted` vale solo per il Super Amministratore | REQ-CLI-004 |
 | `GET /api/v1/customers/{customerId}/links` | Collegamenti a Piattaforma e ordini WooCommerce | REQ-CLI-010 |
 
 Esempio (intestazione, abbreviato):
@@ -67,10 +67,11 @@ Esempio (intestazione, abbreviato):
 ### Note e contatti
 | Metodo e percorso | Scopo | Requisito |
 |---|---|---|
-| `POST /api/v1/customers/{customerId}/notes` | Nuova nota (menzioni con `@`, notifica ai menzionati) | REQ-CLI, D-034 |
-| `PATCH /api/v1/notes/{noteId}` | Modifica nota (solo autore o Super Amministratore; `If-Match`) | |
-| `DELETE /api/v1/notes/{noteId}` | Cancellazione logica, recuperabile dal Super Amministratore | D-078 |
-| `POST /api/v1/customers/{customerId}/contact-logs` | "Registra contatto" (motivo, canale, esito) | REQ-CLI-008 |
+| `POST /api/v1/customers/{customerId}/notes` | Nuova nota: `{ "body": "…", "mentionedStaffUserIds": [...] }` (testo semplice, max 10.000 caratteri; solo personale attivo, max 20; notifica ai menzionati) | REQ-CLI, D-034 |
+| `PATCH /api/v1/notes/{noteId}` | Modifica nota (solo autore o Super Amministratore; `If-Match`); i nuovi menzionati ricevono la notifica | |
+| `DELETE /api/v1/notes/{noteId}` | Cancellazione logica (`If-Match`), solo autore o Super Amministratore | D-078 |
+| `POST /api/v1/notes/{noteId}/restore` | Recupero di una nota cancellata (solo Super Amministratore, `If-Match`) | D-078 |
+| `POST /api/v1/customers/{customerId}/contact-logs` | "Registra contatto": `reason` (`FailedRenewal`, `Other`), `channel` (`Phone`, `Email`, `WhatsApp`, `Other`), `outcome` (`Reached`, `NoAnswer`, `LeftMessage`, `Other`), `notes` facoltative; non modificabile | REQ-CLI-008 |
 
 ### Cambio commercialista
 | Metodo e percorso | Scopo | Requisito |
@@ -99,7 +100,8 @@ Regole implementate (Fase 1):
 |---|---|---|
 | `GET /api/v1/search?q=&types=customer,order,practice,ticket&limit=` | Ricerca globale, risultati raggruppati per tipo | REQ-HUB-002 |
 | `GET /api/v1/notifications?filter=all\|unread\|mentions&cursor=` | Centro notifiche | REQ-HUB-003 |
-| `POST /api/v1/notifications/{id}/read`, `POST /api/v1/notifications/read-all` | Segna come lette | REQ-HUB-003 |
+| `GET /api/v1/notifications/unread-count` | Numero di non lette per la campanella (interrogato ogni 30 s finché non c'è SignalR) | REQ-HUB-003 |
+| `POST /api/v1/notifications/{id}/read`, `POST /api/v1/notifications/read-all` | Segna come lette; la notifica di un'altra persona risponde 404 | REQ-HUB-003 |
 | `GET/PUT /api/v1/me/notification-preferences` | Canali per tipo (Hub, email) | D-072 |
 | SignalR `/hubs/notifications` | Notifiche in tempo reale (`notificationCreated`, `unreadCountChanged`) | |
 

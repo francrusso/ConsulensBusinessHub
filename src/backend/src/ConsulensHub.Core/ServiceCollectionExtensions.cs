@@ -1,6 +1,8 @@
 using ConsulensHub.Core.Common;
 using ConsulensHub.Core.Modules.Audit;
 using ConsulensHub.Core.Modules.Customers;
+using ConsulensHub.Core.Modules.Notes;
+using ConsulensHub.Core.Modules.Notifications;
 using ConsulensHub.Core.Modules.Organization;
 using ConsulensHub.Core.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -39,9 +41,9 @@ public static class ServiceCollectionExtensions
         AddWithDatabase<AuditTrail>(services);
         AddWithDatabase<StaffDirectory>(services);
         AddWithDatabase<OrganizationService>(services);
-        services.AddScoped(sp => sp.GetService<PlatformDbContext>() is { } platform && sp.GetService<HubDbContext>() is { } hub
-            ? ActivatorUtilities.CreateInstance<CustomerDirectory>(sp, platform, hub)
-            : throw HubException.Unavailable("I dati dei clienti non sono ancora collegati: manca la connessione alle viste della Piattaforma."));
+        AddWithDatabase<NotificationService>(services);
+        AddWithPlatform<CustomerDirectory>(services);
+        AddWithPlatform<NotesService>(services);
 
         return services;
     }
@@ -50,4 +52,10 @@ public static class ServiceCollectionExtensions
         services.AddScoped(sp => sp.GetService<HubDbContext>() is { } db
             ? ActivatorUtilities.CreateInstance<T>(sp, db)
             : throw new InvalidOperationException("ConnectionStrings:Hub non configurata: questa funzione richiede il database del Hub."));
+
+    /// <summary>Services that need both the Hub database and the Platform views; 503 when the Platform is not connected.</summary>
+    private static void AddWithPlatform<T>(IServiceCollection services) where T : class =>
+        services.AddScoped(sp => sp.GetService<PlatformDbContext>() is not null && sp.GetService<HubDbContext>() is not null
+            ? ActivatorUtilities.CreateInstance<T>(sp)
+            : throw HubException.Unavailable("I dati dei clienti non sono ancora collegati: manca la connessione alle viste della Piattaforma."));
 }

@@ -4,6 +4,7 @@ import { RiArrowLeftLine } from '@remixicon/react'
 import { ListMessage, PageHeader, StatusChip } from '@/components/common/PageHeader'
 import { formatDateTime } from '@/features/admin/api'
 import { errorMessage } from '@/lib/api'
+import { Timeline } from './Timeline'
 import { customerName, formatDate, useCustomerHeader, useCustomerTaxProfile } from './api'
 
 function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
@@ -120,11 +121,12 @@ export function CustomerPage() {
                       </>
                     )}
               </Section>
-              <Section title="Abbonamento, acquisti e cronologia">
+              <Section title="Abbonamento e acquisti">
                 <p className="text-[15px] text-muted-foreground">
                   Arrivano con le viste di abbonamenti e ordini, dopo che la Piattaforma avrà aggiunto stato e metodo di pagamento degli ordini (D-081).
                 </p>
               </Section>
+              <Timeline customerId={id} />
             </>
           )}
     </>

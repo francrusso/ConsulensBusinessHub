@@ -1,9 +1,10 @@
 import type { ReactNode } from 'react'
-import { RiNotification3Line, RiSearchLine } from '@remixicon/react'
+import { RiSearchLine } from '@remixicon/react'
 import { MobileMenuButton } from '@/app/AppShell'
 import { useOpenMobileMenu } from '@/app/MobileMenu'
 import { AvatarStack } from '@/features/admin/AvatarStack'
 import { useStaff } from '@/features/admin/api'
+import { NotificationCenter } from '@/features/notifications/NotificationCenter'
 
 /*
  * Page building blocks (D-089): header bar with title and count, strip of indicators, underlined filter tabs,
@@ -21,10 +22,7 @@ export function PageHeader({ title, count, actions }: { title: string; count?: n
         {count !== undefined && <span className="ml-1.5 text-[18px] font-normal text-[#8b9fb9]">{count}</span>}
       </h1>
       <div className="flex-1" />
-      <button type="button" disabled title="Il centro notifiche arriva con le note e le menzioni" aria-label="Notifiche (in arrivo)"
-        className="flex size-9 items-center justify-center rounded-[9px] text-foreground disabled:opacity-60">
-        <RiNotification3Line className="size-5" aria-hidden />
-      </button>
+      <NotificationCenter />
       {staff.data && <div className="hidden sm:block"><AvatarStack people={staff.data} /></div>}
       {actions}
     </header>

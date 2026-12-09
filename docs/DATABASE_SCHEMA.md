@@ -117,9 +117,9 @@ Convenzioni: chiavi `uniqueidentifier` (sequenziali), `CreatedAt`/`UpdatedAt` UT
 ### B.3 Note e contatti sul cliente
 | Tabella | Colonne principali | Note |
 |---|---|---|
-| `CustomerNotes` | Id, CustomerId, AuthorStaffUserId, Body, Source (`Hub`, `ActiveCampaign`), ExternalId, CreatedAt, EditedAt, DeletedAt | note AC importate una tantum (Source = ActiveCampaign, ExternalId unique) |
+| `CustomerNotes` | Id, CustomerId, AuthorStaffUserId, Body (testo semplice, max 10.000), Source (`Hub`, `ActiveCampaign`), ExternalId, CreatedAt, EditedAt, DeletedAt, DeletedByStaffUserId, Version | note AC importate una tantum (Source = ActiveCampaign, ExternalId unique) |
 | `NoteMentions` | NoteId, StaffUserId | genera notifica |
-| `CustomerContactLogs` | Id, CustomerId, StaffUserId, Reason (`FailedRenewal`, …), Channel, Outcome, CreatedAt | "Registra contatto" (REQ-CLI-008) |
+| `CustomerContactLogs` | Id, CustomerId, StaffUserId, Reason (`FailedRenewal`, `Other`), Channel, Outcome, Notes, CreatedAt | "Registra contatto" (REQ-CLI-008) |
 
 ### B.4 Cronologia
 La cronologia della scheda è **composta in lettura** (nessuna tabella dedicata): note e contatti (B.3) + ordini e abbonamenti (A.5, A.6) + cambi commercialista (`AuditLog`) + pratiche (Fase 3) + conversazioni (Fase 2). Ordinamento per data, filtri per tipo.
@@ -127,7 +127,7 @@ La cronologia della scheda è **composta in lettura** (nessuna tabella dedicata)
 ### B.5 Notifiche (D-072)
 | Tabella | Colonne principali | Note |
 |---|---|---|
-| `Notifications` | Id, RecipientStaffUserId, Kind, Title, Body, LinkUrl, CustomerId, CreatedAt, ReadAt, EmailSentAt, DedupKey | `DedupKey` unique per non duplicare (es. stesso rinnovo fallito) |
+| `Notifications` | Id (bigint), RecipientStaffUserId, Kind, Title, Body, LinkUrl, CustomerId, ActorStaffUserId, CreatedAt, ReadAt, EmailSentAt, DedupKey | `DedupKey` unique per non duplicare (es. stesso rinnovo fallito) |
 | `NotificationPreferences` | StaffUserId, Kind, InApp, Email | |
 
 Generatori Fase 1: rinnovo fallito (controllo periodico su `hub.Subscriptions`), menzione in nota, errore di sincronizzazione micro team (agli amministratori), cambio commercialista.
