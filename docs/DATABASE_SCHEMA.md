@@ -135,7 +135,7 @@ Generatori Fase 1: rinnovo fallito (controllo periodico su `hub.Subscriptions`),
 ### B.6 Ricerca
 | Tabella | Colonne principali | Note |
 |---|---|---|
-| `SearchIndex` | EntityType, EntityId, Title, Subtitle, SearchText (normalizzato), UpdatedAt | indice full-text SQL Server; ricostruito da A.7 e dalle tabelle del Hub |
+| `SearchIndex` | EntityType + EntityId (chiave), Title, Subtitle, SearchText (normalizzato: minuscole, senza accenti, più le sole cifre di telefoni e codici), UpdatedAt | aggiornato dal Worker all'avvio e ogni 5 minuti da A.7 (aggiunte, modifiche, rimozioni). Ricerca per parole contenute (`LIKE`): con circa 2.000 clienti basta; l'indice full-text di SQL Server si aggiunge se i volumi crescono |
 
 ### B.7 Audit e registro accessi (D-025, non disattivabili)
 | Tabella | Colonne principali | Note |

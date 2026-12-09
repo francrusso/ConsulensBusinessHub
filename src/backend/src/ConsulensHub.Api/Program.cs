@@ -55,6 +55,7 @@ api.MapAuditEndpoints();
 api.MapCustomerEndpoints();
 api.MapNoteEndpoints();
 api.MapNotificationEndpoints();
+api.MapSearchEndpoints();
 
 // Unknown /api paths return 404; every other path serves the SPA.
 app.MapFallback("/api/{**path}", () => Results.Problem(statusCode: StatusCodes.Status404NotFound));

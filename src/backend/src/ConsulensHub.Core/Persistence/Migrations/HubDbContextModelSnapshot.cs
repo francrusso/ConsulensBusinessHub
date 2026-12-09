@@ -545,6 +545,38 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.ToTable("PlatformSyncOutbox", (string)null);
                 });
 
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Search.SearchIndexEntry", b =>
+                {
+                    b.Property<string>("EntityType")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("EntityId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("SearchText")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Subtitle")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("EntityType", "EntityId");
+
+                    b.ToTable("SearchIndex", (string)null);
+                });
+
             modelBuilder.Entity("ConsulensHub.Core.Modules.Notes.CustomerContactLog", b =>
                 {
                     b.HasOne("ConsulensHub.Core.Modules.Organization.StaffUser", null)

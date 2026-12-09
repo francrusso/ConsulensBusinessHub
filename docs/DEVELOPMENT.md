@@ -83,6 +83,9 @@ interfaccia. Per pubblicare solo il backend: `-p:SkipFrontend=true`.
 - I clienti si leggono dalle viste `hub.*` della Piattaforma (`db/platform/hub-views.sql`, da far eseguire al DBA
   sul DB `Consulens` di test): `dotnet user-secrets set "ConnectionStrings:Platform" "<stringa con l'utente SQL di sola lettura>"`.
   Senza questa stringa le pagine dei clienti rispondono "dati dei clienti non ancora collegati" (503).
+- Il **Worker** (`src/ConsulensHub.Worker`) aggiorna l'indice della ricerca globale ogni 5 minuti: ha bisogno delle stesse
+  stringhe `ConnectionStrings:Hub` e `ConnectionStrings:Platform` (user-secrets del progetto Worker in sviluppo, variabili
+  d'ambiente sul server). Senza, la ricerca risponde ma non trova nulla.
 
 ## Accesso con Google Workspace (D-023)
 

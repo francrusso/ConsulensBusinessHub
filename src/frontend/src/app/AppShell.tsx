@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useCallback, useState, type ReactNode } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
@@ -10,6 +10,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { SearchDialog, useSearchShortcut } from '@/features/search/SearchDialog'
 import type { CurrentUser } from '@/features/auth/useCurrentUser'
 import { initials } from '@/features/admin/api'
 import { apiPost } from '@/lib/api'
@@ -94,8 +95,8 @@ function UserFooter({ user, onLogout, loggingOut }: { user: CurrentUser; onLogou
   )
 }
 
-function Sidebar({ user, onNavigate, onLogout, loggingOut }: {
-  user: CurrentUser; onNavigate?: () => void; onLogout: () => void; loggingOut: boolean
+function Sidebar({ user, onNavigate, onLogout, loggingOut, onSearch }: {
+  user: CurrentUser; onNavigate?: () => void; onLogout: () => void; loggingOut: boolean; onSearch: () => void
 }) {
   return (
     <div className="flex h-full flex-col bg-[#f0f7ff]">
@@ -105,12 +106,13 @@ function Sidebar({ user, onNavigate, onLogout, loggingOut }: {
           <div className="mt-1 pl-0.5 text-[13px] tracking-[.04em] text-muted-foreground">Business Hub</div>
         </div>
       </div>
-      {/* Global search (REQ-HUB-002) arrives with the Platform views: shown, not yet active. */}
-      <div className="mx-5 mb-3 flex h-10 items-center gap-2.5 rounded-[9px] bg-[#e2edfc] px-3 text-[#8496ab]" title="La ricerca globale arriva con i dati dei clienti">
+      {/* Global search (REQ-HUB-002): also "/" and Ctrl/⌘ K. */}
+      <button type="button" onClick={onSearch}
+        className="mx-5 mb-3 flex h-10 items-center gap-2.5 rounded-[9px] bg-[#e2edfc] px-3 text-left text-[#8496ab] hover:bg-[#cfdef6]">
         <RiSearchLine className="size-[18px]" aria-hidden />
         <span className="flex-1 text-[15px]">Cerca</span>
         <kbd className="rounded-[5px] border bg-card px-1.5 font-sans text-xs text-muted-foreground">/</kbd>
-      </div>
+      </button>
       <nav aria-label="Navigazione principale" className="flex flex-1 flex-col overflow-y-auto px-4 pb-4">
         <Section title="CRM">
           <NavItem to="/dashboard" icon={RiDashboardLine} onNavigate={onNavigate}>Dashboard</NavItem>
@@ -141,6 +143,9 @@ function Sidebar({ user, onNavigate, onLogout, loggingOut }: {
 export function AppShell({ user }: { user: CurrentUser }) {
   const queryClient = useQueryClient()
   const [menuOpen, setMenuOpen] = useState(false)
+  const [searchOpen, setSearchOpen] = useState(false)
+  const openSearch = useCallback(() => { setMenuOpen(false); setSearchOpen(true) }, [])
+  useSearchShortcut(openSearch)
   const logout = useMutation({
     mutationFn: () => apiPost<void>('/auth/logout'),
     onSettled: () => {
@@ -149,7 +154,7 @@ export function AppShell({ user }: { user: CurrentUser }) {
     },
   })
   const sidebar = (onNavigate?: () => void) => (
-    <Sidebar user={user} onNavigate={onNavigate} onLogout={() => logout.mutate()} loggingOut={logout.isPending} />
+    <Sidebar user={user} onNavigate={onNavigate} onLogout={() => logout.mutate()} loggingOut={logout.isPending} onSearch={openSearch} />
   )
 
   return (
@@ -165,6 +170,7 @@ export function AppShell({ user }: { user: CurrentUser }) {
         <main className="flex min-w-0 flex-1 flex-col">
           <Outlet />
         </main>
+        <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
       </div>
     </MobileMenuContext.Provider>
   )

@@ -3,6 +3,7 @@ using ConsulensHub.Core.Modules.Audit;
 using ConsulensHub.Core.Modules.Customers;
 using ConsulensHub.Core.Modules.Notes;
 using ConsulensHub.Core.Modules.Notifications;
+using ConsulensHub.Core.Modules.Search;
 using ConsulensHub.Core.Modules.Organization;
 using ConsulensHub.Core.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -42,6 +43,7 @@ public static class ServiceCollectionExtensions
         AddWithDatabase<StaffDirectory>(services);
         AddWithDatabase<OrganizationService>(services);
         AddWithDatabase<NotificationService>(services);
+        AddWithDatabase<SearchService>(services);
         AddWithPlatform<CustomerDirectory>(services);
         AddWithPlatform<NotesService>(services);
 

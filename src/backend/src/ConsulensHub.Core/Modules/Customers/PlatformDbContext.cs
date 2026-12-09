@@ -13,6 +13,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public IQueryable<PlatformDelegation> Delegations => Set<PlatformDelegation>().AsNoTracking();
     public IQueryable<PlatformCustomerAdvisor> CustomerAdvisors => Set<PlatformCustomerAdvisor>().AsNoTracking();
     public IQueryable<PlatformAdvisor> Advisors => Set<PlatformAdvisor>().AsNoTracking();
+    public IQueryable<PlatformCustomerSearch> CustomerSearch => Set<PlatformCustomerSearch>().AsNoTracking();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -21,6 +22,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         b.Entity<PlatformDelegation>(e => { e.ToView("CustomerDelegations", "hub"); e.HasKey(x => new { x.CustomerId, x.DelegationId }); });
         b.Entity<PlatformCustomerAdvisor>(e => { e.ToView("CustomerAdvisors", "hub"); e.HasKey(x => x.CustomerId); });
         b.Entity<PlatformAdvisor>(e => { e.ToView("Advisors", "hub"); e.HasKey(x => x.AdvisorId); });
+        b.Entity<PlatformCustomerSearch>(e => { e.ToView("CustomerSearch", "hub"); e.HasKey(x => x.CustomerId); });
     }
 
     /// <summary>The views are read-only: a write would be a bug.</summary>
@@ -87,4 +89,16 @@ public sealed class PlatformAdvisor
     public string LastName { get; set; } = "";
     public string Email { get; set; } = "";
     public bool IsMainAdvisor { get; set; }
+}
+
+public sealed class PlatformCustomerSearch
+{
+    public int CustomerId { get; set; }
+    public string FirstName { get; set; } = "";
+    public string LastName { get; set; } = "";
+    public string? BusinessName { get; set; }
+    public string Email { get; set; } = "";
+    public string? Phone { get; set; }
+    public string? TaxCode { get; set; }
+    public string? VatNumber { get; set; }
 }

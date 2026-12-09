@@ -3,7 +3,7 @@
  * Read-only: the Hub reads these views with a dedicated SQL user that has SELECT on schema `hub` only.
  * Idempotent: safe to run again (CREATE OR ALTER). Run by the DBA on test first, then production.
  *
- * Phase 1, first part: customers, tax profile, delegations, advisors.
+ * Phase 1, first part: customers, tax profile, delegations, advisors, search.
  * Subscriptions and orders (A.5, A.6) follow after the Platform adds order status and payment method (D-081).
  */
 
@@ -101,6 +101,22 @@ SELECT
     CAST(ISNULL(u.ConsulentePrincipale, 0) AS bit) AS IsMainAdvisor
 FROM dbo.Utenti AS u
 WHERE u.Ruolo = N'CONS_USER';
+GO
+
+/* A.7 Reduced view for the global search index (the Hub reads it every 5 minutes). */
+CREATE OR ALTER VIEW hub.CustomerSearch AS
+SELECT
+    u.CodiceUtente      AS CustomerId,
+    u.Nome              AS FirstName,
+    u.Cognome           AS LastName,
+    cs.Denominazione    AS BusinessName,
+    u.email             AS Email,
+    u.cellulare         AS Phone,
+    u.CodiceFiscale     AS TaxCode,
+    u.PartitaIva        AS VatNumber
+FROM dbo.Utenti AS u
+LEFT JOIN dbo.ContabilitaSemplificate AS cs ON cs.CodiceUtente = u.CodiceUtente
+WHERE u.Ruolo = N'NORM_USER';
 GO
 
 /*

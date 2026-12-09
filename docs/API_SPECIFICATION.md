@@ -98,7 +98,7 @@ Regole implementate (Fase 1):
 ### Ricerca e notifiche
 | Metodo e percorso | Scopo | Requisito |
 |---|---|---|
-| `GET /api/v1/search?q=&types=customer,order,practice,ticket&limit=` | Ricerca globale, risultati raggruppati per tipo | REQ-HUB-002 |
+| `GET /api/v1/search?q=&types=customer,order,practice,ticket&limit=` | Ricerca globale, risultati raggruppati per tipo (`groups[]` con `items[]`: titolo, sottotitolo, `url`) e `indexUpdatedAt`. Ogni parola deve comparire; maiuscole e accenti non contano; almeno 2 caratteri; max 20 per tipo. Oggi solo `customer` | REQ-HUB-002 |
 | `GET /api/v1/notifications?filter=all\|unread\|mentions&cursor=` | Centro notifiche | REQ-HUB-003 |
 | `GET /api/v1/notifications/unread-count` | Numero di non lette per la campanella (interrogato ogni 30 s finché non c'è SignalR) | REQ-HUB-003 |
 | `POST /api/v1/notifications/{id}/read`, `POST /api/v1/notifications/read-all` | Segna come lette; la notifica di un'altra persona risponde 404 | REQ-HUB-003 |

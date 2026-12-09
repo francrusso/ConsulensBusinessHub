@@ -7,6 +7,7 @@ var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddWindowsService(options => options.ServiceName = "ConsulensHub Worker");
 builder.Services.AddHubCore(builder.Configuration);
 builder.Services.AddHostedService<Worker>();
+builder.Services.AddHostedService<SearchIndexRefresher>();
 
 var host = builder.Build();
 host.Run();
