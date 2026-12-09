@@ -8,11 +8,12 @@ public enum HubErrorKind
     Forbidden,
     PreconditionFailed,
     PreconditionRequired,
+    Unavailable,
 }
 
 /// <summary>
 /// A business rule refused the operation. The API turns it into an RFC 9457 problem
-/// (404, 422, 409, 403, 412, 428). Messages are in Italian: they are shown to the user.
+/// (404, 422, 409, 403, 412, 428, 503). Messages are in Italian: they are shown to the user.
 /// </summary>
 public sealed class HubException(HubErrorKind kind, string message) : Exception(message)
 {
@@ -22,6 +23,7 @@ public sealed class HubException(HubErrorKind kind, string message) : Exception(
     public static HubException Validation(string message) => new(HubErrorKind.Validation, message);
     public static HubException Conflict(string message) => new(HubErrorKind.Conflict, message);
     public static HubException Forbidden(string message) => new(HubErrorKind.Forbidden, message);
+    public static HubException Unavailable(string message) => new(HubErrorKind.Unavailable, message);
     public static HubException Stale() => new(HubErrorKind.PreconditionFailed,
         "Il dato è stato modificato da un'altra persona. Ricarica e riprova.");
 }

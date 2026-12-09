@@ -41,7 +41,8 @@ Tre interfacce:
 ### Clienti e scheda
 | Metodo e percorso | Scopo | Requisito |
 |---|---|---|
-| `GET /api/v1/customers?query=&cursor=` | Elenco clienti (filtri base) | REQ-CLI |
+| `GET /api/v1/customers?q=&filter=all\|active\|disabled\|unassigned&cursor=&limit=` | Elenco clienti, più recenti prima; ricerca su nome, denominazione, email, telefono, CF, P.IVA; con il commercialista assegnato | REQ-CLI |
+| `GET /api/v1/customers/summary` | Totali per gli indicatori dell'elenco (tutti, attivi, disattivati, senza commercialista) | REQ-CLI |
 | `GET /api/v1/customers/{customerId}` | **Intestazione**: anagrafica, stato, tag, micro team, abbonamento principale e avviso rinnovo fallito. Registra l'accesso | REQ-CLI-001, 008, 009 |
 | `GET /api/v1/customers/{customerId}/tax-profile` | Profilo fiscale e deleghe. Registra l'accesso (sezione `TaxProfile`) | REQ-CLI-002, 009 |
 | `GET /api/v1/customers/{customerId}/subscriptions` | Abbonamenti (piano, stato, rinnovo, metodo, prossimo tentativo, ticket videocall) | REQ-CLI-007 |

@@ -1,4 +1,5 @@
 using ConsulensHub.Core.Modules.Audit;
+using ConsulensHub.Core.Modules.Customers;
 using ConsulensHub.Core.Modules.Idempotency;
 using ConsulensHub.Core.Modules.Organization;
 using ConsulensHub.Core.Modules.PlatformSync;
@@ -16,6 +17,7 @@ public sealed class HubDbContext(DbContextOptions<HubDbContext> options) : DbCon
     public DbSet<Team> Teams => Set<Team>();
     public DbSet<MicroTeam> MicroTeams => Set<MicroTeam>();
     public DbSet<AuditEntry> AuditLog => Set<AuditEntry>();
+    public DbSet<AccessLogEntry> AccessLog => Set<AccessLogEntry>();
     public DbSet<PlatformSyncMessage> PlatformSyncOutbox => Set<PlatformSyncMessage>();
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
 

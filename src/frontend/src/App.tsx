@@ -5,6 +5,8 @@ import { Toaster } from '@/components/ui/sonner'
 import { MicroTeamsPage } from '@/features/admin/MicroTeamsPage'
 import { StaffPage } from '@/features/admin/StaffPage'
 import { TeamsPage } from '@/features/admin/TeamsPage'
+import { CustomerPage } from '@/features/customers/CustomerPage'
+import { CustomersPage } from '@/features/customers/CustomersPage'
 import { LoginPage } from '@/features/auth/LoginPage'
 import { useCurrentUser } from '@/features/auth/useCurrentUser'
 
@@ -22,7 +24,8 @@ export default function App() {
           <Route index element={<Navigate to="/clienti" replace />} />
           <Route path="login" element={<Navigate to="/" replace />} />
           <Route path="dashboard" element={<ComingSoon title="Dashboard" text="La dashboard arriva quando il Hub leggerà i dati dei clienti dalla Piattaforma." />} />
-          <Route path="clienti" element={<ComingSoon title="Clienti" text="L'elenco e la scheda cliente arrivano con le viste di sola lettura della Piattaforma (D-079), il prossimo passo dopo l'amministrazione." />} />
+          <Route path="clienti" element={<CustomersPage />} />
+          <Route path="clienti/:customerId" element={<CustomerPage />} />
           <Route path="statistiche" element={<ComingSoon title="Statistiche" text="Le statistiche sono previste nelle fasi successive." />} />
           <Route path="amministrazione">
             <Route index element={<Navigate to="personale" replace />} />

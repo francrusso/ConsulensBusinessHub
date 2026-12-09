@@ -20,6 +20,8 @@ Regole comuni:
 - Nessuna colonna di credenziali (`Password`, `ConfirmationID`, token).
 - Ogni vista ha versione nel nome solo se cambia in modo incompatibile (`hub.Customers_v2`).
 
+Script: `db/platform/hub-views.sql` (idempotente, eseguito dal DBA; ruolo `hub_reader` con `SELECT` sul solo schema `hub`). Prima parte: A.1–A.4; A.5–A.6 dopo D-081.
+
 ### A.1 `hub.Customers`
 | Colonna | Origine | Note |
 |---|---|---|
@@ -44,13 +46,13 @@ Regole comuni:
 | ActivityStartDate | `ContabilitaSemplificate.DataInizioAttivita` | |
 | PensionFund | `ContabilitaSemplificate.CassaPrevidenziale` | |
 | VatRegime | `ContabilitaSemplificate.RegimeIVA` | |
-| PrimaryAtecoCode, PrimaryAtecoDescription | `CodiciAteco_ContabilitaSemplificata` con `AtecoPrincipale = 1` e `DataDismissioneATECO IS NULL` | join su `ID_ContabilitaSemplificata = ContabilitaSemplificate.Id` |
+| PrimaryAtecoCode, PrimaryAtecoDescription | `CodiciAteco_ContabilitaSemplificata` con `AtecoPrincipale = 1` e `DataDismissioneATECO IS NULL` | join su `ID_ContabilitaSemplificata = ContabilitaSemplificate.CodiceUtente` (come la chiave esterna e il codice della Piattaforma: la colonna contiene il codice utente, non l'Id) |
 
 ### A.3 `hub.CustomerDelegations`
 | Colonna | Origine | Note |
 |---|---|---|
-| CustomerId | `Utenti.CodiceUtente` | join per **codice fiscale** (persona e azienda): `NuovaDelega.CfDelegante` confrontato, senza distinzione maiuscole, con `Utenti.CodiceFiscale`, `Utenti.PartitaIva` e i CF/P.IVA di `ContabilitaSemplificate` |
-| DelegationType, Status, StartDate, EndDate | `NuovaDelega.*` | |
+| CustomerId, DelegationId | `Utenti.CodiceUtente`, `NuovaDelega.Id` | join per **codice fiscale** (persona e azienda): `NuovaDelega.CfDelegante` confrontato, senza distinzione maiuscole, con `Utenti.CodiceFiscale`, `Utenti.PartitaIva` e i CF/P.IVA di `ContabilitaSemplificate` |
+| DelegationType, Status, StatusDescription, StartDate, EndDate | `NuovaDelega.*` | |
 | IsActive | calcolato | stessa regola di `StatoIntegrazioniService`: oggi tra inizio e fine e stato che non contiene "revoc", "scad", "annull", "rifiut", "non attiv" |
 
 `NuovaDelega` è l'unica tabella delle deleghe usata dal codice attuale; `DelegaCassettoFiscale` e `DelegaFatturazioneElettronica` compaiono solo nelle migrazioni (legacy).
@@ -139,7 +141,7 @@ Generatori Fase 1: rinnovo fallito (controllo periodico su `hub.Subscriptions`),
 | Tabella | Colonne principali | Note |
 |---|---|---|
 | `AuditLog` | Id (bigint), At, StaffUserId, Action, EntityType, EntityId, BeforeJson, AfterJson, CorrelationId, IpAddress | solo inserimento: l'utente applicativo ha `INSERT`/`SELECT`, **non** `UPDATE`/`DELETE` |
-| `AccessLog` | Id (bigint), At, StaffUserId, CustomerId, Section (`Profile`, `TaxProfile`, `Export`…) | apertura scheda e dati fiscali (REQ-CLI-009) |
+| `AccessLog` | Id (bigint), At, StaffUserId, CustomerId, Section (`Header`, `TaxProfile`, `Export`…), CorrelationId | apertura scheda e dati fiscali (REQ-CLI-009) |
 
 ### B.8 Infrastruttura
 | Tabella | Note |

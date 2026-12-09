@@ -1,4 +1,5 @@
 using ConsulensHub.Api.Auth;
+using ConsulensHub.Core.Modules.Customers;
 using ConsulensHub.Core.Modules.Organization;
 using ConsulensHub.Core.Persistence;
 using Microsoft.AspNetCore.Authentication;
@@ -29,6 +30,7 @@ public sealed class HubApiFactory : WebApplicationFactory<Program>
         builder.ConfigureServices(services =>
         {
             services.AddDbContext<HubDbContext>(o => o.UseInMemoryDatabase(_databaseName));
+            services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(_databaseName + "-platform"));
             services.AddSingleton<TimeProvider>(Clock);
             services.AddSingleton<IStartupFilter, TestSignInStartupFilter>();
         });
@@ -42,6 +44,21 @@ public sealed class HubApiFactory : WebApplicationFactory<Program>
         db.StaffUsers.Add(staff);
         await db.SaveChangesAsync();
         return staff;
+    }
+
+    /// <summary>Platform view rows (fictitious), as if read from `hub.*`.</summary>
+    public async Task SeedPlatformAsync(Action<PlatformDbContext> seed)
+    {
+        using var scope = Services.CreateScope();
+        var platform = scope.ServiceProvider.GetRequiredService<PlatformDbContext>();
+        seed(platform);
+        await platform.SeedAsync();
+    }
+
+    public async Task<T> WithHubAsync<T>(Func<HubDbContext, Task<T>> read)
+    {
+        using var scope = Services.CreateScope();
+        return await read(scope.ServiceProvider.GetRequiredService<HubDbContext>());
     }
 
     public async Task DeactivateAsync(Guid staffId)

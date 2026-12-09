@@ -80,7 +80,7 @@ export function Toolbar({ search, onSearch, placeholder = 'Cerca', children }: {
     <div className="flex flex-wrap items-center gap-3 px-5 py-4">
       <label className="flex h-10 w-full max-w-[300px] items-center gap-2.5 rounded-[9px] bg-muted px-3 text-[#8496ab] focus-within:ring-2 focus-within:ring-ring/40">
         <RiSearchLine className="size-[18px] shrink-0" aria-hidden />
-        <input type="search" value={search} onChange={(e) => onSearch(e.target.value)} placeholder={placeholder}
+        <input type="search" aria-label={placeholder} value={search} onChange={(e) => onSearch(e.target.value)} placeholder={placeholder}
           className="min-w-0 flex-1 bg-transparent text-[15px] text-title outline-none placeholder:text-[#8496ab]" />
       </label>
       <div className="flex-1" />

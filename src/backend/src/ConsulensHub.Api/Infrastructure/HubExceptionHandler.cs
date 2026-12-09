@@ -17,6 +17,7 @@ public sealed class HubExceptionHandler(IProblemDetailsService problems) : IExce
             HubErrorKind.Forbidden => (StatusCodes.Status403Forbidden, "Permesso negato"),
             HubErrorKind.PreconditionFailed => (StatusCodes.Status412PreconditionFailed, "Dato modificato"),
             HubErrorKind.PreconditionRequired => (StatusCodes.Status428PreconditionRequired, "Versione mancante"),
+            HubErrorKind.Unavailable => (StatusCodes.Status503ServiceUnavailable, "Servizio non disponibile"),
             _ => (StatusCodes.Status400BadRequest, "Richiesta non valida"),
         };
         context.Response.StatusCode = status;

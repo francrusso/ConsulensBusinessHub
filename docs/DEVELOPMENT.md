@@ -80,6 +80,9 @@ interfaccia. Per pubblicare solo il backend: `-p:SkipFrontend=true`.
   ```
 - Sul server si usano variabili d'ambiente (es. `ConnectionStrings__Hub`).
 - Senza la stringa `ConnectionStrings:Hub` l'applicazione parte comunque (controllo di salute, pagine), ma nessuno può accedere.
+- I clienti si leggono dalle viste `hub.*` della Piattaforma (`db/platform/hub-views.sql`, da far eseguire al DBA
+  sul DB `Consulens` di test): `dotnet user-secrets set "ConnectionStrings:Platform" "<stringa con l'utente SQL di sola lettura>"`.
+  Senza questa stringa le pagine dei clienti rispondono "dati dei clienti non ancora collegati" (503).
 
 ## Accesso con Google Workspace (D-023)
 
@@ -126,8 +129,8 @@ Regole applicate (SECURITY.md §2, testate in `ConsulensHub.Tests`):
 Lo strumento `dotnet-ef` è nel manifesto degli strumenti del repository (`dotnet tool restore` la prima volta).
 ```bash
 cd src/backend
-dotnet ef migrations add <Nome> --project src/ConsulensHub.Core --startup-project src/ConsulensHub.Core --output-dir Persistence/Migrations
-dotnet ef migrations script --idempotent --project src/ConsulensHub.Core --startup-project src/ConsulensHub.Core -o ../../publish/migrations.sql
+dotnet ef migrations add <Nome> --context HubDbContext --project src/ConsulensHub.Core --startup-project src/ConsulensHub.Core --output-dir Persistence/Migrations
+dotnet ef migrations script --idempotent --context HubDbContext --project src/ConsulensHub.Core --startup-project src/ConsulensHub.Core -o ../../publish/migrations.sql
 ```
 Lo script SQL idempotente si esegue sul database con l'utente dedicato alle migrazioni (SECURITY.md §5), mai con
 l'utente dell'applicazione. La prima migrazione è `InitialOrganization` (personale, team, micro team, audit, coda verso
@@ -138,6 +141,7 @@ Permessi dell'utente SQL dell'applicazione (SECURITY.md §4–5), da eseguire un
 ALTER ROLE db_datareader ADD MEMBER [<utente applicazione>];
 ALTER ROLE db_datawriter ADD MEMBER [<utente applicazione>];
 DENY UPDATE, DELETE ON dbo.AuditLog TO [<utente applicazione>];   -- audit in sola aggiunta
+DENY UPDATE, DELETE ON dbo.AccessLog TO [<utente applicazione>];  -- registro accessi in sola aggiunta
 ```
 
 ## Organizzazione (API)

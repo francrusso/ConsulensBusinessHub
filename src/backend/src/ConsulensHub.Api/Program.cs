@@ -1,4 +1,5 @@
 using ConsulensHub.Api.Auth;
+using ConsulensHub.Api.Customers;
 using ConsulensHub.Api.Infrastructure;
 using ConsulensHub.Api.Organization;
 using ConsulensHub.Core;
@@ -51,6 +52,7 @@ api.MapGet("/ping", () => Results.Ok(new { status = "ok" })).AllowAnonymous();
 app.MapAuthEndpoints(api);
 api.MapOrganizationEndpoints();
 api.MapAuditEndpoints();
+api.MapCustomerEndpoints();
 
 // Unknown /api paths return 404; every other path serves the SPA.
 app.MapFallback("/api/{**path}", () => Results.Problem(statusCode: StatusCodes.Status404NotFound));
