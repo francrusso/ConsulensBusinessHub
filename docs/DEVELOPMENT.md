@@ -86,6 +86,12 @@ interfaccia. Per pubblicare solo il backend: `-p:SkipFrontend=true`.
 - Il **Worker** (`src/ConsulensHub.Worker`) aggiorna l'indice della ricerca globale ogni 5 minuti: ha bisogno delle stesse
   stringhe `ConnectionStrings:Hub` e `ConnectionStrings:Platform` (user-secrets del progetto Worker in sviluppo, variabili
   d'ambiente sul server). Senza, la ricerca risponde ma non trova nulla.
+- **Consegna alla Piattaforma** (Worker): resta spenta, e le modifiche ai micro team aspettano in coda, finché non sono
+  impostati `PlatformApi:BaseUrl` (indirizzo `https` interno della Piattaforma) e `PlatformApi:ApiKey` (segreto: user-secrets
+  in sviluppo, variabile d'ambiente `PlatformApi__ApiKey` sul server, mai nel repository).
+- **Collegamenti rapidi** della scheda: modelli di indirizzo nella sezione `CustomerLinks` di `appsettings.json` dell'API
+  (`{customerId}`, `{wordPressId}`, `{email}`, `{taxCode}`, `{vatNumber}`); per l'ambiente di test si sovrascrivono con le
+  variabili d'ambiente (es. `CustomerLinks__PlatformCustomer`).
 
 ## Accesso con Google Workspace (D-023)
 

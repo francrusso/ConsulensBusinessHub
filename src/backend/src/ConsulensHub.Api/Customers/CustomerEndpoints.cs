@@ -33,6 +33,9 @@ public static class CustomerEndpoints
         customers.MapGet("/{id:int}", async (int id, CustomerDirectory directory, ClaimsPrincipal user, CancellationToken ct) =>
             TypedResults.Ok(await directory.GetHeaderAsync(user.StaffId(), id, ct)));
 
+        customers.MapGet("/{id:int}/links", async (int id, CustomerLinks links, CancellationToken ct) =>
+            TypedResults.Ok(await links.GetAsync(id, ct)));
+
         customers.MapGet("/{id:int}/tax-profile", async (int id, CustomerDirectory directory, ClaimsPrincipal user, CancellationToken ct) =>
             TypedResults.Ok(await directory.GetTaxProfileAsync(user.StaffId(), id, ct)));
     }

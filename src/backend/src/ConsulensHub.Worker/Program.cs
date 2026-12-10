@@ -8,6 +8,7 @@ builder.Services.AddWindowsService(options => options.ServiceName = "ConsulensHu
 builder.Services.AddHubCore(builder.Configuration);
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHostedService<SearchIndexRefresher>();
+builder.Services.AddHostedService<PlatformSyncWorker>();
 
 var host = builder.Build();
 host.Run();

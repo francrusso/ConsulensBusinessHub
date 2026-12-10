@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
-import { RiArrowLeftLine } from '@remixicon/react'
+import { RiArrowLeftLine, RiExternalLinkLine } from '@remixicon/react'
 import { ListMessage, PageHeader, StatusChip } from '@/components/common/PageHeader'
 import { formatDateTime } from '@/features/admin/api'
 import { errorMessage } from '@/lib/api'
 import { Timeline } from './Timeline'
-import { customerName, formatDate, useCustomerHeader, useCustomerTaxProfile } from './api'
+import { customerName, formatDate, useCustomerHeader, useCustomerLinks, useCustomerTaxProfile } from './api'
 
 function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
   return (
@@ -37,6 +37,7 @@ export function CustomerPage() {
   const id = Number(useParams().customerId)
   const header = useCustomerHeader(id)
   const tax = useCustomerTaxProfile(id)
+  const links = useCustomerLinks(id)
   const c = header.data
 
   if (!Number.isInteger(id)) return <ListMessage error>Indirizzo del cliente non valido.</ListMessage>
@@ -67,6 +68,17 @@ export function CustomerPage() {
                   ['Codice cliente', c.customerId],
                 ]} />
               </Section>
+              {!!links.data?.length && (
+                <nav aria-label="Collegamenti rapidi" className="flex flex-wrap gap-2 border-b px-5 py-3">
+                  {links.data.map((l) => (
+                    <a key={l.kind} href={l.url} target="_blank" rel="noopener noreferrer"
+                      className="inline-flex h-8 items-center gap-1.5 rounded-[7px] bg-[#e2edfc] px-3 text-[13px] text-primary hover:bg-[#cfdef6]">
+                      {l.label} <RiExternalLinkLine className="size-3.5" aria-hidden />
+                      <span className="sr-only">(si apre in una nuova scheda)</span>
+                    </a>
+                  ))}
+                </nav>
+              )}
               <Section title="Commercialista e micro team">
                 {c.advisor ? (
                   <Fields items={[

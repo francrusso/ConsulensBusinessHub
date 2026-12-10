@@ -8,7 +8,7 @@ public enum PlatformSyncStatus { Pending, Sent, Failed }
 
 /// <summary>
 /// Outbox towards the Platform API (D-022, D-079, D-083): written in the same transaction as the change,
-/// sent later by the Worker with retries. Revocations have priority. Delivery is added with the Platform API.
+/// sent later by the Worker with retries. Revocations have priority. Delivered by PlatformSyncDispatcher (Worker).
 /// </summary>
 public sealed class PlatformSyncMessage
 {
@@ -24,8 +24,35 @@ public sealed class PlatformSyncMessage
     public DateTimeOffset NextAttemptAt { get; private set; }
     public string? LastError { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
+    public DateTimeOffset? SentAt { get; private set; }
 
     private PlatformSyncMessage() { }
+
+    internal void MarkSent(DateTimeOffset now, string? note = null)
+    {
+        Status = PlatformSyncStatus.Sent;
+        SentAt = now;
+        Attempts++;
+        LastError = note;
+    }
+
+    /// <summary>Temporary error: retried later, waiting longer each time.</summary>
+    internal void ScheduleRetry(string error, DateTimeOffset nextAttemptAt)
+    {
+        Attempts++;
+        LastError = Cut(error);
+        NextAttemptAt = nextAttemptAt;
+    }
+
+    /// <summary>Permanent error, or too many attempts: needs a person (administrators are notified).</summary>
+    internal void MarkFailed(string error)
+    {
+        Attempts++;
+        Status = PlatformSyncStatus.Failed;
+        LastError = Cut(error);
+    }
+
+    private static string Cut(string s) => s.Length <= 1000 ? s : s[..1000];
 
     public static PlatformSyncMessage Create(string kind, object payload, string idempotencyKey, bool priority, DateTimeOffset now) => new()
     {
@@ -48,6 +75,7 @@ internal sealed class PlatformSyncMessageConfiguration : IEntityTypeConfiguratio
         builder.Property(x => x.IdempotencyKey).HasMaxLength(200).IsRequired();
         builder.HasIndex(x => x.IdempotencyKey).IsUnique();
         builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+        builder.Property(x => x.LastError).HasMaxLength(1000);
         builder.HasIndex(x => new { x.Status, x.Priority, x.NextAttemptAt });
     }
 }

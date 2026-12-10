@@ -5,6 +5,7 @@ using ConsulensHub.Core.Modules.Notes;
 using ConsulensHub.Core.Modules.Notifications;
 using ConsulensHub.Core.Modules.Search;
 using ConsulensHub.Core.Modules.Organization;
+using ConsulensHub.Core.Modules.PlatformSync;
 using ConsulensHub.Core.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -38,14 +39,18 @@ public static class ServiceCollectionExtensions
 
         services.AddSingleton(TimeProvider.System);
         services.Configure<StaffAccessOptions>(configuration.GetSection(StaffAccessOptions.SectionName));
+        services.Configure<CustomerLinksOptions>(configuration.GetSection(CustomerLinksOptions.SectionName));
+        services.Configure<PlatformApiOptions>(configuration.GetSection(PlatformApiOptions.SectionName));
         // Services that need the Hub database: without it the app still starts (health, pages), they fail only when used.
         AddWithDatabase<AuditTrail>(services);
         AddWithDatabase<StaffDirectory>(services);
         AddWithDatabase<OrganizationService>(services);
         AddWithDatabase<NotificationService>(services);
         AddWithDatabase<SearchService>(services);
+        AddWithDatabase<PlatformSyncDispatcher>(services);
         AddWithPlatform<CustomerDirectory>(services);
         AddWithPlatform<NotesService>(services);
+        AddWithPlatform<CustomerLinks>(services);
 
         return services;
     }

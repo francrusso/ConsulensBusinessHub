@@ -48,7 +48,7 @@ Tre interfacce:
 | `GET /api/v1/customers/{customerId}/subscriptions` | Abbonamenti (piano, stato, rinnovo, metodo, prossimo tentativo, ticket videocall) | REQ-CLI-007 |
 | `GET /api/v1/customers/{customerId}/orders?cursor=` | Acquisti e pagamenti | REQ-CLI-003 |
 | `GET /api/v1/customers/{customerId}/timeline?types=note,contact&cursor=&limit=&includeDeleted=` | Cronologia composta in lettura, più recente prima; il cursore è l'istante dell'ultima voce vista. Oggi: note e contatti; pagamenti, pratiche ed eventi di sistema si aggiungono con D-081 e la Fase 3. `includeDeleted` vale solo per il Super Amministratore | REQ-CLI-004 |
-| `GET /api/v1/customers/{customerId}/links` | Collegamenti a Piattaforma e ordini WooCommerce | REQ-CLI-010 |
+| `GET /api/v1/customers/{customerId}/links` | Collegamenti a Piattaforma e ordini WooCommerce: elenco `{ kind, label, url }` dai modelli di indirizzo in configurazione (`CustomerLinks`, D-090); solo `https`, un modello vuoto nasconde il collegamento | REQ-CLI-010 |
 
 Esempio (intestazione, abbreviato):
 ```json
@@ -124,6 +124,8 @@ Da sviluppare nella Piattaforma (D-079). Usate **solo** dal backend del Hub.
 | `PUT /api/hub/v1/micro-teams/{microTeamId}` | Composizione del micro team: `{ "advisorId": 567, "memberEmails": [ … ], "isActive": true, "version": 12 }` (tax analyst per email: proposta D-086) | visibilità dei clienti estesa ai componenti (D-022); `version` crescente: una versione vecchia viene ignorata |
 | `DELETE /api/hub/v1/micro-teams/{microTeamId}/members/{email}` | Revoca immediata di un componente (priorità, D-022) | |
 | `GET /api/hub/v1/micro-teams` | Stato attuale, per la riconciliazione periodica | |
+
+Consegna dal Hub (implementata, D-090): il Worker invia la coda ogni 5 secondi, revoche per prime, con `Authorization: Bearer <chiave del client BusinessHub>` (sezione `PlatformApi`, solo segreti del server) e `Idempotency-Key`. `2xx` = inviato; `409` = inviato (la Piattaforma ha già una versione più recente); altri `4xx` = errore definitivo e notifica ai Super Amministratori; `5xx`, `408`, `429`, rete o tempo scaduto (15 s) = nuovo tentativo dopo 30 s, 1, 2, 4… minuti (massimo 1 ora), fino a 10 tentativi.
 
 Errori: `404` cliente o consulente inesistente, `409` versione superata, `422` dati non validi. Gli errori temporanei (`5xx`, timeout) vengono ripetuti dall'outbox con attese crescenti; dopo i tentativi massimi notifica agli amministratori (D-078).
 

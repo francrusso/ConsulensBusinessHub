@@ -71,6 +71,7 @@ export const customerKeys = {
   summary: ['customers', 'summary'] as const,
   header: (id: number) => ['customers', id, 'header'] as const,
   taxProfile: (id: number) => ['customers', id, 'tax-profile'] as const,
+  links: (id: number) => ['customers', id, 'links'] as const,
 }
 
 export function useCustomerList(q: string, filter: CustomerFilter) {
@@ -103,3 +104,9 @@ export function formatDate(value: string | null | undefined) {
   if (!value) return '—'
   return new Date(value).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric' })
 }
+
+export type CustomerLink = { kind: 'platform' | 'wooOrders' | 'wordPressUser'; label: string; url: string }
+
+export const useCustomerLinks = (id: number) =>
+  useQuery({ queryKey: customerKeys.links(id), enabled: Number.isInteger(id), staleTime: 5 * 60_000,
+    queryFn: ({ signal }) => apiGet<CustomerLink[]>(`/customers/${id}/links`, signal) })

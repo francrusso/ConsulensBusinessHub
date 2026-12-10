@@ -765,3 +765,15 @@ Vedi `OPEN_ISSUES.md` (OI-01 … OI-16).
 - Stato: **CONFERMATO**
 - Data: 2026-12-03
 - Decisione: documentazione funzionale in italiano; codice, nomi di tabelle/API e commenti tecnici in inglese.
+
+### D-090 — Collegamenti rapidi e consegna verso la Piattaforma
+- Stato: **PROPOSTA AI — da confermare** (implementata così, si cambia in configurazione)
+- Data: 2026-12-10
+- Fatti dal codice della Piattaforma: non esiste una pagina per singolo cliente; il consulente sceglie il cliente da `SelezioneCliente` (scelta salvata in sessione, solo per i propri clienti) e quella pagina accetta una ricerca (`parametroRicerca`, anche per email). Non esiste ancora alcuna API per il Hub (D-079).
+- Collegamenti rapidi (REQ-CLI-010), modelli in configurazione `CustomerLinks`:
+  - Piattaforma: `https://app2.consulens.online/SelezioneCliente?parametroRicerca={email}` (elenco già filtrato sul cliente; funziona per i consulenti che lo seguono);
+  - ordini WooCommerce: `https://consulens.online/wp-admin/edit.php?post_type=shop_order&_customer_user={wordPressId}`;
+  - utente WordPress: `https://consulens.online/wp-admin/user-edit.php?user_id={wordPressId}`.
+  - Da verificare: se WooCommerce usa l'archiviazione ordini "HPOS", l'indirizzo degli ordini diventa `wp-admin/admin.php?page=wc-orders&_customer_user={wordPressId}`.
+- Consegna della coda (API_SPECIFICATION §2): autenticazione con **chiave dedicata** del client "BusinessHub" (l'alternativa già prevista dalla specifica), invio ogni 5 secondi, regole di ripetizione e notifica agli amministratori come in §2. Il formato dei tax analyst resta quello di D-086 (ancora da decidere).
+
