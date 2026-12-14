@@ -18,7 +18,7 @@ namespace ConsulensHub.Tests.Api;
 /// The API with an in-memory database, a controllable clock and a test-only sign-in endpoint
 /// (Google cannot be reached from tests: the session cookie is issued exactly as after a Google sign-in).
 /// </summary>
-public sealed class HubApiFactory : WebApplicationFactory<Program>
+public sealed class HubApiFactory(bool supportEnabled = false) : WebApplicationFactory<Program>
 {
     // Starts at the real time: the HTTP client drops cookies whose expiry is in the past.
     public FakeTimeProvider Clock { get; } = new(DateTimeOffset.UtcNow);
@@ -27,6 +27,7 @@ public sealed class HubApiFactory : WebApplicationFactory<Program>
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
+        builder.UseSetting("Modules:Support:Enabled", supportEnabled ? "true" : "false");
         builder.ConfigureServices(services =>
         {
             services.AddDbContext<HubDbContext>(o => o.UseInMemoryDatabase(_databaseName));

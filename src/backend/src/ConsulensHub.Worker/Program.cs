@@ -9,6 +9,7 @@ builder.Services.AddHubCore(builder.Configuration);
 builder.Services.AddHostedService<Worker>();
 builder.Services.AddHostedService<SearchIndexRefresher>();
 builder.Services.AddHostedService<PlatformSyncWorker>();
+builder.Services.AddHostedService<SupportAutoCloser>();
 
 var host = builder.Build();
 host.Run();

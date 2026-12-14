@@ -1,3 +1,4 @@
+import { SupportPage } from '@/features/support/SupportPage'
 import { Navigate, Route, Routes } from 'react-router'
 import { AppShell } from '@/app/AppShell'
 import { ComingSoon } from '@/app/ComingSoon'
@@ -28,6 +29,8 @@ export default function App() {
           <Route path="dashboard" element={<ComingSoon title="Dashboard" text="La dashboard arriva quando il Hub leggerà i dati dei clienti dalla Piattaforma." />} />
           <Route path="clienti" element={<CustomersPage />} />
           <Route path="clienti/:customerId" element={<CustomerPage />} />
+          {me.data.modules.support && <Route path="assistenza" element={<SupportPage />} />}
+          {me.data.modules.support && <Route path="assistenza/:conversationId" element={<SupportPage />} />}
           <Route path="statistiche" element={<ComingSoon title="Statistiche" text="Le statistiche sono previste nelle fasi successive." />} />
           <Route path="amministrazione">
             <Route index element={<Navigate to="personale" replace />} />

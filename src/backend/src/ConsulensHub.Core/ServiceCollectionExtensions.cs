@@ -5,6 +5,8 @@ using ConsulensHub.Core.Modules.Customers;
 using ConsulensHub.Core.Modules.Notes;
 using ConsulensHub.Core.Modules.Notifications;
 using ConsulensHub.Core.Modules.Search;
+using ConsulensHub.Core.Modules.Support;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using ConsulensHub.Core.Modules.Organization;
 using ConsulensHub.Core.Modules.PlatformSync;
 using ConsulensHub.Core.Persistence;
@@ -42,6 +44,9 @@ public static class ServiceCollectionExtensions
         services.Configure<StaffAccessOptions>(configuration.GetSection(StaffAccessOptions.SectionName));
         services.Configure<CustomerLinksOptions>(configuration.GetSection(CustomerLinksOptions.SectionName));
         services.Configure<PlatformApiOptions>(configuration.GetSection(PlatformApiOptions.SectionName));
+        services.AddOptions<SupportOptions>().Bind(configuration.GetSection(SupportOptions.SectionName))
+            .Validate(o => o.AutoCloseDays is >= 1 and <= 90, "Modules:Support:AutoCloseDays deve essere tra 1 e 90.");
+        services.TryAddSingleton<ISupportRealtime, NoSupportRealtime>();
         // Services that need the Hub database: without it the app still starts (health, pages), they fail only when used.
         AddWithDatabase<AuditTrail>(services);
         AddWithDatabase<StaffDirectory>(services);
@@ -50,6 +55,9 @@ public static class ServiceCollectionExtensions
         AddWithDatabase<AccessService>(services);
         AddWithDatabase<SearchService>(services);
         AddWithDatabase<PlatformSyncDispatcher>(services);
+        AddWithDatabase<SupportSchedule>(services);
+        AddWithDatabase<SupportService>(services);
+        AddWithDatabase<WidgetService>(services);
         AddWithPlatform<CustomerDirectory>(services);
         AddWithPlatform<NotesService>(services);
         AddWithPlatform<CustomerLinks>(services);

@@ -8,6 +8,8 @@ export type CurrentUser = {
   isSuperAdmin: boolean
   /** Granular permissions (REQ-ORG-004): today everyone has all of them. */
   permissions: string[]
+  /** Modules turned on in this deploy (D-003). */
+  modules: { support: boolean }
 }
 
 /** The signed-in staff member, or null when there is no valid session (401). */

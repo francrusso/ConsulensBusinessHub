@@ -12,6 +12,9 @@ public static class Permissions
     public const string NotesWrite = "notes.write";
     public const string OrganizationManage = "organization.manage";
     public const string AuditRead = "audit.read";
+    public const string SupportRead = "support.read";
+    public const string SupportReply = "support.reply";
+    public const string SupportConfigure = "support.configure";
 
     public sealed record Definition(string Code, string Group, string Label);
 
@@ -22,6 +25,9 @@ public static class Permissions
         new(NotesWrite, "Clienti", "Scrivere note e registrare contatti"),
         new(OrganizationManage, "Organizzazione", "Gestire personale, team e micro team"),
         new(AuditRead, "Organizzazione", "Consultare il registro delle modifiche"),
+        new(SupportRead, "Assistenza", "Vedere coda e conversazioni di assistenza"),
+        new(SupportReply, "Assistenza", "Rispondere ai clienti, scrivere note, prendere in carico e chiudere"),
+        new(SupportConfigure, "Assistenza", "Configurare categorie, tag, orari e risposte predefinite"),
     ];
 
     public static readonly IReadOnlySet<string> Codes = All.Select(p => p.Code).ToHashSet();

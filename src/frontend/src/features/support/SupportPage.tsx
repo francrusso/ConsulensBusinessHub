@@ -1,0 +1,248 @@
+import { useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { RiArrowLeftLine, RiCheckLine, RiErrorWarningLine, RiNotification3Line, RiSendPlane2Line, RiUserReceived2Line } from '@remixicon/react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { toast } from 'sonner'
+import { FilterTabs, ListMessage, PageHeader, StatusChip } from '@/components/common/PageHeader'
+import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { formatDateTime, useStaff } from '@/features/admin/api'
+import { useCurrentUser } from '@/features/auth/useCurrentUser'
+import { MentionPicker } from '@/features/customers/Timeline'
+import { ApiError, apiPatch, apiPost, errorMessage } from '@/lib/api'
+import { cn } from '@/lib/utils'
+import {
+  channelLabels, statusLabels, supportKeys, useCategories, useConversation, useConversations, useMessages, waited,
+  type ConversationSummary, type Status, type SupportMessage, type View,
+} from './api'
+import { useSupportRealtime } from './useSupportRealtime'
+
+const statusTone: Record<Status, 'neutral' | 'success' | 'danger' | 'primary'> = {
+  New: 'danger', Assigned: 'primary', WaitingOnCustomer: 'neutral', Resolved: 'success', Closed: 'neutral',
+}
+
+function ConversationRow({ c, active }: { c: ConversationSummary; active: boolean }) {
+  return (
+    <li>
+      <Link to={`/assistenza/${c.id}`} aria-current={active ? 'page' : undefined}
+        className={cn('block border-b border-[#edf2f8] px-4 py-3 hover:bg-[#f7fbff]', active && 'bg-[#eaf3ff] hover:bg-[#eaf3ff]')}>
+        <div className="flex items-center gap-2">
+          <span className="min-w-0 flex-1 truncate text-[15px] font-medium text-title">{c.requesterName}</span>
+          {c.waitingSince && <span className="shrink-0 text-[12px] text-[#c2410c]" title="Il cliente attende da">{waited(c.waitingSince)}</span>}
+        </div>
+        <p className="mt-0.5 line-clamp-2 text-[14px] text-foreground">{c.lastMessagePreview ?? c.subject ?? '—'}</p>
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
+          <span>#{c.id}</span><span>·</span><span>{channelLabels[c.channel]}</span>
+          {c.assigneeName && <><span>·</span><span>{c.assigneeName}</span></>}
+          <StatusChip tone={statusTone[c.status]}>{statusLabels[c.status]}</StatusChip>
+        </div>
+      </Link>
+    </li>
+  )
+}
+
+function MessageBubble({ m, names }: { m: SupportMessage; names: Map<string, string> }) {
+  if (m.kind === 'System')
+    return <li className="mx-auto max-w-[80%] rounded-md bg-[#f4f7fb] px-3 py-2 text-center text-[13px] text-muted-foreground">{m.body}</li>
+  const note = m.kind === 'InternalNote'
+  const fromCustomer = m.kind === 'Customer'
+  return (
+    <li className={cn('flex max-w-[85%] flex-col gap-1', fromCustomer ? 'self-start' : 'self-end items-end')}>
+      <span className="text-[12px] text-muted-foreground">
+        {fromCustomer ? 'Cliente' : m.authorName ?? 'Personale'}{note && ' · nota interna, il cliente non la vede'} · {formatDateTime(m.createdAt)}
+      </span>
+      <div className={cn('rounded-lg px-3.5 py-2.5 text-[15px] whitespace-pre-wrap break-words',
+        fromCustomer && 'bg-[#f4f7fb] text-title', m.kind === 'Agent' && 'bg-primary text-primary-foreground',
+        note && 'border border-[#f5d48a] bg-[#fff8e6] text-title')}>
+        {m.body}
+      </div>
+      {m.mentions.length > 0 && <span className="text-[12px] text-[#4b72ab]">{m.mentions.map((id) => `@${names.get(id) ?? '…'}`).join(' ')}</span>}
+    </li>
+  )
+}
+
+function Composer({ conversationId, closed, onTyping }: { conversationId: number; closed: boolean; onTyping: () => void }) {
+  const [mode, setMode] = useState<'reply' | 'note'>('reply')
+  const [text, setText] = useState('')
+  const [mentions, setMentions] = useState<string[]>([])
+  const [key, setKey] = useState(() => crypto.randomUUID())
+  const queryClient = useQueryClient()
+  const send = useMutation({
+    mutationFn: () => apiPost(`/support/conversations/${conversationId}/messages`,
+      { kind: mode, body: text, mentions: mode === 'note' ? mentions : [] }, { idempotencyKey: key }),
+    onSuccess: () => {
+      setText(''); setMentions([]); setKey(crypto.randomUUID())
+      void queryClient.invalidateQueries({ queryKey: supportKeys.messages(conversationId) })
+      void queryClient.invalidateQueries({ queryKey: supportKeys.detail(conversationId) })
+      void queryClient.invalidateQueries({ queryKey: ['support', 'list'] })
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+  if (closed) return <p className="border-t px-5 py-4 text-[14px] text-muted-foreground">Conversazione chiusa: se il cliente scrive di nuovo si apre un nuovo ticket collegato.</p>
+  const note = mode === 'note'
+  return (
+    <form className={cn('grid gap-2 border-t px-5 py-4', note && 'bg-[#fffcf2]')}
+      onSubmit={(e) => { e.preventDefault(); if (text.trim()) send.mutate() }}>
+      <FilterTabs label="Tipo di messaggio" value={mode} onChange={setMode}
+        tabs={[{ id: 'reply', label: 'Rispondi al cliente' }, { id: 'note', label: 'Nota interna' }]} />
+      <textarea value={text} rows={3} maxLength={20000} aria-label={note ? 'Nota interna' : 'Risposta al cliente'}
+        placeholder={note ? 'Nota interna: il cliente non la vede mai' : 'Scrivi la risposta… (Ctrl+Invio per inviare)'}
+        className="w-full resize-y rounded-md border bg-white px-3 py-2 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        onChange={(e) => { setText(e.target.value); if (!note) onTyping() }}
+        onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && text.trim()) { e.preventDefault(); send.mutate() } }} />
+      <div className="flex flex-wrap items-center gap-2">
+        {note && <MentionPicker selected={mentions} onChange={setMentions} />}
+        <Button type="submit" className="ml-auto" disabled={!text.trim() || send.isPending}>
+          <RiSendPlane2Line aria-hidden /> {note ? 'Aggiungi nota' : 'Invia'}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+function ConversationPanel({ id, typingName, onTyping }: { id: number; typingName?: string; onTyping: () => void }) {
+  const detail = useConversation(id)
+  const messages = useMessages(id)
+  const categories = useCategories()
+  const staff = useStaff().data ?? []
+  const me = useCurrentUser().data
+  const queryClient = useQueryClient()
+  const names = new Map(staff.map((s) => [s.id, s.displayName]))
+  const bottom = useRef<HTMLLIElement>(null)
+  const refresh = () => {
+    void queryClient.invalidateQueries({ queryKey: supportKeys.detail(id) })
+    void queryClient.invalidateQueries({ queryKey: ['support', 'list'] })
+  }
+  const take = useMutation({
+    mutationFn: (force: boolean) => apiPost(`/support/conversations/${id}/take${force ? '?force=true' : ''}`),
+    onSuccess: refresh,
+    onError: (e) => {
+      if (e instanceof ApiError && e.status === 409)
+        toast.error(errorMessage(e), { action: { label: 'Prendi comunque', onClick: () => take.mutate(true) } })
+      else toast.error(errorMessage(e))
+    },
+  })
+  const update = useMutation({
+    mutationFn: (body: object) => apiPatch(`/support/conversations/${id}`, body, detail.data!.conversation.version),
+    onSuccess: refresh,
+    onError: (e) => { toast.error(errorMessage(e)); refresh() },
+  })
+
+  useEffect(() => { bottom.current?.scrollIntoView({ block: 'end' }) }, [messages.data])
+
+  if (detail.isPending) return <ListMessage>Caricamento…</ListMessage>
+  if (detail.isError) return <ListMessage error>{errorMessage(detail.error)}</ListMessage>
+  const c = detail.data.conversation
+  const closed = c.status === 'Closed'
+  const mine = c.assigneeStaffUserId === me?.id
+
+  return (
+    <section aria-label={`Conversazione #${c.id}`} className="flex min-h-0 flex-1 flex-col">
+      <header className="grid gap-2 border-b px-5 py-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to="/assistenza" className="text-muted-foreground lg:hidden" aria-label="Torna alla coda"><RiArrowLeftLine /></Link>
+          <h2 className="text-[18px] font-medium text-title">{c.requesterName}</h2>
+          <StatusChip tone={statusTone[c.status]}>{statusLabels[c.status]}</StatusChip>
+          <span className="text-[13px] text-muted-foreground">#{c.id} · {channelLabels[c.channel]}{c.requesterEmail && ` · ${c.requesterEmail}`}</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 text-[13px]">
+          {c.customerId
+            ? <Link to={`/clienti/${c.customerId}`} className="text-primary hover:underline">Apri la scheda cliente</Link>
+            : <span className="text-muted-foreground">Non collegato a un cliente</span>}
+          {c.customerId && !c.identityVerified && (
+            <span className="inline-flex items-center gap-1 text-[#c2410c]"><RiErrorWarningLine size={15} aria-hidden /> identità non verificata (abbinata per email)</span>
+          )}
+          {c.rating && <span className="text-muted-foreground">Voto del cliente: {c.rating}/5{detail.data.ratingComment && ` — “${detail.data.ratingComment}”`}</span>}
+        </div>
+        {!closed && (
+          <div className="flex flex-wrap items-center gap-2">
+            {!mine && (
+              <Button size="sm" variant="outline" disabled={take.isPending} onClick={() => take.mutate(false)}>
+                <RiUserReceived2Line aria-hidden /> Prendi in carico
+              </Button>
+            )}
+            {c.status === 'Resolved'
+              ? <Button size="sm" variant="outline" disabled={update.isPending} onClick={() => update.mutate({ status: 'open' })}>Riapri</Button>
+              : <Button size="sm" variant="outline" disabled={update.isPending} onClick={() => update.mutate({ status: 'resolved' })}><RiCheckLine aria-hidden /> Segna come risolta</Button>}
+            <Select value={c.categoryId ?? 'none'} onValueChange={(v) => update.mutate({ classification: { categoryId: v === 'none' ? null : v, subject: c.subject } })}>
+              <SelectTrigger size="sm" className="w-56" aria-label="Categoria"><SelectValue placeholder="Categoria" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Senza categoria</SelectItem>
+                {(categories.data ?? []).filter((x) => x.isActive).map((x) => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select value={c.assigneeStaffUserId ?? 'none'}
+              onValueChange={(v) => update.mutate({ assignee: { staffUserId: v === 'none' ? null : v, microTeamId: c.assigneeMicroTeamId } })}>
+              <SelectTrigger size="sm" className="w-48" aria-label="Assegnata a"><SelectValue placeholder="Assegna" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Nessuno (in coda)</SelectItem>
+                {staff.filter((s) => s.isActive).map((s) => <SelectItem key={s.id} value={s.id}>{s.displayName}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </div>
+        )}
+      </header>
+      <ol className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
+        {messages.isPending && <ListMessage>Caricamento…</ListMessage>}
+        {messages.data?.items.map((m) => <MessageBubble key={m.id} m={m} names={names} />)}
+        {typingName && <li className="self-end text-[13px] text-muted-foreground">{typingName} sta rispondendo…</li>}
+        <li ref={bottom} aria-hidden />
+      </ol>
+      <Composer conversationId={c.id} closed={closed} onTyping={onTyping} />
+    </section>
+  )
+}
+
+/** Assistenza (Fase 2, REQ-SUP-002…005, 017, 018): shared queue on the left, the conversation on the right. */
+export function SupportPage() {
+  const { conversationId } = useParams()
+  const selected = conversationId ? Number(conversationId) : null
+  const [view, setView] = useState<View>('queue')
+  const [q, setQ] = useState('')
+  const list = useConversations(view, q)
+  const queue = useConversations('queue', '')
+  const { typing, connected, notifyTyping } = useSupportRealtime(true)
+  const navigate = useNavigate()
+  const [permission, setPermission] = useState(() => ('Notification' in window ? Notification.permission : 'denied'))
+  const items = list.data?.pages.flatMap((p) => p.items) ?? []
+  const queueCount = queue.data?.pages[0]?.items.length
+
+  useEffect(() => {
+    if (selected !== null && Number.isNaN(selected)) navigate('/assistenza', { replace: true })
+  }, [selected, navigate])
+
+  return (
+    <div className="flex h-[100dvh] min-h-0 flex-col">
+      <PageHeader title="Assistenza" count={queueCount} actions={permission === 'default' && (
+        <Button variant="outline" size="sm" onClick={() => void Notification.requestPermission().then(setPermission)}>
+          <RiNotification3Line aria-hidden /> Attiva avvisi
+        </Button>
+      )} />
+      {!connected && <p role="status" className="border-b bg-[#fff8e6] px-5 py-1.5 text-[13px] text-title">Aggiornamento in tempo reale non attivo: riconnessione in corso…</p>}
+      <div className="flex min-h-0 flex-1">
+        <aside aria-label="Conversazioni" className={cn('flex min-h-0 w-full flex-col border-r lg:w-[380px] lg:shrink-0', selected && 'hidden lg:flex')}>
+          <FilterTabs label="Vista" value={view} onChange={setView}
+            tabs={[{ id: 'queue', label: `Coda${queueCount ? ` (${queueCount})` : ''}` }, { id: 'mine', label: 'Le mie' }, { id: 'all', label: 'Tutte' }]} />
+          <div className="border-b px-4 py-2">
+            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nome, email, oggetto o #numero" aria-label="Cerca nelle conversazioni"
+              className="h-9 w-full rounded-md border bg-white px-3 text-[14px] outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+          </div>
+          <ul className="min-h-0 flex-1 overflow-y-auto">
+            {list.isPending ? <ListMessage>Caricamento…</ListMessage>
+              : list.isError ? <ListMessage error>{errorMessage(list.error)}</ListMessage>
+                : items.length === 0 ? <ListMessage>{view === 'queue' ? 'Nessuna conversazione in attesa.' : 'Nessuna conversazione.'}</ListMessage>
+                  : items.map((c) => <ConversationRow key={c.id} c={c} active={c.id === selected} />)}
+          </ul>
+          {list.hasNextPage && <Button variant="ghost" className="m-2" onClick={() => list.fetchNextPage()}>Mostra altre</Button>}
+        </aside>
+        <div className={cn('flex min-h-0 flex-1 flex-col', !selected && 'hidden lg:flex')}>
+          {selected && !Number.isNaN(selected)
+            ? <ConversationPanel key={selected} id={selected} typingName={typing.find((t) => t.conversationId === selected)?.name}
+                onTyping={() => notifyTyping(selected)} />
+            : <ListMessage>Scegli una conversazione dalla coda.</ListMessage>}
+        </div>
+      </div>
+    </div>
+  )
+}
+

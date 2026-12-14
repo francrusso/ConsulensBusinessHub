@@ -159,6 +159,15 @@ Personale, team e micro team sono sotto `/api/v1/staff`, `/teams`, `/micro-teams
 coda (`PlatformSyncOutbox`) il messaggio per la Piattaforma, inviato dal Worker (da sviluppare). Le modifiche richiedono
 `If-Match` con la versione letta e l'intestazione anti-CSRF; le creazioni accettano `Idempotency-Key`.
 
+## Assistenza (Fase 2)
+- Il modulo è spento di default: si accende con `Modules:Support:Enabled = true` (API e Worker). Spento, le sue API e i canali in tempo reale rispondono 404 e il menu non mostra "Assistenza".
+- Origini dei siti che possono incorporare il widget: `Modules:Support:WidgetAllowedOrigins` (es. `https://consulens.online`); servono anche a `frame-ancestors`.
+- Inserimento nel sito WordPress (nel footer, una sola volta):
+  ```html
+  <script src="https://<indirizzo del Hub>/widget/embed.js" data-privacy-url="https://consulens.online/privacy-policy/" async></script>
+  ```
+- Il frontend ha due pagine: `index.html` (Hub) e `widget.html` (widget); `npm run build` le produce entrambe.
+
 ## Regole di lavoro
 - Prima di scrivere codice di un modulo: requisiti approvati in `docs/DECISIONS.md` (Fase 1: D-080).
 - Nuova dipendenza → verificare la licenza e annotarla in `docs/DEPENDENCIES.md`.

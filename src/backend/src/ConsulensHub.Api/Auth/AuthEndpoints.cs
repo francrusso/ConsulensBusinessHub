@@ -50,7 +50,8 @@ public static class AuthEndpoints
 
             HubAntiforgery.IssueToken(context);
             var permissions = await PermissionFilter.GetPermissionsAsync(context, staff.Id);
-            return Results.Ok(new MeResponse(staff.Id, staff.Email, staff.DisplayName, staff.IsSuperAdmin, permissions.Order().ToList()));
+            var modules = new ModulesResponse(context.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<ConsulensHub.Core.Modules.Support.SupportOptions>>().Value.Enabled);
+            return Results.Ok(new MeResponse(staff.Id, staff.Email, staff.DisplayName, staff.IsSuperAdmin, permissions.Order().ToList(), modules));
         });
     }
 
@@ -60,4 +61,7 @@ public static class AuthEndpoints
             : "/";
 }
 
-public sealed record MeResponse(Guid Id, string Email, string DisplayName, bool IsSuperAdmin, IReadOnlyList<string> Permissions);
+public sealed record MeResponse(Guid Id, string Email, string DisplayName, bool IsSuperAdmin, IReadOnlyList<string> Permissions, ModulesResponse Modules);
+
+/// <summary>Modules turned on in this deploy (D-003): the menu shows only these.</summary>
+public sealed record ModulesResponse(bool Support);

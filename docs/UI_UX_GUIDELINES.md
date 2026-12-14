@@ -42,3 +42,12 @@ Design system "Consulens" (artifact https://claude.ai/artifact/BBs2HjXDp3nzB1JJU
 - **Ruoli e permessi** (`/amministrazione/ruoli`): permessi raggruppati (Clienti, Organizzazione) con le descrizioni in italiano; modificabili solo dal Super Amministratore, per gli altri in sola lettura.
 - **Registro modifiche** (`/amministrazione/registro`, permesso `audit.read`): elenco dal più recente con schede per tipo; "Dettagli" mostra prima/dopo con i nomi delle persone al posto degli identificativi e, per i permessi, cosa è stato tolto o aggiunto. Sola lettura: nessuno può modificare o cancellare il registro.
 - Componenti: shadcn/ui (Radix) con bottoni a 7px e altezza 38px, badge a 5px con le varianti di stato (`success`, `warning`, `danger`, `info`, `muted`, `soft`), icone Remix Icon (D-087).
+
+### Assistenza (Fase 2, primo blocco)
+- **Pagina Assistenza** (`/assistenza`, visibile solo se il modulo è attivo): a sinistra le schede Coda / Le mie / Tutte con ricerca, a destra la conversazione. Su telefono si vede una parte alla volta, con la freccia per tornare alla coda.
+- Coda: le più vecchie in alto, con il tempo d'attesa del cliente in arancione. Le altre viste: le più recenti in alto.
+- Conversazione: intestazione con richiedente, stato, canale, collegamento alla scheda cliente e avviso "identità non verificata" se l'abbinamento è solo per email; azioni Prendi in carico (se già presa da un collega: avviso con "Prendi comunque"), Segna come risolta / Riapri, categoria, assegnatario.
+- Messaggi: cliente a sinistra in grigio, risposte a destra in azzurro, note interne a destra in giallo con la scritta "il cliente non la vede". Compositore con schede Rispondi al cliente / Nota interna (menzioni come nella scheda cliente), Ctrl/⌘+Invio per inviare.
+- Avvisi: pulsante "Attiva avvisi" per le notifiche del browser; suono e notifica per i messaggi dei clienti in coda o assegnati a me (D-099). Una fascia gialla avvisa se l'aggiornamento in tempo reale è interrotto.
+- **Widget del sito** (`/widget.html`, dentro un iframe aperto dal pulsante tondo dello script `widget/embed.js`): modulo con nome, email e consenso privacy prima del primo messaggio (D-095), poi la chat; elenco "Le tue conversazioni"; voto da 1 a 5 con commento quando la conversazione è risolta (D-101). Il visitatore vede solo il nome di battesimo dell'operatore e mai le note interne.
+

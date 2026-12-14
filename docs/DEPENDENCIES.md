@@ -39,6 +39,7 @@ I pacchetti Microsoft sono fissati alla serie **10.0.x** (le versioni 11.x sono 
 | @remixicon/react | 4.9.0 | Apache-2.0 (componenti) · icone Remix Icon License 1.0 | Icone (D-087, vedi nota) |
 | react-router | 8.5.3 | MIT | Navigazione tra le pagine (D-088) |
 | sonner | 2.0.8 | MIT | Messaggi di conferma ed errore (componente shadcn/ui) |
+| @microsoft/signalr | 11.0.0 | MIT | Tempo reale di assistenza e widget (client di SignalR, D-060) |
 | @fontsource/poppins | 5.3.0 | OFL-1.1 (font) | Font Poppins, solo caratteri latini |
 | tailwindcss, @tailwindcss/vite | 4.3.5 | MIT | Stili (sviluppo) |
 | vite, @vitejs/plugin-react | 8.4.1, 6.3.1 | MIT | Build (sviluppo) |

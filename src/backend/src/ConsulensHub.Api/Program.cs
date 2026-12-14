@@ -2,6 +2,8 @@ using ConsulensHub.Api.Auth;
 using ConsulensHub.Api.Customers;
 using ConsulensHub.Api.Infrastructure;
 using ConsulensHub.Api.Organization;
+using ConsulensHub.Api.Support;
+using ConsulensHub.Core.Modules.Support;
 using ConsulensHub.Core;
 using Microsoft.AspNetCore.HttpOverrides;
 
@@ -15,6 +17,9 @@ builder.Services.AddHealthChecks();
 builder.Services.AddHubCore(builder.Configuration);
 builder.Services.AddHubAuthentication(builder.Configuration, builder.Environment);
 builder.Services.AddHubAntiforgery(builder.Environment);
+builder.Services.AddSignalR();
+builder.Services.AddWidgetRateLimits();
+builder.Services.AddSingleton<ISupportRealtime, SignalRSupportRealtime>();
 
 // Behind the reverse proxy (D-061): trust forwarded scheme/IP only from the configured proxies.
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
@@ -42,6 +47,7 @@ app.UseStaticFiles();
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.UseHubAntiforgery();
 
 app.MapHealthChecks("/health");
@@ -57,6 +63,15 @@ api.MapNoteEndpoints();
 api.MapNotificationEndpoints();
 api.MapSearchEndpoints();
 api.MapRoleEndpoints();
+
+// Support (Fase 2) exists only where the deploy turns it on (D-003, D-040): otherwise its paths are unknown (404).
+if (app.Configuration.GetValue<bool>($"{SupportOptions.SectionName}:Enabled"))
+{
+    api.MapSupportEndpoints();
+    app.MapWidgetEndpoints();
+    app.MapHub<SupportHub>("/hubs/support").RequireAuthorization();
+    app.MapHub<WidgetHub>("/hubs/widget");
+}
 
 // Unknown /api paths return 404; every other path serves the SPA.
 app.MapFallback("/api/{**path}", () => Results.Problem(statusCode: StatusCodes.Status404NotFound));

@@ -9,6 +9,10 @@ export default defineConfig({
   resolve: {
     alias: { '@': path.resolve(import.meta.dirname, './src') },
   },
+  // Two pages: the Hub (index.html) and the support widget shown in the website iframe (widget.html, D-095).
+  build: {
+    rollupOptions: { input: { main: path.resolve(import.meta.dirname, 'index.html'), widget: path.resolve(import.meta.dirname, 'widget.html') } },
+  },
   server: {
     port: 5173,
     // In development the API runs on its own port: these paths are forwarded to it, so the browser sees a single

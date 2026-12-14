@@ -118,12 +118,13 @@ function Sidebar({ user, onNavigate, onLogout, loggingOut, onSearch }: {
         <Section title="CRM">
           <NavItem to="/dashboard" icon={RiDashboardLine} onNavigate={onNavigate}>Dashboard</NavItem>
           <NavItem to="/clienti" icon={RiTeamLine} onNavigate={onNavigate}>Clienti</NavItem>
+          {user.modules.support && <NavItem to="/assistenza" icon={RiChat3Line} onNavigate={onNavigate}>Assistenza</NavItem>}
         </Section>
         <Section title="Analisi">
           <NavItem to="/statistiche" icon={RiBarChartBoxLine} onNavigate={onNavigate}>Statistiche</NavItem>
         </Section>
         <Section title="Prossime fasi" defaultOpen={false}>
-          <LaterItem icon={RiChat3Line} label="Assistenza" phase={2} />
+          {!user.modules.support && <LaterItem icon={RiChat3Line} label="Assistenza" phase={2} />}
           <LaterItem icon={RiFolderLine} label="Pratiche" phase={3} />
           <LaterItem icon={RiFilter3Line} label="CRM e pipeline" phase={4} />
           <LaterItem icon={RiFlowChart} label="Automazioni" phase={4} />

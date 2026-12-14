@@ -24,7 +24,7 @@ const MAX_NOTE = 10_000
 const textareaClass = 'min-h-24 w-full resize-y rounded-[9px] border bg-card px-3 py-2 text-[15px] text-title outline-none placeholder:text-[#8b9fb9] focus-visible:ring-2 focus-visible:ring-ring/40'
 
 /** Who to mention: active staff except me (D-034: the mentioned person gets a notification). */
-function MentionPicker({ selected, onChange }: { selected: string[]; onChange: (ids: string[]) => void }) {
+export function MentionPicker({ selected, onChange }: { selected: string[]; onChange: (ids: string[]) => void }) {
   const staff = useStaff().data ?? []
   const me = useCurrentUser().data
   const people = staff.filter((s) => s.isActive && s.id !== me?.id).sort((a, b) => a.displayName.localeCompare(b.displayName, 'it'))
