@@ -66,7 +66,7 @@ export function NotificationCenter() {
 
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} aria-label={count ? `Notifiche, ${count} non lette` : 'Notifiche'}
+      <button type="button" onClick={() => setOpen(true)} aria-label={count === 0 ? 'Notifiche' : count === 1 ? 'Notifiche, 1 non letta' : `Notifiche, ${count} non lette`}
         className="relative flex size-9 items-center justify-center rounded-[9px] text-foreground hover:bg-[#e2edfc]">
         <RiNotification3Line className="size-5" aria-hidden />
         {count > 0 && (
