@@ -1122,6 +1122,44 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.ToTable("SupportConversationEvents", (string)null);
                 });
 
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Support.SupportConversationLink", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("ConversationId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("CreatedByStaffUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Label")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("TargetId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("TargetType")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ConversationId", "TargetType", "TargetId")
+                        .IsUnique();
+
+                    b.ToTable("SupportConversationLinks", (string)null);
+                });
+
             modelBuilder.Entity("ConsulensHub.Core.Modules.Support.SupportConversationTag", b =>
                 {
                     b.Property<long>("ConversationId")
@@ -1454,6 +1492,15 @@ namespace ConsulensHub.Core.Persistence.Migrations
                 });
 
             modelBuilder.Entity("ConsulensHub.Core.Modules.Support.SupportConversationEvent", b =>
+                {
+                    b.HasOne("ConsulensHub.Core.Modules.Support.SupportConversation", null)
+                        .WithMany()
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Support.SupportConversationLink", b =>
                 {
                     b.HasOne("ConsulensHub.Core.Modules.Support.SupportConversation", null)
                         .WithMany()

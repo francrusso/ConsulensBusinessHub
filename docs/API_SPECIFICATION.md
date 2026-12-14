@@ -112,13 +112,15 @@ Con il modulo spento tutti questi percorsi rispondono `404` (D-040). Permessi nu
 | Metodo e percorso | Scopo | Requisito |
 |---|---|---|
 | `GET /api/v1/support/conversations?view=queue\|mine\|all&status=&channel=&categoryId=&tagId=&q=&cursor=` | Coda condivisa (`queue` = Nuove), le mie, tutte; ogni conversazione ha `sla: { kind: Chat\|Ticket\|Fiscal, targetMinutes, elapsedMinutes, state: Ok\|Warning\|Breached }` o `null` se nessun obiettivo è in corso (D-107) | REQ-SUP-004, 010, D-092 |
-| `GET /api/v1/support/conversations/{id}` | Dettaglio con cliente (scheda sintetica se collegato), stato, assegnazione, categoria, tag, collegamenti, `ETag` | REQ-SUP-002 |
+| `GET /api/v1/support/conversations/{id}` | Dettaglio con cliente (scheda sintetica se collegato), stato, assegnazione, categoria, tag, collegamenti (`links`: `{ id, targetType, targetId, label, createdAt, createdBy }`), `ETag` | REQ-SUP-002 |
 | `GET /api/v1/support/conversations/{id}/messages?before=` | Messaggi e note interne in ordine, con allegati | REQ-SUP-005 |
 | `POST /api/v1/support/conversations/{id}/take` | Presa in carico: `409` con il nome di chi l'ha già presa (si può forzare con `?force=true`, registrato) | D-092, brief §12 |
 | `POST /api/v1/support/conversations/{id}/messages` | Risposta al cliente o nota interna: `{ kind: "reply"\|"note", body, attachmentIds[], mentions[] }` (`Idempotency-Key`). Una risposta porta lo stato a "In attesa del cliente"; se il cliente non è collegato parte l'email (D-093) | REQ-SUP-005, 014 |
 | `PATCH /api/v1/support/conversations/{id}` | Stato (`Resolved`, riapertura), assegnatario, micro team, categoria, tag, oggetto (`If-Match`) | REQ-SUP-004, 007, 017 |
 | `POST /api/v1/support/conversations` | Nuovo ticket scritto dall'operatore a un cliente o contatto, inviato da una casella scelta | REQ-SUP-001 |
-| `POST/DELETE /api/v1/support/conversations/{id}/links` | Collegamenti: abbonamento e ordine (dopo D-081), delega (vista A.4); fattura, F24, dichiarazione richiedono nuove viste `hub.*` (da definire con il DBA); pratica, opportunità e attività con le fasi 3–4 | REQ-SUP-008 |
+| `GET /api/v1/support/conversations/{id}/link-options?type=Delegation` | Deleghe del cliente collegato `{ targetType, targetId, label, isActive, linked }`; vuoto se la conversazione non ha un cliente. Richiede anche `customers.taxProfile` e registra l'accesso (sezione `Delegations`) | REQ-SUP-008, D-110 |
+| `POST /api/v1/support/conversations/{id}/links` | `{ targetType, targetId }`: oggi solo `Delegation` (D-110); abbonamento e ordine dopo D-081; fattura, F24, dichiarazione richiedono nuove viste `hub.*` (da definire con il DBA); pratica, opportunità e attività con le fasi 3–4. Altri tipi `422`, delega già collegata `409`, delega di un altro cliente `422`. Richiede anche `customers.taxProfile`; accetta `Idempotency-Key` | REQ-SUP-008 |
+| `DELETE /api/v1/support/conversations/{id}/links/{linkId}` | Scollega (`204`) | REQ-SUP-008 |
 | SignalR `/hubs/support` | `conversationCreated`, `messageAdded`, `conversationUpdated`, `agentTyping` ("sta rispondendo", D-092) | REQ-SUP-018 |
 | `POST /api/v1/support/attachments` (multipart), `GET /api/v1/support/attachments/{id}` | Caricamento (max 25 MB) e download; il download è registrato nel registro accessi; `409` finché il controllo antivirus non è concluso, `410` se infetto | REQ-SUP-015 |
 | `GET/POST/PATCH/DELETE /api/v1/support/canned-responses` | Risposte predefinite (tutti, D-102), con audit; `PATCH` e `DELETE` con `If-Match`; variabili non previste → `422` | REQ-SUP-009 |

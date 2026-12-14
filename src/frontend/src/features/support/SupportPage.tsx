@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import {
-  RiArrowLeftLine, RiCheckLine, RiErrorWarningLine, RiFileTextLine, RiNotification3Line, RiSendPlane2Line, RiSettings3Line, RiTimerLine,
+  RiArrowLeftLine, RiCheckLine, RiCloseLine, RiLink, RiErrorWarningLine, RiFileTextLine, RiNotification3Line, RiSendPlane2Line, RiSettings3Line, RiTimerLine,
   RiUserReceived2Line,
 } from '@remixicon/react'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { FilterTabs, ListMessage, PageHeader, StatusChip } from '@/components/common/PageHeader'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
@@ -14,12 +14,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { formatDateTime, useStaff } from '@/features/admin/api'
 import { useCurrentUser } from '@/features/auth/useCurrentUser'
 import { MentionPicker } from '@/features/customers/Timeline'
-import { ApiError, apiPatch, apiPost, errorMessage } from '@/lib/api'
+import { ApiError, apiDelete, apiGet, apiPatch, apiPost, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import {
   channelLabels, slaKindLabels, statusLabels, supportKeys, unfilledVariables, useCannedResponses, useCategories, useConversation,
   useConversations, useMessages, variableLabels, waited, workingTime,
-  type ConversationSummary, type RenderedCannedResponse, type Sla, type Status, type SupportMessage, type View,
+  type ConversationDetail, type ConversationSummary, type LinkOption, type RenderedCannedResponse, type Sla, type Status, type SupportMessage, type View,
 } from './api'
 import { useSupportRealtime } from './useSupportRealtime'
 
@@ -249,6 +249,7 @@ function ConversationPanel({ id, typingName, onTyping }: { id: number; typingNam
           {c.sla && <SlaBadge sla={c.sla} long />}
           {c.rating && <span className="text-muted-foreground">Voto del cliente: {c.rating}/5{detail.data.ratingComment && ` — “${detail.data.ratingComment}”`}</span>}
         </div>
+        <LinksRow detail={detail.data} canLink={!!me && (me.isSuperAdmin || me.permissions.includes('customers.taxProfile'))} onChanged={refresh} />
         {!closed && (
           <div className="flex flex-wrap items-center gap-2">
             {!mine && (
@@ -285,6 +286,87 @@ function ConversationPanel({ id, typingName, onTyping }: { id: number; typingNam
       </ol>
       <Composer conversationId={c.id} closed={closed} onTyping={onTyping} />
     </section>
+  )
+}
+
+/**
+ * Links of the conversation (REQ-SUP-008, D-110): today the delegations of the linked customer. Choosing one shows tax data, so it
+ * needs the tax-profile permission; the chips (a copy of the label taken when linking) are visible to everyone in support.
+ */
+function LinksRow({ detail, canLink, onChanged }: { detail: ConversationDetail; canLink: boolean; onChanged: () => void }) {
+  const c = detail.conversation
+  const [open, setOpen] = useState(false)
+  const [removing, setRemoving] = useState<{ id: string; label: string } | null>(null)
+  const remove = useMutation({
+    mutationFn: (linkId: string) => apiDelete(`/support/conversations/${c.id}/links/${linkId}`, c.version),
+    onSuccess: () => { toast.success('Collegamento rimosso'); onChanged() },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+  const linkable = canLink && !!c.customerId && c.status !== 'Closed'
+  if (detail.links.length === 0 && !linkable) return null
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-[13px]">
+      <span className="text-muted-foreground">Collegamenti:</span>
+      {detail.links.length === 0 && <span className="text-muted-foreground">nessuno</span>}
+      {detail.links.map((l) => (
+        <span key={l.id} className="inline-flex items-center gap-1 rounded-full border bg-[#f7fbff] py-0.5 pr-1 pl-2.5 text-title"
+          title={`Collegata da ${l.createdBy ?? 'un operatore'} il ${formatDateTime(l.createdAt)}`}>
+          <RiLink size={14} aria-hidden className="text-muted-foreground" /> {l.label}
+          <button type="button" aria-label={`Scollega ${l.label}`} onClick={() => setRemoving({ id: l.id, label: l.label })}
+            className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-white hover:text-title">
+            <RiCloseLine size={14} aria-hidden />
+          </button>
+        </span>
+      ))}
+      {linkable && (
+        <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setOpen(true)}><RiLink aria-hidden /> Collega delega</Button>
+      )}
+      {open && <LinkDelegationDialog conversationId={c.id} onClose={() => setOpen(false)} onLinked={onChanged} />}
+      <ConfirmDialog open={removing !== null} onOpenChange={(o) => !o && setRemoving(null)} title="Scollegare la delega?"
+        description={removing ? `“${removing.label}” non sarà più collegata a questa conversazione. Resta traccia nella cronologia.` : ''}
+        confirmLabel="Scollega" onConfirm={() => { if (removing) remove.mutate(removing.id); setRemoving(null) }} />
+    </div>
+  )
+}
+
+function LinkDelegationDialog({ conversationId, onClose, onLinked }: { conversationId: number; onClose: () => void; onLinked: () => void }) {
+  const options = useQuery({
+    queryKey: ['support', 'link-options', conversationId],
+    queryFn: ({ signal }) => apiGet<LinkOption[]>(`/support/conversations/${conversationId}/link-options?type=Delegation`, signal),
+    gcTime: 0, // tax data: read again (and logged) each time the dialog opens
+  })
+  const link = useMutation({
+    mutationFn: (o: LinkOption) => apiPost(`/support/conversations/${conversationId}/links`, { targetType: o.targetType, targetId: o.targetId },
+      { idempotencyKey: crypto.randomUUID() }),
+    onSuccess: () => { toast.success('Delega collegata'); onLinked(); onClose() },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Collega una delega</DialogTitle>
+          <DialogDescription>Deleghe del cliente collegato alla conversazione, lette dalla Piattaforma. L&apos;accesso è registrato.</DialogDescription>
+        </DialogHeader>
+        {options.isPending ? <p className="text-[14px] text-muted-foreground">Caricamento…</p>
+          : options.isError ? <p role="alert" className="text-[14px] text-destructive">{errorMessage(options.error)}</p>
+            : options.data.length === 0 ? <p className="text-[14px] text-muted-foreground">Il cliente non ha deleghe in Piattaforma.</p>
+              : (
+                <ul className="grid gap-2">
+                  {options.data.map((o) => (
+                    <li key={o.targetId} className="flex items-center gap-3 rounded-md border px-3 py-2">
+                      <span className="min-w-0 flex-1 text-[14px] text-title">{o.label}
+                        {!o.isActive && <span className="ml-2 text-[12px] text-muted-foreground">non attiva</span>}
+                      </span>
+                      {o.linked
+                        ? <span className="text-[13px] text-muted-foreground">già collegata</span>
+                        : <Button size="sm" variant="outline" disabled={link.isPending} onClick={() => link.mutate(o)}>Collega</Button>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+      </DialogContent>
+    </Dialog>
   )
 }
 

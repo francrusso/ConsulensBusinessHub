@@ -142,6 +142,55 @@ public sealed class SupportConfigurationTests : IDisposable
         Assert.Empty(rendered.GetProperty("missing").EnumerateArray());
     }
 
+    // ---------- Links ----------
+
+    [Fact]
+    public async Task Delegations_of_the_linked_customer_are_linked_and_unlinked_with_history_audit_and_access_log()
+    {
+        await _factory.SeedPlatformAsync(p =>
+        {
+            p.Add(new PlatformCustomer { CustomerId = 101, WordPressId = 9001, FirstName = "Giulia", LastName = "De Santis", Email = "giulia@esempio.it" });
+            p.Add(new PlatformDelegation { CustomerId = 101, DelegationId = 1, DelegationType = "Cassetto fiscale", Status = "A", StatusDescription = "Attiva",
+                StartDate = new DateTime(2026, 1, 1), EndDate = new DateTime(2029, 12, 31), IsActive = true });
+            p.Add(new PlatformDelegation { CustomerId = 102, DelegationId = 2, Status = "Attiva", StartDate = new DateTime(2026, 1, 1), EndDate = new DateTime(2029, 12, 31), IsActive = true });
+        });
+        var (staff, staffId) = await StaffAsync("operatore@consulens.test");
+        var id = await AskAsync(await VisitorAsync("Giulia", "giulia@esempio.it"));
+        var url = $"/api/v1/support/conversations/{id}";
+
+        var options = await Json(await staff.GetAsync($"{url}/link-options?type=delegation"));
+        var option = Assert.Single(options.EnumerateArray());
+        Assert.Equal("Delega Cassetto fiscale · Attiva · 01/01/2026–31/12/2029", option.GetProperty("label").GetString());
+        Assert.False(option.GetProperty("linked").GetBoolean());
+        Assert.Equal(1, await _factory.WithHubAsync(db => db.AccessLog.CountAsync(a => a.CustomerId == 101 && a.Section == "Delegations" && a.StaffUserId == staffId)));
+
+        var added = await staff.PostAsJsonAsync($"{url}/links", new { targetType = "Delegation", targetId = "1" });
+        added.EnsureSuccessStatusCode();
+        var linkId = (await Json(added)).GetProperty("id").GetString();
+        Assert.Equal(HttpStatusCode.Conflict, (await staff.PostAsJsonAsync($"{url}/links", new { targetType = "Delegation", targetId = "1" })).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await staff.PostAsJsonAsync($"{url}/links", new { targetType = "Delegation", targetId = "2" })).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await staff.PostAsJsonAsync($"{url}/links", new { targetType = "Subscription", targetId = "5" })).StatusCode);
+
+        var detail = await Json(await staff.GetAsync(url));
+        var link = Assert.Single(detail.GetProperty("links").EnumerateArray());
+        Assert.Equal("Mario Rossi", link.GetProperty("createdBy").GetString());
+        Assert.Contains(detail.GetProperty("events").EnumerateArray(), e => e.GetProperty("kind").GetString() == "LinkAdded");
+        Assert.True((await Json(await staff.GetAsync($"{url}/link-options"))).EnumerateArray().Single().GetProperty("linked").GetBoolean());
+
+        Assert.Equal(HttpStatusCode.NoContent, (await staff.DeleteAsync($"{url}/links/{linkId}")).StatusCode);
+        detail = await Json(await staff.GetAsync(url));
+        Assert.Empty(detail.GetProperty("links").EnumerateArray());
+        Assert.Contains(detail.GetProperty("events").EnumerateArray(), e => e.GetProperty("kind").GetString() == "LinkRemoved");
+        var actions = await _factory.WithHubAsync(db => db.AuditLog.Where(a => a.Action.StartsWith("support.link")).Select(a => a.Action).ToListAsync());
+        Assert.Equal(["support.link_added", "support.link_removed"], actions.Order());
+
+        // A visitor not recognised as a customer has nothing to link.
+        var other = await AskAsync(await VisitorAsync("Paolo", "paolo@esempio.it"));
+        Assert.Empty((await Json(await staff.GetAsync($"/api/v1/support/conversations/{other}/link-options"))).EnumerateArray());
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await staff.PostAsJsonAsync($"/api/v1/support/conversations/{other}/links", new { targetType = "Delegation", targetId = "1" })).StatusCode);
+    }
+
     // ---------- Settings ----------
 
     [Fact]

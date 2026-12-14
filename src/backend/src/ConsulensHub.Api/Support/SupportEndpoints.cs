@@ -76,6 +76,21 @@ public static class SupportEndpoints
             return TypedResults.Ok(conversation);
         }).RequirePermission(Permissions.SupportReply);
 
+        // Links (REQ-SUP-008, D-110): today only delegations of the linked customer. Choosing one shows tax data, so it also
+        // needs customers.taxProfile; removing a link only support.reply.
+        support.MapGet("/conversations/{id:long}/link-options", async (long id, string? type, SupportService service, ClaimsPrincipal user,
+            CancellationToken ct) => TypedResults.Ok(await service.LinkOptionsAsync(user.StaffId(), id, ParseLinkType(type ?? "Delegation"), ct)))
+            .RequirePermission(Permissions.SupportReply).RequirePermission(Permissions.CustomersTaxProfile);
+        support.MapPost("/conversations/{id:long}/links", async (long id, AddLinkRequest body, SupportService service, ClaimsPrincipal user,
+            CancellationToken ct) => TypedResults.Ok(await service.AddLinkAsync(user.StaffId(), id, ParseLinkType(body.TargetType), body.TargetId, ct)))
+            .RequirePermission(Permissions.SupportReply).RequirePermission(Permissions.CustomersTaxProfile).AddEndpointFilter<IdempotencyFilter>();
+        support.MapDelete("/conversations/{id:long}/links/{linkId:guid}", async (long id, Guid linkId, SupportService service, ClaimsPrincipal user,
+            CancellationToken ct) =>
+        {
+            await service.RemoveLinkAsync(user.StaffId(), id, linkId, ct);
+            return TypedResults.NoContent();
+        }).RequirePermission(Permissions.SupportReply);
+
         // Configuration (REQ-SUP-007): categories and tags with support.configure; tags are also created while working (support.reply).
         support.MapGet("/categories", async (SupportService service, CancellationToken ct) => TypedResults.Ok(await service.ListCategoriesAsync(ct)));
         support.MapPost("/categories", async (CategoryRequest body, SupportService service, ClaimsPrincipal user, CancellationToken ct) =>
@@ -142,6 +157,11 @@ public static class SupportEndpoints
         api.MapGet("/customers/{customerId:int}/conversations", async (int customerId, SupportService service, CancellationToken ct) =>
             TypedResults.Ok(await service.ListForCustomerAsync(customerId, ct))).RequirePermission(Permissions.SupportRead);
     }
+
+    private static LinkTargetType ParseLinkType(string? value) =>
+        Enum.TryParse<LinkTargetType>(value, ignoreCase: true, out var type) && Enum.IsDefined(type) && !int.TryParse(value, out _)
+            ? type
+            : throw HubException.Validation("Tipo di collegamento non valido.");
 }
 
 public sealed record PostSupportMessageRequest(string? Kind, string? Body, IReadOnlyCollection<Guid>? Mentions);
@@ -149,6 +169,7 @@ public sealed record AssigneeRequest(Guid? StaffUserId, Guid? MicroTeamId);
 public sealed record ClassificationRequest(Guid? CategoryId, string? Subject);
 public sealed record UpdateConversationRequest(string? Status, AssigneeRequest? Assignee, ClassificationRequest? Classification, IReadOnlyList<Guid>? TagIds);
 public sealed record CreateTagRequest(string? Name);
+public sealed record AddLinkRequest(string? TargetType, string? TargetId);
 public sealed record UpdateTagRequest(string? Name, bool? IsActive);
 public sealed record CategoryRequest(string? Name, bool? RouteToCustomerMicroTeam, Guid? DefaultTeamId, bool? ClearDefaultTeam, int? SortOrder, bool? IsActive);
 public sealed record CannedResponseRequest(string? Title, string? Body);

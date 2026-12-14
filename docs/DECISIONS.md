@@ -921,3 +921,11 @@ Vedi `OPEN_ISSUES.md` (OI-01 … OI-16).
 - Data: 2026-12-14
 - Decisione (dell'utente): lo storico delle conversazioni Tidio **non si importa** nelle conversazioni del Hub; l'utente crea una pagina apposita da cui leggerlo tutto.
 - Sostituisce D-042 per quanto riguarda il Hub; REQ-SUP-013 esce dallo sviluppo della Fase 2. Le colonne `Source`/`ExternalId` di `SupportConversations` restano inutilizzate (sempre `Hub`).
+
+### D-110 — Collegamenti del ticket: deleghe
+- Stato: **CONFERMATO** (attua REQ-SUP-008 nel perimetro già approvato da D-105; l'utente ha chiesto di proseguire con la Fase 2)
+- Data: 2026-12-14
+- Oggi si collegano solo le **deleghe** del cliente collegato alla conversazione (vista `hub.CustomerDelegations`); abbonamento e ordine arrivano con D-081, gli altri tipi con nuove viste o con le Fasi 3–4. Una conversazione non collegata a un cliente non ha nulla da collegare.
+- Chi può: per scegliere la delega servono `support.reply` e `customers.taxProfile`, perché l'elenco mostra dati fiscali; ogni apertura dell'elenco è registrata nel registro degli accessi (sezione `Delegations`, REQ-CLI-009). Per scollegare basta `support.reply`.
+- Cosa si salva: tipo, identificativo e un'**etichetta copiata al momento del collegamento** (tipo, stato e periodo della delega), visibile a tutti gli operatori dell'assistenza anche se la delega poi cambia. Al massimo 20 collegamenti per conversazione, la stessa delega una volta sola.
+- Tracce: ogni collegamento e scollegamento va nella cronologia della conversazione (`LinkAdded`, `LinkRemoved`) e nel registro delle modifiche (`support.link_added`, `support.link_removed`).

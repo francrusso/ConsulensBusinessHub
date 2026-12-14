@@ -1,5 +1,7 @@
 using ConsulensHub.Core.Common;
+using System.Diagnostics;
 using ConsulensHub.Core.Modules.Audit;
+using ConsulensHub.Core.Modules.Customers;
 using ConsulensHub.Core.Modules.Notifications;
 using ConsulensHub.Core.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +14,7 @@ namespace ConsulensHub.Core.Modules.Support;
 /// Every change is audited and pushed in real time after saving.
 /// </summary>
 public sealed class SupportService(HubDbContext db, AuditTrail audit, NotificationService notifications, ISupportRealtime realtime,
-    SupportSettingsService settings, TimeProvider clock)
+    SupportSettingsService settings, TimeProvider clock, PlatformDbContext? platform = null)
 {
     private const int PreviewLength = 140;
 
@@ -71,7 +73,101 @@ public sealed class SupportService(HubDbContext db, AuditTrail audit, Notificati
         var names = await NamesAsync(events.Select(e => e.StaffUserId), ct);
         return new ConversationDetail((await SummariesAsync([conversation], ct))[0], tags,
             events.Select(e => new ConversationEventView(e.At, e.Kind, e.FromValue, e.ToValue, e.StaffUserId is { } s ? names.GetValueOrDefault(s) : null)).ToList(),
-            conversation.PreviousConversationId, conversation.RatingComment, conversation.AutoCloseAt);
+            conversation.PreviousConversationId, conversation.RatingComment, conversation.AutoCloseAt, await LinksAsync(id, ct));
+    }
+
+    // ---------- Links (REQ-SUP-008, D-110) ----------
+
+    /// <summary>Types that can be linked today: those with a source. Subscription and order wait for D-081.</summary>
+    public static readonly IReadOnlySet<LinkTargetType> AvailableLinkTypes = new HashSet<LinkTargetType> { LinkTargetType.Delegation };
+
+    /// <summary>
+    /// The delegations of the customer linked to the conversation. They are tax data: reading them is recorded in the access log
+    /// (REQ-CLI-009) as for the tax profile.
+    /// </summary>
+    public async Task<IReadOnlyList<LinkOption>> LinkOptionsAsync(Guid me, long id, LinkTargetType type, CancellationToken ct)
+    {
+        var conversation = await db.Set<SupportConversation>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == id, ct)
+                           ?? throw HubException.NotFound("Conversazione");
+        EnsureLinkable(type);
+        if (conversation.CustomerId is not { } customerId) return [];
+        var linked = (await db.Set<SupportConversationLink>().AsNoTracking().Where(l => l.ConversationId == id && l.TargetType == type)
+            .Select(l => l.TargetId).ToListAsync(ct)).ToHashSet();
+        var delegations = await Platform().Delegations.Where(d => d.CustomerId == customerId).ToListAsync(ct);
+        db.AccessLog.Add(AccessLogEntry.Create(clock.GetUtcNow(), me, customerId, "Delegations", Activity.Current?.TraceId.ToString()));
+        await db.SaveChangesAsync(ct);
+        return delegations.OrderByDescending(d => d.IsActive).ThenByDescending(d => d.EndDate)
+            .Select(d => new LinkOption(type, d.DelegationId.ToString(), DelegationLabel(d), d.IsActive, linked.Contains(d.DelegationId.ToString())))
+            .ToList();
+    }
+
+    public async Task<LinkView> AddLinkAsync(Guid me, long id, LinkTargetType type, string? targetId, CancellationToken ct)
+    {
+        var conversation = await LoadAsync(id, ct);
+        EnsureLinkable(type);
+        if (conversation.CustomerId is not { } customerId)
+            throw HubException.Validation("La conversazione non è collegata a un cliente: non ci sono deleghe da collegare.");
+        if (!int.TryParse(targetId, out var delegationId)) throw HubException.Validation("Delega non valida.");
+        var delegation = await Platform().Delegations.SingleOrDefaultAsync(d => d.CustomerId == customerId && d.DelegationId == delegationId, ct)
+                         ?? throw HubException.Validation("La delega non esiste o non è di questo cliente.");
+        var key = delegationId.ToString();
+        if (await db.Set<SupportConversationLink>().AnyAsync(l => l.ConversationId == id && l.TargetType == type && l.TargetId == key, ct))
+            throw HubException.Conflict("La delega è già collegata.");
+        if (await db.Set<SupportConversationLink>().CountAsync(l => l.ConversationId == id, ct) >= 20)
+            throw HubException.Validation("Al massimo 20 collegamenti per conversazione.");
+
+        var link = SupportConversationLink.Create(id, type, key, DelegationLabel(delegation), me, clock.GetUtcNow());
+        db.Set<SupportConversationLink>().Add(link);
+        Event(conversation, ConversationEventKind.LinkAdded, null, link.Label, me);
+        audit.Record(me, "support.link_added", "SupportConversation", id, after: new { link.TargetType, link.TargetId, link.Label });
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            throw HubException.Conflict("La delega è già collegata.");
+        }
+        await ChangedAsync(conversation, ct);
+        return (await LinksAsync(id, ct)).Single(l => l.Id == link.Id);
+    }
+
+    public async Task RemoveLinkAsync(Guid me, long id, Guid linkId, CancellationToken ct)
+    {
+        var conversation = await LoadAsync(id, ct);
+        var link = await db.Set<SupportConversationLink>().SingleOrDefaultAsync(l => l.Id == linkId && l.ConversationId == id, ct)
+                   ?? throw HubException.NotFound("Collegamento");
+        db.Set<SupportConversationLink>().Remove(link);
+        Event(conversation, ConversationEventKind.LinkRemoved, link.Label, null, me);
+        audit.Record(me, "support.link_removed", "SupportConversation", id, new { link.TargetType, link.TargetId, link.Label });
+        await db.SaveChangesAsync(ct);
+        await ChangedAsync(conversation, ct);
+    }
+
+    private async Task<IReadOnlyList<LinkView>> LinksAsync(long id, CancellationToken ct)
+    {
+        var links = await db.Set<SupportConversationLink>().AsNoTracking().Where(l => l.ConversationId == id).OrderBy(l => l.CreatedAt).ToListAsync(ct);
+        var names = await NamesAsync(links.Select(l => (Guid?)l.CreatedByStaffUserId), ct);
+        return links.Select(l => new LinkView(l.Id, l.TargetType, l.TargetId, l.Label, l.CreatedAt, names.GetValueOrDefault(l.CreatedByStaffUserId))).ToList();
+    }
+
+    private static void EnsureLinkable(LinkTargetType type)
+    {
+        if (!AvailableLinkTypes.Contains(type))
+            throw HubException.Validation("Questo tipo di collegamento non è ancora disponibile: oggi si possono collegare solo le deleghe.");
+    }
+
+    private PlatformDbContext Platform() =>
+        platform ?? throw HubException.Unavailable("I dati dei clienti non sono ancora collegati: manca la connessione alle viste della Piattaforma.");
+
+    /// <summary>"Delega Cassetto fiscale · Attiva · 01/01/2026–31/12/2029".</summary>
+    public static string DelegationLabel(PlatformDelegation d)
+    {
+        var parts = new List<string> { string.IsNullOrWhiteSpace(d.DelegationType) ? "Delega" : $"Delega {d.DelegationType.Trim()}" };
+        var status = !string.IsNullOrWhiteSpace(d.StatusDescription) ? d.StatusDescription.Trim() : d.Status?.Trim();
+        if (!string.IsNullOrEmpty(status)) parts.Add(status);
+        parts.Add($"{d.StartDate:dd/MM/yyyy}–{d.EndDate:dd/MM/yyyy}");
+        return string.Join(" · ", parts);
     }
 
     public async Task<MessagePage> GetMessagesAsync(long conversationId, string? cursor, int limit, CancellationToken ct)

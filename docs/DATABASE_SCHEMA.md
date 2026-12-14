@@ -163,7 +163,7 @@ Le tabelle sono create dalle migrazioni in ogni deploy, ma vengono lette e scrit
 | `SupportMessageMentions` | MessageId, StaffUserId | menzioni nelle note interne → notifica (come B.3) |
 | `SupportConversationEvents` | Id (bigint), ConversationId, At, Kind (`StatusChanged`, `Assigned`, `CategoryChanged`, `Linked`, `Merged`), FromValue, ToValue, StaffUserId | storia della conversazione; serve anche a calcolare gli SLA escludendo l'attesa del cliente (D-036, D-096) |
 | `SupportConversationTags` | ConversationId, TagId | |
-| `SupportConversationLinks` | ConversationId, TargetType (`Subscription`, `Order`, `Delegation`, `Invoice`, `F24`, `TaxReturn`, `Case`, `Opportunity`, `Task`), TargetId, Label | collegamenti di REQ-SUP-008; si possono scegliere solo i tipi per cui esiste una fonte (vedi API §1 Assistenza) |
+| `SupportConversationLinks` | Id, ConversationId, TargetType (`Subscription`, `Order`, `Delegation`, `Invoice`, `F24`, `TaxReturn`, `Case`, `Opportunity`, `Task`), TargetId, Label, CreatedAt, CreatedByStaffUserId | collegamenti di REQ-SUP-008; si possono scegliere solo i tipi per cui esiste una fonte (oggi `Delegation`, D-110); `Label` è copiata al collegamento; unico (ConversationId, TargetType, TargetId) |
 
 **Contatti e sessioni del widget**
 | Tabella | Colonne principali | Note |

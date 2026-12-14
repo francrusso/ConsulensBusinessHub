@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace ConsulensHub.Core.Modules.Support;
 
-public enum ConversationEventKind { Created, StatusChanged, Assigned, CategoryChanged, TagsChanged }
+public enum ConversationEventKind { Created, StatusChanged, Assigned, CategoryChanged, TagsChanged, LinkAdded, LinkRemoved }
 
 /// <summary>History of a conversation: shown in the detail and used for SLA times without the customer's waiting time (D-036).</summary>
 public sealed class SupportConversationEvent
@@ -43,6 +43,33 @@ public sealed class SupportTag
         if (name is not null) Name = Create(name).Name;
         if (isActive is { } active) IsActive = active;
     }
+}
+
+/// <summary>What a conversation can be linked to (REQ-SUP-008). Only the types with a source can be chosen (D-110).</summary>
+public enum LinkTargetType { Subscription, Order, Delegation, Invoice, F24, TaxReturn, Case, Opportunity, Task }
+
+/// <summary>
+/// Link from a conversation to a record of the Platform or of the Hub (REQ-SUP-008). The label is a copy taken when linking,
+/// so the conversation shows what was linked even if the record later changes or disappears.
+/// </summary>
+public sealed class SupportConversationLink
+{
+    public Guid Id { get; private set; } = Guid.CreateVersion7();
+    public long ConversationId { get; private set; }
+    public LinkTargetType TargetType { get; private set; }
+    public string TargetId { get; private set; } = "";
+    public string Label { get; private set; } = "";
+    public DateTimeOffset CreatedAt { get; private set; }
+    public Guid CreatedByStaffUserId { get; private set; }
+
+    private SupportConversationLink() { }
+
+    internal static SupportConversationLink Create(long conversationId, LinkTargetType type, string targetId, string label, Guid staffId,
+        DateTimeOffset at) => new()
+        {
+            ConversationId = conversationId, TargetType = type, TargetId = targetId, Label = label.Length > 200 ? label[..200] : label,
+            CreatedByStaffUserId = staffId, CreatedAt = at,
+        };
 }
 
 public sealed class SupportConversationTag(long conversationId, Guid tagId)
@@ -195,8 +222,19 @@ public sealed class Holiday
 internal sealed class SupportEntitiesConfiguration :
     IEntityTypeConfiguration<SupportConversationEvent>, IEntityTypeConfiguration<SupportTag>, IEntityTypeConfiguration<SupportConversationTag>,
     IEntityTypeConfiguration<SupportCategory>, IEntityTypeConfiguration<SupportContact>, IEntityTypeConfiguration<SupportWidgetSession>,
-    IEntityTypeConfiguration<BusinessHours>, IEntityTypeConfiguration<Holiday>
+    IEntityTypeConfiguration<BusinessHours>, IEntityTypeConfiguration<Holiday>, IEntityTypeConfiguration<SupportConversationLink>
 {
+    public void Configure(EntityTypeBuilder<SupportConversationLink> builder)
+    {
+        builder.ToTable("SupportConversationLinks");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.TargetType).HasConversion<string>().HasMaxLength(20);
+        builder.Property(x => x.TargetId).HasMaxLength(50).IsRequired();
+        builder.Property(x => x.Label).HasMaxLength(200).IsRequired();
+        builder.HasIndex(x => new { x.ConversationId, x.TargetType, x.TargetId }).IsUnique();
+        builder.HasOne<SupportConversation>().WithMany().HasForeignKey(x => x.ConversationId).OnDelete(DeleteBehavior.Restrict);
+    }
+
     public void Configure(EntityTypeBuilder<SupportConversationEvent> builder)
     {
         builder.ToTable("SupportConversationEvents");

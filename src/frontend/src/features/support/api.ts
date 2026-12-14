@@ -19,8 +19,12 @@ export type Sla = { kind: SlaKind; targetMinutes: number; elapsedMinutes: number
 export type ConversationDetail = {
   conversation: ConversationSummary; tags: { id: string; name: string }[]
   events: { at: string; kind: string; fromValue: string | null; toValue: string | null; staffName: string | null }[]
-  previousConversationId: number | null; ratingComment: string | null; autoCloseAt: string | null
+  previousConversationId: number | null; ratingComment: string | null; autoCloseAt: string | null; links: ConversationLink[]
 }
+/** REQ-SUP-008, D-110: today only delegations; subscription and order after D-081. */
+export type LinkTargetType = 'Subscription' | 'Order' | 'Delegation' | 'Invoice' | 'F24' | 'TaxReturn' | 'Case' | 'Opportunity' | 'Task'
+export type ConversationLink = { id: string; targetType: LinkTargetType; targetId: string; label: string; createdAt: string; createdBy: string | null }
+export type LinkOption = { targetType: LinkTargetType; targetId: string; label: string; isActive: boolean; linked: boolean }
 export type MessageKind = 'Customer' | 'Agent' | 'InternalNote' | 'System'
 export type SupportMessage = {
   id: number; conversationId: number; kind: MessageKind; authorStaffUserId: string | null; authorName: string | null
