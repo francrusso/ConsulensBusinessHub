@@ -1,5 +1,7 @@
 # Migration Plan
 
+> **D-109 (2026-12-14):** lo storico Tidio non si importa nel Hub; l'utente crea una pagina apposita da cui leggerlo. Le parti di questo piano sull'import restano come riferimento.
+
 > Stato: IN COMPILAZIONE.
 
 ## Tidio → Customer Care del Hub

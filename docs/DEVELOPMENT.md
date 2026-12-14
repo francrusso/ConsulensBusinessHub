@@ -166,6 +166,18 @@ coda (`PlatformSyncOutbox`) il messaggio per la Piattaforma, inviato dal Worker 
   ```html
   <script src="https://<indirizzo del Hub>/widget/embed.js" data-privacy-url="https://consulens.online/privacy-policy/" async></script>
   ```
+- Inserimento nella Piattaforma, provvisorio finché non c'è il token firmato (D-108): in `Views/Shared/_Layout.cshtml` al posto dello script Tidio, sempre solo per i clienti collegati. Aggiungere `https://app2.consulens.online` a `WidgetAllowedOrigins`.
+  ```cshtml
+  @* Chat di assistenza Consulens (Business Hub, D-108) *@
+  @if (SignInManager.IsSignedIn(User) && User.IsInRole("NORM_USER"))
+  {
+      <script src="https://<indirizzo del Hub>/widget/embed.js"
+              data-privacy-url="https://consulens.online/privacy-policy/"
+              data-name="@($"{userModel.Nome} {userModel.Cognome}".Trim())"
+              data-email="@User.FindFirst(System.Security.Claims.ClaimTypes.Email)?.Value"
+              async></script>
+  }
+  ```
 - Il frontend ha due pagine: `index.html` (Hub) e `widget.html` (widget); `npm run build` le produce entrambe.
 - Il Worker, con il modulo acceso, chiude le conversazioni risolte (ogni 5 minuti) e controlla ogni minuto i tempi di risposta superati, notificando Supporto o micro team (D-107).
 - Orari, festività, chiusura automatica e obiettivi SLA si cambiano dalla pagina **Amministrazione › Assistenza** (Super Amministratore) e sono salvati in `AppSettings`, `BusinessHours`, `Holidays`; `Modules:Support:AutoCloseDays` della configurazione vale solo finché il Super Amministratore non salva un valore.

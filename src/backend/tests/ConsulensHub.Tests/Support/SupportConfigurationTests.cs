@@ -180,6 +180,7 @@ public sealed class SupportConfigurationTests : IDisposable
         _factory.Clock.SetUtcNow(Sunday);
         var status = await Json(await (await VisitorAsync()).GetAsync("/api/support/v1/widget/status"));
         Assert.Contains("8:30–18:00", status.GetProperty("closedMessage").GetString());
+        Assert.Equal("lunedì–venerdì, 8:30–18:00", status.GetProperty("hoursDescription").GetString());
         var id = await AskAsync(await VisitorAsync());
         (staff, _) = await StaffAsync("lettore@consulens.test"); // signed in now: the session does not last days
         var version = (await Json(await staff.GetAsync($"/api/v1/support/conversations/{id}"))).GetProperty("conversation").GetProperty("version").GetInt32();

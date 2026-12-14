@@ -354,6 +354,7 @@
 - Regola: il Business Hub si collega **solo** ai database Consulens; nessuna connessione, credenziale o integrazione verso database o istanze white label. Ogni nuovo partner white label dovrà seguire lo stesso schema (DB separato).
 
 ### D-042 — Storico Tidio da migrare
+- **Superata da D-109** (lo storico si legge da una pagina apposita, non si importa nel Hub).
 - Stato: CONFERMATO
 - Data: 2026-12-03
 - Decisione: alla dismissione di Tidio si importa **tutto lo storico** delle conversazioni e dei ticket nel Hub, collegato ai clienti (match per email; i non riconosciuti restano come contatti/lead).
@@ -905,3 +906,18 @@ Vedi `OPEN_ISSUES.md` (OI-01 … OI-16).
 - **Variabili delle risposte predefinite**: `{nome}`, `{cognome}` dalla Piattaforma se la conversazione è collegata a un cliente, altrimenti dal nome indicato da chi scrive (prima parola = nome, il resto = cognome); `{commercialista}` dall'assegnazione del cliente in Piattaforma; `{abbonamento}` e `{rinnovo}` restano sempre "mancanti" finché il Hub non legge gli abbonamenti (D-081). Una variabile senza dato resta scritta tra graffe nel testo, l'operatore vede l'avviso e, se invia lo stesso, conferma esplicitamente. Variabili diverse da queste cinque sono rifiutate al salvataggio.
 - **Eliminazione** di una risposta predefinita: logica (resta nel database e nel registro delle modifiche).
 
+### D-108 — Chat in Piattaforma, soluzione provvisoria
+- Stato: **CONFERMATO**
+- Data: 2026-12-14
+- Decisione (richiesta dell'utente): finché non c'è il token firmato della Piattaforma (D-105, `API_SPECIFICATION.md` §5), la Piattaforma mostra la chat del Hub con **lo stesso script del sito** (`widget/embed.js`), inserito nel layout al posto di Tidio e solo per i clienti collegati (ruolo `NORM_USER`, come oggi Tidio).
+- Il layout passa nome, cognome ed email del cliente collegato (`data-name`, `data-email`): il modulo è già compilato e il cliente vede solo il consenso privacy e "Inizia la chat". I dati viaggiano nel frammento dell'indirizzo (`#...`), che il browser non manda a nessun server, e il widget lo cancella subito.
+- Se sullo stesso browser entra in Piattaforma un'altra persona (email diversa da quella della sessione della chat), la sessione precedente viene scartata: nessuno vede le conversazioni di un altro.
+- Limiti accettati: l'identità **non è verificata** (`IdentityVerified` falso, come per il sito); il collegamento al cliente avviene per email (D-095). Le conversazioni risultano nel canale **"Chat sito"** e nelle statistiche si sommano a quelle del sito.
+- Configurazione: `https://app2.consulens.online` va aggiunto a `Modules:Support:WidgetAllowedOrigins`.
+- Conseguenze: quando la Piattaforma rilascerà `GET /SupportWidget/Token`, si passa alla chat autenticata di D-105 (canale "Chat Piattaforma", identità verificata) cambiando solo lo script nel layout.
+
+### D-109 — Storico Tidio
+- Stato: **CONFERMATO**
+- Data: 2026-12-14
+- Decisione (dell'utente): lo storico delle conversazioni Tidio **non si importa** nelle conversazioni del Hub; l'utente crea una pagina apposita da cui leggerlo tutto.
+- Sostituisce D-042 per quanto riguarda il Hub; REQ-SUP-013 esce dallo sviluppo della Fase 2. Le colonne `Source`/`ExternalId` di `SupportConversations` restano inutilizzate (sempre `Hub`).

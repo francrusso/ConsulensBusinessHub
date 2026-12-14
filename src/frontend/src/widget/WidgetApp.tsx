@@ -10,12 +10,26 @@ const privacyUrl = (() => {
   try { return raw && new URL(raw).protocol === 'https:' ? raw : null } catch { return null }
 })()
 
+/**
+ * Name and email of the signed-in customer when the chat is in the Platform (D-108), from the URL fragment set by the
+ * embed script. Not verified identity: the Hub links the chat to the customer by email only (D-095).
+ */
+const prefill = (() => {
+  const hash = new URLSearchParams(window.location.hash.slice(1))
+  const value = { name: (hash.get('name') ?? '').trim().slice(0, 200), email: (hash.get('email') ?? '').trim().slice(0, 320) }
+  if (window.location.hash) history.replaceState(null, '', window.location.pathname + window.location.search)
+  return value
+})()
+// Someone else signed in to the Platform on this browser: the previous person's chat session is not theirs.
+if (prefill.email && session.get() && session.email() !== prefill.email.toLowerCase()) session.clear()
+
 const time = (iso: string) => new Date(iso).toLocaleString('it-IT', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
 const input = 'w-full rounded-md border bg-white px-3 py-2 text-[15px] text-title outline-none focus-visible:ring-2 focus-visible:ring-ring'
 
 function StartForm({ status, onStarted }: { status: WidgetStatus; onStarted: () => void }) {
-  const [name, setName] = useState('')
-  const [email, setEmail] = useState('')
+  const [name, setName] = useState(prefill.name)
+  const [email, setEmail] = useState(prefill.email)
+  const known = !!prefill.email
   const [consent, setConsent] = useState(false)
   const [website, setWebsite] = useState('') // hidden: only bots fill it (D-095)
   const [error, setError] = useState<string | null>(null)
@@ -27,7 +41,7 @@ function StartForm({ status, onStarted }: { status: WidgetStatus; onStarted: () 
       try {
         const started = await call<{ token: string }>('POST', '/sessions/visitor',
           { name, email, consent, consentTextVersion: status.consentTextVersion, website }, null)
-        session.set(started.token)
+        session.set(started.token, email)
         onStarted()
       } catch (err) {
         setError(err instanceof WidgetError ? err.message : 'Qualcosa non ha funzionato. Riprova.')
@@ -35,12 +49,14 @@ function StartForm({ status, onStarted }: { status: WidgetStatus; onStarted: () 
         setBusy(false)
       }
     }}>
-      <p className="text-[15px] text-title">Ciao! Lasciaci nome ed email: così possiamo risponderti anche se chiudi la pagina.</p>
-      <label className="grid gap-1 text-[13px] text-muted-foreground">Nome
+      {known
+        ? <p className="text-[15px] text-title">Ciao{prefill.name ? ` ${prefill.name.split(' ')[0]}` : ''}! Ti risponderemo qui e, se chiudi la pagina, anche via email a <strong>{email}</strong>.</p>
+        : <p className="text-[15px] text-title">Ciao! Lasciaci nome ed email: così possiamo risponderti anche se chiudi la pagina.</p>}
+      <label className={known && name ? 'sr-only' : 'grid gap-1 text-[13px] text-muted-foreground'}>Nome
         <input className={input} value={name} onChange={(e) => setName(e.target.value)} required maxLength={200} autoComplete="name" />
       </label>
-      <label className="grid gap-1 text-[13px] text-muted-foreground">Email
-        <input className={input} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required maxLength={320} autoComplete="email" />
+      <label className={known ? 'sr-only' : 'grid gap-1 text-[13px] text-muted-foreground'}>Email
+        <input className={input} type="email" value={email} readOnly={known} onChange={(e) => setEmail(e.target.value)} required maxLength={320} autoComplete="email" />
       </label>
       <label className="sr-only" aria-hidden>Sito web<input tabIndex={-1} autoComplete="off" value={website} onChange={(e) => setWebsite(e.target.value)} /></label>
       <label className="flex items-start gap-2 text-[13px] text-foreground">
@@ -198,7 +214,7 @@ export function WidgetApp() {
     <div className="flex h-[100dvh] flex-col bg-white">
       <header className="bg-primary px-4 py-3 text-primary-foreground">
         <p className="text-[16px] font-medium">Assistenza Consulens</p>
-        <p className="text-[12px] opacity-90">{status === null ? '…' : status.open ? 'Siamo online: lun–ven 9:00–17:30' : 'Ora siamo chiusi: ti rispondiamo appena possibile'}</p>
+        <p className="text-[12px] opacity-90">{status === null ? '…' : status.open ? `Siamo online: ${status.hoursDescription}` : 'Ora siamo chiusi: ti rispondiamo appena possibile'}</p>
       </header>
       {!status ? <p className="p-4 text-[14px] text-muted-foreground">Caricamento…</p>
         : !hasSession ? <StartForm status={status} onStarted={() => { setHasSession(true); setOpenId('new') }} />

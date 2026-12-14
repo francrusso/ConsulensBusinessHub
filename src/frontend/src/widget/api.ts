@@ -4,14 +4,19 @@ export type WidgetConversation = {
   id: number; status: 'New' | 'Assigned' | 'WaitingOnCustomer' | 'Resolved' | 'Closed'; createdAt: string; lastActivityAt: string
   lastMessagePreview: string | null; canRate: boolean; rating: number | null
 }
-export type WidgetStatus = { open: boolean; closedMessage: string | null; consentTextVersion: string }
+export type WidgetStatus = { open: boolean; closedMessage: string | null; consentTextVersion: string; hoursDescription: string }
 
 const TOKEN_KEY = 'consulens-chat-session'
+const EMAIL_KEY = 'consulens-chat-email'
 
 export const session = {
   get: () => { try { return localStorage.getItem(TOKEN_KEY) } catch { return null } },
-  set: (token: string) => { try { localStorage.setItem(TOKEN_KEY, token) } catch { /* storage blocked: session lasts this page */ } },
-  clear: () => { try { localStorage.removeItem(TOKEN_KEY) } catch { /* nothing to clear */ } },
+  /** The email the session was opened with: another person on the same browser must not see these conversations. */
+  email: () => { try { return localStorage.getItem(EMAIL_KEY) } catch { return null } },
+  set: (token: string, email: string) => {
+    try { localStorage.setItem(TOKEN_KEY, token); localStorage.setItem(EMAIL_KEY, email.trim().toLowerCase()) } catch { /* storage blocked: session lasts this page */ }
+  },
+  clear: () => { try { localStorage.removeItem(TOKEN_KEY); localStorage.removeItem(EMAIL_KEY) } catch { /* nothing to clear */ } },
 }
 
 export class WidgetError extends Error {

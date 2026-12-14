@@ -11,7 +11,7 @@ namespace ConsulensHub.Core.Modules.Support;
 
 public sealed record WidgetSessionStarted(string Token, DateTimeOffset ExpiresAt, string DisplayName);
 
-public sealed record WidgetStatus(bool Open, string? ClosedMessage, string ConsentTextVersion);
+public sealed record WidgetStatus(bool Open, string? ClosedMessage, string ConsentTextVersion, string HoursDescription);
 
 /// <summary>What the customer sees: never internal notes, never staff surnames or ids.</summary>
 public sealed record WidgetMessage(long Id, string Kind, string? AuthorName, string Body, DateTimeOffset CreatedAt);
@@ -28,10 +28,13 @@ public sealed record WidgetPost(long ConversationId, WidgetMessage Message, bool
 public sealed class WidgetService(HubDbContext db, SupportSettingsService schedule, SupportService support, ISupportRealtime realtime,
     IOptions<SupportOptions> options, TimeProvider clock, PlatformDbContext? platform = null)
 {
-    public async Task<WidgetStatus> StatusAsync(CancellationToken ct) =>
-        await schedule.IsOpenAsync(ct)
-            ? new WidgetStatus(true, null, options.Value.ConsentTextVersion)
-            : new WidgetStatus(false, await schedule.ClosedMessageAsync(ct), options.Value.ConsentTextVersion);
+    public async Task<WidgetStatus> StatusAsync(CancellationToken ct)
+    {
+        var hours = (await schedule.ConfigAsync(ct)).Calendar.Describe();
+        return await schedule.IsOpenAsync(ct)
+            ? new WidgetStatus(true, null, options.Value.ConsentTextVersion, hours)
+            : new WidgetStatus(false, await schedule.ClosedMessageAsync(ct), options.Value.ConsentTextVersion, hours);
+    }
 
     /// <summary>Website visitor (D-095): name, email and privacy consent before the first message. The honeypot must stay empty.</summary>
     public async Task<WidgetSessionStarted> StartVisitorSessionAsync(string? name, string? email, bool consent, string? consentTextVersion,
