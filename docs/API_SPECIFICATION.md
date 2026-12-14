@@ -126,7 +126,7 @@ Con il modulo spento tutti questi percorsi rispondono `404` (D-040). Permessi nu
 | `GET/POST/PATCH /api/v1/support/categories`, `.../tags` | Configurazione (`support.configure`; un tag si crea anche lavorando, con `support.reply`); `GET .../tags?includeInactive=true` per la configurazione | REQ-SUP-007 |
 | `GET/PUT /api/v1/support/settings` | Orari, festività, chiusura automatica, SLA come un unico documento: `{ autoCloseDays, sla: { chatFirstResponseMinutes, ticketFirstResponseHours, fiscalResponseDays }, hours: [{ dayOfWeek, opensAt, closesAt }], holidays: [{ date, name }] }`; `GET` per tutti (con `hoursDescription` e `revision` = `ETag`), `PUT` solo Super Amministratore con `If-Match` | REQ-SUP-003, 010 |
 | `GET/POST/PATCH /api/v1/support/mailboxes`, `GET /api/v1/support/mailboxes/{id}/authorize` | Caselle collegate e autorizzazione Google della singola casella (Super Amministratore, §6) | D-097, D-100 |
-| `GET /api/v1/support/stats?from=&to=` | Volumi, tempi di prima risposta e risoluzione in orario lavorativo, SLA rispettati, media voti | REQ-SUP-011 |
+| `GET /api/v1/support/stats?from=&to=` | Giorni d'ufficio (Europe/Rome), predefinito gli ultimi 30, massimo 366: conversazioni nate nel periodo, risolte, aperte adesso, nuove al giorno, per canale e categoria; mediana e media in minuti lavorativi di prima risposta e risoluzione; prime risposte entro l'obiettivo per tipo (D-107); voti (media e distribuzione 1–5). `422` per periodi non validi | REQ-SUP-011 |
 | `GET /api/v1/customers/{id}/conversations` | Conversazioni del cliente nella scheda e nella cronologia | REQ-SUP-002 |
 
 Fuori dalla Fase 2: "crea attività dal ticket" (REQ-SUP-006) arriva con il modulo attività (Fase 3); fino ad allora il ticket si collega solo con nota e menzione.

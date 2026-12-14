@@ -118,6 +118,10 @@ public static class SupportEndpoints
         canned.MapPost("/{id:guid}/render", async (Guid id, long conversationId, CannedResponseService service, CancellationToken ct) =>
             TypedResults.Ok(await service.RenderAsync(id, conversationId, ct)));
 
+        // Statistics (REQ-SUP-011): period in office days, default the last 30.
+        support.MapGet("/stats", async (DateOnly? from, DateOnly? to, SupportStatsService service, CancellationToken ct) =>
+            TypedResults.Ok(await service.GetAsync(from, to, ct)));
+
         // Office hours, holidays, automatic closing, SLA (REQ-SUP-003, 010): read by all, changed by a Super Administrator.
         support.MapGet("/settings", async (SupportSettingsService service, HttpContext http, CancellationToken ct) =>
         {

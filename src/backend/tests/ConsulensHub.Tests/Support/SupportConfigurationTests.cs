@@ -276,6 +276,43 @@ public sealed class SupportConfigurationTests : IDisposable
         Assert.Equal(1020, sla.GetProperty("targetMinutes").GetInt32());
     }
 
+    // ---------- Statistics ----------
+
+    [Fact]
+    public async Task Statistics_count_volumes_working_times_sla_and_ratings()
+    {
+        var (staff, _) = await StaffAsync("operatore@consulens.test");
+        var fast = await VisitorAsync("Laura Bianchi", "laura@esempio.it");
+        var fastId = await AskAsync(fast);
+        _factory.Clock.Advance(TimeSpan.FromMinutes(2));
+        (await staff.PostAsJsonAsync($"/api/v1/support/conversations/{fastId}/messages", new { kind = "reply", body = "Eccomi" })).EnsureSuccessStatusCode();
+        var slowId = await AskAsync(await VisitorAsync("Paolo Neri", "paolo@esempio.it"));
+        _factory.Clock.Advance(TimeSpan.FromMinutes(10));
+        (await staff.PostAsJsonAsync($"/api/v1/support/conversations/{slowId}/messages", new { kind = "reply", body = "Scusa l'attesa" })).EnsureSuccessStatusCode();
+        await AskAsync(await VisitorAsync("Sara Gallo", "sara@esempio.it")); // still waiting
+
+        var version = (await Json(await staff.GetAsync($"/api/v1/support/conversations/{fastId}"))).GetProperty("conversation").GetProperty("version").GetInt32();
+        (await Send(staff, HttpMethod.Patch, $"/api/v1/support/conversations/{fastId}", new { status = "resolved" }, version)).EnsureSuccessStatusCode();
+        (await fast.PostAsJsonAsync($"/api/support/v1/widget/conversations/{fastId}/rating", new { score = 4 })).EnsureSuccessStatusCode();
+
+        var stats = await Json(await staff.GetAsync("/api/v1/support/stats?from=2026-12-16&to=2026-12-16"));
+        Assert.Equal(3, stats.GetProperty("conversations").GetInt32());
+        Assert.Equal(1, stats.GetProperty("resolved").GetInt32());
+        Assert.Equal(3, stats.GetProperty("perDay")[0].GetProperty("count").GetInt32());
+        Assert.Equal(3, stats.GetProperty("byChannel").EnumerateArray().Single(c => c.GetProperty("key").GetString() == "WebsiteChat").GetProperty("count").GetInt32());
+        var first = stats.GetProperty("firstResponse");
+        Assert.Equal(2, first.GetProperty("count").GetInt32());
+        Assert.Equal(6, first.GetProperty("medianMinutes").GetInt32()); // 2 and 10 minutes
+        var sla = stats.GetProperty("sla");
+        Assert.Equal(2, sla.GetProperty("measured").GetInt32());
+        Assert.Equal(1, sla.GetProperty("met").GetInt32());
+        Assert.Equal(4.0, stats.GetProperty("ratings").GetProperty("average").GetDouble());
+        Assert.Equal([0, 0, 0, 1, 0], stats.GetProperty("ratings").GetProperty("distribution").EnumerateArray().Select(x => x.GetInt32()));
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await staff.GetAsync("/api/v1/support/stats?from=2026-12-16&to=2026-12-01")).StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await staff.GetAsync("/api/v1/support/stats?from=2024-01-01&to=2026-12-16")).StatusCode);
+    }
+
     private async Task<int> AlertAsync()
     {
         using var scope = _factory.Services.CreateScope();

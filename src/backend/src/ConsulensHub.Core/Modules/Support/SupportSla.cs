@@ -25,15 +25,18 @@ public static class SupportSla
             : c.Channel == ConversationChannel.Email || c.OpenedOutOfHours ? SlaKind.Ticket : SlaKind.Chat;
         if (kind != SlaKind.Fiscal && c.FirstResponseAt is not null) return null;
 
-        var target = kind switch
-        {
-            SlaKind.Chat => config.Sla.ChatFirstResponseMinutes,
-            SlaKind.Ticket => config.Sla.TicketFirstResponseHours * 60,
-            _ => (int)Math.Round(config.Sla.FiscalResponseDays * config.Calendar.MinutesPerWorkingDay),
-        };
+        var target = TargetMinutes(kind, config);
         if (target <= 0) return null; // no office hours configured: nothing to measure
         var elapsed = (int)Math.Floor(config.Calendar.WorkingMinutes(since, now));
         var state = elapsed >= target ? SlaState.Breached : elapsed >= target * WarningShare ? SlaState.Warning : SlaState.Ok;
         return new SlaView(kind, target, elapsed, state);
     }
+
+    /// <summary>The target in working minutes; fiscal days use the average length of an open day (D-107).</summary>
+    public static int TargetMinutes(SlaKind kind, SupportConfig config) => kind switch
+    {
+        SlaKind.Chat => config.Sla.ChatFirstResponseMinutes,
+        SlaKind.Ticket => config.Sla.TicketFirstResponseHours * 60,
+        _ => (int)Math.Round(config.Sla.FiscalResponseDays * config.Calendar.MinutesPerWorkingDay),
+    };
 }

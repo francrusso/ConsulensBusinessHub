@@ -194,7 +194,7 @@ Le tabelle sono create dalle migrazioni in ogni deploy, ma vengono lette e scrit
 | `Holidays` | Date (chiave), Name | |
 | `AppSettings` (B.8) | `Support:AutoCloseDays` = 7, `Support:Sla:ChatFirstResponseMinutes` = 5, `Support:Sla:TicketFirstResponseHours` = 4, `Support:Sla:FiscalResponseDays` = 2 (D-036), `Support:Revision` (versione dell'insieme di orari, festività e SLA, usata come ETag) | la versione del testo privacy resta nella configurazione del deploy (`Modules:Support:ConsentTextVersion`) |
 
-Le statistiche (D-039, REQ-SUP-011) si calcolano in lettura da conversazioni ed eventi: nessuna tabella di riepilogo finché i volumi lo permettono (D-098).
+Le statistiche (D-039, REQ-SUP-011) si calcolano in lettura da conversazioni ed eventi (tempi in orario di apertura, prima risposta confrontata con l'obiettivo del suo tipo, D-107): nessuna tabella di riepilogo finché i volumi lo permettono (D-098).
 
 ---
 
