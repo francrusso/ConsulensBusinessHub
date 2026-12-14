@@ -22,6 +22,101 @@ namespace ConsulensHub.Core.Persistence.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Access.Role", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("Roles", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("0193a7c0-0000-7000-8000-000000000001"),
+                            Description = "Tutto il personale: vede e può fare tutto (D-024, D-025).",
+                            IsDefault = true,
+                            Name = "Personale",
+                            Version = 1
+                        });
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Access.RolePermission", b =>
+                {
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Permission")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.HasKey("RoleId", "Permission");
+
+                    b.ToTable("RolePermissions", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            RoleId = new Guid("0193a7c0-0000-7000-8000-000000000001"),
+                            Permission = "customers.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("0193a7c0-0000-7000-8000-000000000001"),
+                            Permission = "customers.taxProfile"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("0193a7c0-0000-7000-8000-000000000001"),
+                            Permission = "notes.write"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("0193a7c0-0000-7000-8000-000000000001"),
+                            Permission = "organization.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("0193a7c0-0000-7000-8000-000000000001"),
+                            Permission = "audit.read"
+                        });
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Access.StaffUserRole", b =>
+                {
+                    b.Property<Guid>("StaffUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("StaffUserId", "RoleId");
+
+                    b.HasIndex("RoleId");
+
+                    b.ToTable("StaffUserRoles", (string)null);
+                });
+
             modelBuilder.Entity("ConsulensHub.Core.Modules.Audit.AuditEntry", b =>
                 {
                     b.Property<long>("Id")
@@ -581,6 +676,30 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.ToTable("SearchIndex", (string)null);
                 });
 
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Access.RolePermission", b =>
+                {
+                    b.HasOne("ConsulensHub.Core.Modules.Access.Role", null)
+                        .WithMany("Permissions")
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Access.StaffUserRole", b =>
+                {
+                    b.HasOne("ConsulensHub.Core.Modules.Access.Role", null)
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConsulensHub.Core.Modules.Organization.StaffUser", null)
+                        .WithMany()
+                        .HasForeignKey("StaffUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ConsulensHub.Core.Modules.Notes.CustomerContactLog", b =>
                 {
                     b.HasOne("ConsulensHub.Core.Modules.Organization.StaffUser", null)
@@ -659,6 +778,11 @@ namespace ConsulensHub.Core.Persistence.Migrations
                         .HasForeignKey("TeamId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Access.Role", b =>
+                {
+                    b.Navigation("Permissions");
                 });
 
             modelBuilder.Entity("ConsulensHub.Core.Modules.Notes.CustomerNote", b =>

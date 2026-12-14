@@ -2,7 +2,9 @@ import { Navigate, Route, Routes } from 'react-router'
 import { AppShell } from '@/app/AppShell'
 import { ComingSoon } from '@/app/ComingSoon'
 import { Toaster } from '@/components/ui/sonner'
+import { AuditPage } from '@/features/admin/AuditPage'
 import { MicroTeamsPage } from '@/features/admin/MicroTeamsPage'
+import { RolesPage } from '@/features/admin/RolesPage'
 import { StaffPage } from '@/features/admin/StaffPage'
 import { TeamsPage } from '@/features/admin/TeamsPage'
 import { CustomerPage } from '@/features/customers/CustomerPage'
@@ -32,6 +34,8 @@ export default function App() {
             <Route path="personale" element={<StaffPage />} />
             <Route path="team" element={<TeamsPage />} />
             <Route path="micro-team" element={<MicroTeamsPage />} />
+            <Route path="ruoli" element={<RolesPage />} />
+            <Route path="registro" element={<AuditPage />} />
           </Route>
           <Route path="*" element={<ComingSoon title="Pagina non trovata" text="L'indirizzo non corrisponde a nessuna pagina del Business Hub." />} />
         </Route>

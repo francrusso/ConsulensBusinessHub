@@ -104,7 +104,9 @@ Convenzioni: chiavi `uniqueidentifier` (sequenziali), `CreatedAt`/`UpdatedAt` UT
 | `StaffUsers` | Id, GoogleSubject (unique), Email (unique), DisplayName, IsActive, IsSuperAdmin, LeftAt | Login Google Workspace (D-023); `LeftAt` = "uscito", mai cancellato (D-077) |
 | `Teams` | Id, Name (unique), Kind (`Operational`, `MarketingSupport`, `Administrative`, `Sales`, `Custom`), IsActive | D-018, configurabili |
 | `TeamMemberships` | TeamId, StaffUserId, FromDate, ToDate | storico dei cambi team (D-078) |
-| `Roles`, `Permissions`, `RolePermissions`, `StaffUserRoles` | | permessi granulari configurati aperti (D-024, D-025) |
+| `Roles` | Id, Name (unique), Description, IsDefault, Version | il ruolo predefinito "Personale" vale per tutto il personale attivo; creato dalla migrazione con tutti i permessi (D-024, D-025, D-091) |
+| `RolePermissions` | RoleId, Permission | codici dal catalogo nel codice (D-091); nessuna tabella `Permissions`: il catalogo cambia solo con lo sviluppo |
+| `StaffUserRoles` | StaffUserId, RoleId | assegnazione di ruoli non predefiniti, per quando si vorrà restringere |
 
 ### B.2 Micro team (fonte: Hub, D-020)
 | Tabella | Colonne principali | Note |

@@ -40,6 +40,7 @@ public sealed class HubApiFactory : WebApplicationFactory<Program>
     {
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<HubDbContext>();
+        await db.Database.EnsureCreatedAsync(); // applies seed data (default role "Personale") as the migrations do
         var staff = StaffUser.Create(email, "Mario Rossi", isSuperAdmin);
         db.StaffUsers.Add(staff);
         await db.SaveChangesAsync();

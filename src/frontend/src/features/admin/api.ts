@@ -46,6 +46,8 @@ export const adminKeys = {
   staff: ['admin', 'staff'] as const,
   teams: ['admin', 'teams'] as const,
   microTeams: ['admin', 'micro-teams'] as const,
+  roles: ['admin', 'roles'] as const,
+  me: ['me'] as const,
 }
 
 export const useStaff = () => useQuery({ queryKey: adminKeys.staff, queryFn: ({ signal }) => apiGet<Staff[]>('/staff', signal) })
@@ -64,3 +66,7 @@ export function initials(name: string): string {
 
 export const formatDateTime = (iso: string | null) =>
   iso ? new Intl.DateTimeFormat('it-IT', { dateStyle: 'short', timeStyle: 'short' }).format(new Date(iso)) : '—'
+
+export type Permission = { code: string; group: string; label: string }
+export const usePermissionCatalogue = () =>
+  useQuery({ queryKey: ['permissions'], queryFn: ({ signal }) => apiGet<Permission[]>('/permissions', signal), staleTime: Infinity })

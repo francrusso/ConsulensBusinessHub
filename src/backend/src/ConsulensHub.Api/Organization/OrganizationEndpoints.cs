@@ -2,6 +2,7 @@ using System.Security.Claims;
 using ConsulensHub.Api.Auth;
 using ConsulensHub.Api.Infrastructure;
 using ConsulensHub.Core.Common;
+using ConsulensHub.Core.Modules.Access;
 using ConsulensHub.Core.Modules.Organization;
 using Microsoft.AspNetCore.Http.HttpResults;
 
@@ -13,7 +14,7 @@ public static class OrganizationEndpoints
     public static void MapOrganizationEndpoints(this RouteGroupBuilder api)
     {
         // ---- Staff ----
-        var staff = api.MapGroup("/staff");
+        var staff = api.MapGroup("/staff").RequirePermissionForChanges(Permissions.OrganizationManage);
         staff.MapGet("", async (OrganizationService org, CancellationToken ct) =>
             TypedResults.Ok((await org.ListStaffAsync(ct)).Select(StaffDto.From)));
 
@@ -41,7 +42,7 @@ public static class OrganizationEndpoints
         });
 
         // ---- Teams ----
-        var teams = api.MapGroup("/teams");
+        var teams = api.MapGroup("/teams").RequirePermissionForChanges(Permissions.OrganizationManage);
         teams.MapGet("", async (OrganizationService org, CancellationToken ct) =>
             TypedResults.Ok((await org.ListTeamsAsync(ct)).Select(TeamDto.From)));
 
@@ -60,7 +61,7 @@ public static class OrganizationEndpoints
             Single(response, await org.SetTeamMembersAsync(user.StaffId(), id, request.IfMatchVersion(), body.StaffUserIds ?? [], ct), TeamDto.From));
 
         // ---- Micro teams ----
-        var micro = api.MapGroup("/micro-teams");
+        var micro = api.MapGroup("/micro-teams").RequirePermissionForChanges(Permissions.OrganizationManage);
         micro.MapGet("", async (OrganizationService org, CancellationToken ct) =>
             TypedResults.Ok((await org.ListMicroTeamsAsync(ct)).Select(MicroTeamDto.From)));
 

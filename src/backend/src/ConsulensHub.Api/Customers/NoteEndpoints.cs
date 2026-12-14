@@ -3,6 +3,7 @@ using System.Security.Claims;
 using ConsulensHub.Api.Auth;
 using ConsulensHub.Api.Infrastructure;
 using ConsulensHub.Core.Common;
+using ConsulensHub.Core.Modules.Access;
 using ConsulensHub.Core.Modules.Notes;
 
 namespace ConsulensHub.Api.Customers;
@@ -23,7 +24,7 @@ public static class NoteEndpoints
                 before = at;
             }
             return TypedResults.Ok(await notes.GetTimelineAsync(user.StaffId(), customerId, ParseTypes(types), includeDeleted == true, before, limit ?? 30, ct));
-        });
+        }).RequirePermission(Permissions.CustomersRead);
 
         api.MapPost("/customers/{customerId:int}/notes", async (int customerId, NoteRequest body, NotesService notes, ClaimsPrincipal user,
             HttpResponse response, CancellationToken ct) =>
@@ -31,7 +32,7 @@ public static class NoteEndpoints
             var note = await notes.CreateNoteAsync(user.StaffId(), customerId, body.Body ?? "", body.MentionedStaffUserIds, ct);
             response.SetETag(note);
             return TypedResults.Created($"/api/v1/notes/{note.Id}", NoteDto.From(note));
-        }).AddEndpointFilter<IdempotencyFilter>();
+        }).RequirePermission(Permissions.NotesWrite).AddEndpointFilter<IdempotencyFilter>();
 
         api.MapPatch("/notes/{id:guid}", async (Guid id, NoteRequest body, NotesService notes, ClaimsPrincipal user,
             HttpRequest request, HttpResponse response, CancellationToken ct) =>
@@ -39,13 +40,13 @@ public static class NoteEndpoints
             var note = await notes.EditNoteAsync(user.StaffId(), id, request.IfMatchVersion(), body.Body ?? "", body.MentionedStaffUserIds, ct);
             response.SetETag(note);
             return TypedResults.Ok(NoteDto.From(note));
-        });
+        }).RequirePermission(Permissions.NotesWrite);
 
         api.MapDelete("/notes/{id:guid}", async (Guid id, NotesService notes, ClaimsPrincipal user, HttpRequest request, CancellationToken ct) =>
         {
             await notes.DeleteNoteAsync(user.StaffId(), id, request.IfMatchVersion(), ct);
             return TypedResults.NoContent();
-        });
+        }).RequirePermission(Permissions.NotesWrite);
 
         api.MapPost("/notes/{id:guid}/restore", async (Guid id, NotesService notes, ClaimsPrincipal user, HttpRequest request,
             HttpResponse response, CancellationToken ct) =>
@@ -53,7 +54,7 @@ public static class NoteEndpoints
             var note = await notes.RestoreNoteAsync(user.StaffId(), id, request.IfMatchVersion(), ct);
             response.SetETag(note);
             return TypedResults.Ok(NoteDto.From(note));
-        });
+        }).RequirePermission(Permissions.NotesWrite);
 
         api.MapPost("/customers/{customerId:int}/contact-logs", async (int customerId, ContactLogRequest body, NotesService notes,
             ClaimsPrincipal user, CancellationToken ct) =>
@@ -62,7 +63,7 @@ public static class NoteEndpoints
                 throw HubException.Validation("Motivo, canale ed esito del contatto sono obbligatori.");
             var log = await notes.LogContactAsync(user.StaffId(), customerId, body.Reason.Value, body.Channel.Value, body.Outcome.Value, body.Notes, ct);
             return TypedResults.Created($"/api/v1/customers/{customerId}/timeline", new { log.Id, log.CreatedAt });
-        }).AddEndpointFilter<IdempotencyFilter>();
+        }).RequirePermission(Permissions.NotesWrite).AddEndpointFilter<IdempotencyFilter>();
     }
 
     private static HashSet<TimelineType>? ParseTypes(string? types)

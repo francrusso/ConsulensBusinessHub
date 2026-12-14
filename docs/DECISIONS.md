@@ -777,3 +777,14 @@ Vedi `OPEN_ISSUES.md` (OI-01 … OI-16).
   - Da verificare: se WooCommerce usa l'archiviazione ordini "HPOS", l'indirizzo degli ordini diventa `wp-admin/admin.php?page=wc-orders&_customer_user={wordPressId}`.
 - Consegna della coda (API_SPECIFICATION §2): autenticazione con **chiave dedicata** del client "BusinessHub" (l'alternativa già prevista dalla specifica), invio ogni 5 secondi, regole di ripetizione e notifica agli amministratori come in §2. Il formato dei tax analyst resta quello di D-086 (ancora da decidere).
 
+### D-091 — Catalogo dei permessi e loro controllo
+- Stato: **PROPOSTA AI — da confermare** (attua D-025 punto 3; oggi tutto aperto, quindi nessun effetto per gli utenti)
+- Data: 2026-12-14
+- Catalogo iniziale (nel codice, si estende con le fasi successive):
+  - Clienti: `customers.read` (elenco, scheda, cronologia, ricerca), `customers.taxProfile` (profilo fiscale e deleghe), `notes.write` (note e contatti);
+  - Organizzazione: `organization.manage` (personale, team, micro team), `audit.read` (registro delle modifiche).
+- Ruolo predefinito **"Personale"**, valido per tutto il personale attivo, con tutti i permessi. Altri ruoli si potranno assegnare a singole persone; i permessi effettivi sono l'unione dei ruoli. Il Super Amministratore ha sempre tutto.
+- Solo il Super Amministratore cambia i permessi (SECURITY §3); ogni modifica va nell'audit.
+- Gli elenchi di personale, team e micro team restano leggibili da tutti anche se si toglie `organization.manage` (servono per menzioni e assegnazioni): il permesso protegge solo le modifiche.
+- Una modifica ai permessi vale per tutti entro un minuto (i permessi di ogni persona sono riletti al massimo una volta al minuto).
+- Fuori da questo intervento: assegnare ruoli alle persone dall'interfaccia e creare nuovi ruoli; si aggiungono quando si deciderà di restringere.

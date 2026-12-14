@@ -1,4 +1,6 @@
 using System.Text.Json.Nodes;
+using ConsulensHub.Api.Infrastructure;
+using ConsulensHub.Core.Modules.Access;
 using ConsulensHub.Core.Persistence;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -21,7 +23,7 @@ public static class AuditEndpoints
             var items = rows.Take(take).Select(a => new AuditEntryDto(a.Id, a.At, a.StaffUserId, a.Action, a.EntityType, a.EntityId,
                 Parse(a.BeforeJson), Parse(a.AfterJson), a.CorrelationId)).ToList();
             return TypedResults.Ok(new Page<AuditEntryDto>(items, rows.Count > take ? items[^1].Id.ToString() : null));
-        });
+        }).RequirePermission(Permissions.AuditRead);
     }
 
     private static JsonNode? Parse(string? json) => json is null ? null : JsonNode.Parse(json);

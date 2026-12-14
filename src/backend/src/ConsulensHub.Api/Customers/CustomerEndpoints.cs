@@ -1,6 +1,8 @@
 using System.Security.Claims;
 using ConsulensHub.Api.Auth;
+using ConsulensHub.Api.Infrastructure;
 using ConsulensHub.Core.Common;
+using ConsulensHub.Core.Modules.Access;
 using ConsulensHub.Core.Modules.Customers;
 
 namespace ConsulensHub.Api.Customers;
@@ -13,7 +15,7 @@ public static class CustomerEndpoints
 {
     public static void MapCustomerEndpoints(this RouteGroupBuilder api)
     {
-        var customers = api.MapGroup("/customers");
+        var customers = api.MapGroup("/customers").RequirePermission(Permissions.CustomersRead);
 
         customers.MapGet("", async (string? q, string? filter, string? cursor, int? limit, CustomerDirectory directory, CancellationToken ct) =>
         {
@@ -37,7 +39,8 @@ public static class CustomerEndpoints
             TypedResults.Ok(await links.GetAsync(id, ct)));
 
         customers.MapGet("/{id:int}/tax-profile", async (int id, CustomerDirectory directory, ClaimsPrincipal user, CancellationToken ct) =>
-            TypedResults.Ok(await directory.GetTaxProfileAsync(user.StaffId(), id, ct)));
+            TypedResults.Ok(await directory.GetTaxProfileAsync(user.StaffId(), id, ct)))
+            .RequirePermission(Permissions.CustomersTaxProfile);
     }
 
     private static CustomerFilter ParseFilter(string? filter) => filter switch

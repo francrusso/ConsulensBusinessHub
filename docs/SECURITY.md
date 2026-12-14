@@ -24,7 +24,7 @@ Il Hub non tratta dati di tenant white label (D-041): si collega solo ai DB Cons
 - Persona uscita (D-077): accesso revocato, dati e attribuzioni conservati.
 
 ## 3. Autorizzazioni
-- Permessi granulari presenti, configurati **aperti** (D-024, D-025): tutto il personale vede e fa tutto.
+- Permessi granulari presenti, configurati **aperti** (D-024, D-025): tutto il personale vede e fa tutto. Il controllo è sul server (filtro sugli endpoint); l'interfaccia nasconde solo ciò che verrebbe rifiutato. I permessi di ogni persona sono riletti al massimo ogni minuto (D-091).
 - Il controllo è **sempre lato server**, anche se oggi aperto: restringere in futuro sarà solo configurazione.
 - Super Amministratore: unico che può recuperare elementi cancellati e cambiare ruoli e permessi.
 - Modulo assistenza (dalla Fase 2): disattivato di default, rifiutato anche lato API (D-003, D-040).

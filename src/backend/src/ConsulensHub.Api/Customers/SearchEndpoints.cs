@@ -1,3 +1,5 @@
+using ConsulensHub.Api.Infrastructure;
+using ConsulensHub.Core.Modules.Access;
 using ConsulensHub.Core.Modules.Search;
 
 namespace ConsulensHub.Api.Customers;
@@ -12,5 +14,5 @@ public static class SearchEndpoints
                 ? null
                 : types.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet();
             return TypedResults.Ok(await search.SearchAsync(q, set, limit ?? 8, ct));
-        });
+        }).RequirePermission(Permissions.CustomersRead);
 }

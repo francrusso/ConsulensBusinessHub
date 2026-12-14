@@ -6,6 +6,8 @@ export type CurrentUser = {
   email: string
   displayName: string
   isSuperAdmin: boolean
+  /** Granular permissions (REQ-ORG-004): today everyone has all of them. */
+  permissions: string[]
 }
 
 /** The signed-in staff member, or null when there is no valid session (401). */
@@ -23,4 +25,10 @@ export function useCurrentUser() {
     retry: false,
     staleTime: 5 * 60_000,
   })
+}
+
+/** Whether the signed-in person has a permission (the server checks it anyway: this only hides what would be refused). */
+export function useCan(permission: string) {
+  const me = useCurrentUser().data
+  return !!me && (me.isSuperAdmin || me.permissions.includes(permission))
 }

@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   RiArrowDownSLine, RiArrowUpSLine, RiBarChartBoxLine, RiChat3Line, RiDashboardLine, RiFilter3Line, RiFlowChart,
   RiFolderLine, RiGroupLine, RiLogoutBoxRLine, RiMailLine, RiMenuLine, RiMore2Fill, RiSearchLine, RiTaskLine,
-  RiTeamLine, RiUserSettingsLine, RiUserStarLine, type RemixiconComponentType,
+  RiHistoryLine, RiShieldUserLine, RiTeamLine, RiUserSettingsLine, RiUserStarLine, type RemixiconComponentType,
 } from '@remixicon/react'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -98,6 +98,7 @@ function UserFooter({ user, onLogout, loggingOut }: { user: CurrentUser; onLogou
 function Sidebar({ user, onNavigate, onLogout, loggingOut, onSearch }: {
   user: CurrentUser; onNavigate?: () => void; onLogout: () => void; loggingOut: boolean; onSearch: () => void
 }) {
+  const canReadAudit = user.isSuperAdmin || user.permissions.includes('audit.read')
   return (
     <div className="flex h-full flex-col bg-[#f0f7ff]">
       <div className="flex items-center gap-3 px-5 pt-5 pb-4">
@@ -133,6 +134,8 @@ function Sidebar({ user, onNavigate, onLogout, loggingOut, onSearch }: {
           <NavItem to="/amministrazione/personale" icon={RiUserSettingsLine} onNavigate={onNavigate}>Personale</NavItem>
           <NavItem to="/amministrazione/team" icon={RiGroupLine} onNavigate={onNavigate}>Team</NavItem>
           <NavItem to="/amministrazione/micro-team" icon={RiUserStarLine} onNavigate={onNavigate}>Micro team</NavItem>
+          <NavItem to="/amministrazione/ruoli" icon={RiShieldUserLine} onNavigate={onNavigate}>Ruoli e permessi</NavItem>
+          {canReadAudit && <NavItem to="/amministrazione/registro" icon={RiHistoryLine} onNavigate={onNavigate}>Registro modifiche</NavItem>}
         </Section>
       </nav>
       <UserFooter user={user} onLogout={onLogout} loggingOut={loggingOut} />

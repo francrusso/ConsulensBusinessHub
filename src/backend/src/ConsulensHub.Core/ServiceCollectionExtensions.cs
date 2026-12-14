@@ -1,4 +1,5 @@
 using ConsulensHub.Core.Common;
+using ConsulensHub.Core.Modules.Access;
 using ConsulensHub.Core.Modules.Audit;
 using ConsulensHub.Core.Modules.Customers;
 using ConsulensHub.Core.Modules.Notes;
@@ -46,6 +47,7 @@ public static class ServiceCollectionExtensions
         AddWithDatabase<StaffDirectory>(services);
         AddWithDatabase<OrganizationService>(services);
         AddWithDatabase<NotificationService>(services);
+        AddWithDatabase<AccessService>(services);
         AddWithDatabase<SearchService>(services);
         AddWithDatabase<PlatformSyncDispatcher>(services);
         AddWithPlatform<CustomerDirectory>(services);

@@ -36,7 +36,7 @@ Tre interfacce:
 |---|---|---|
 | `GET /api/v1/auth/login` | Avvia il login Google | REQ-ORG-001 |
 | `POST /api/v1/auth/logout` | Termina la sessione | |
-| `GET /api/v1/me` | Utente corrente, team, permessi, preferenze | REQ-ORG-004 |
+| `GET /api/v1/me` | Utente corrente e permessi effettivi (`permissions`) | REQ-ORG-004 |
 
 ### Clienti e scheda
 | Metodo e percorso | Scopo | Requisito |
@@ -91,8 +91,9 @@ Regole implementate (Fase 1):
 - `PATCH /micro-teams/{id}`: `name`, oppure `isActive: false` (disattivazione, non reversibile). `PUT .../members`: `{ "taxAnalystStaffUserIds": [...] }`; il commercialista non può essere anche tax analyst; un commercialista guida un solo micro team attivo.
 - `PUT /teams/{id}/members`: `{ "staffUserIds": [...] }`, solo persone attive; lo storico resta (`FromDate`/`ToDate`).
 - Errori: `404`, `409` (regola), `412` (versione superata), `422` (dati non validi), `428` (`If-Match` mancante), con `detail` in italiano da mostrare all'utente.
-| `GET /api/v1/roles`, `PUT /api/v1/roles/{id}/permissions` | Permessi granulari | REQ-ORG-004, 005 |
-| `GET /api/v1/audit?entityType=&entityId=&cursor=` | Consultazione audit (sola lettura) | REQ-ORG-006 |
+| `GET /api/v1/permissions` | Catalogo dei permessi (codice, gruppo, descrizione) | REQ-ORG-004 |
+| `GET /api/v1/roles`, `PUT /api/v1/roles/{id}/permissions` (If-Match) | Ruoli e permessi; la modifica solo da Super Amministratore, registrata nell'audit; `422` per codici sconosciuti | REQ-ORG-004, 005 |
+| `GET /api/v1/audit?entityType=&entityId=&cursor=` | Consultazione audit (sola lettura); permesso `audit.read` | REQ-ORG-006 |
 | `GET /api/v1/integrations/status` | Stato di outbox, sincronizzazioni, ultimi errori | D-078 |
 
 ### Ricerca e notifiche

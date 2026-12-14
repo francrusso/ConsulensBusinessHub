@@ -1,6 +1,8 @@
 using System.Net;
+using ConsulensHub.Api.Infrastructure;
 using ConsulensHub.Core.Modules.Organization;
 using Microsoft.AspNetCore.Authentication;
+
 
 namespace ConsulensHub.Api.Auth;
 
@@ -47,7 +49,8 @@ public static class AuthEndpoints
                 return Results.Unauthorized();
 
             HubAntiforgery.IssueToken(context);
-            return Results.Ok(new MeResponse(staff.Id, staff.Email, staff.DisplayName, staff.IsSuperAdmin));
+            var permissions = await PermissionFilter.GetPermissionsAsync(context, staff.Id);
+            return Results.Ok(new MeResponse(staff.Id, staff.Email, staff.DisplayName, staff.IsSuperAdmin, permissions.Order().ToList()));
         });
     }
 
@@ -57,4 +60,4 @@ public static class AuthEndpoints
             : "/";
 }
 
-public sealed record MeResponse(Guid Id, string Email, string DisplayName, bool IsSuperAdmin);
+public sealed record MeResponse(Guid Id, string Email, string DisplayName, bool IsSuperAdmin, IReadOnlyList<string> Permissions);
