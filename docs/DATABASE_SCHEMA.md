@@ -1,6 +1,6 @@
 # DATABASE_SCHEMA
 
-> Stato: **Fase 1 APPROVATA (D-082)** · **Fase 2 (B.9) APPROVATA (D-104)**. Deriva da D-079 (viste + API), D-080 (requisiti Fase 1).
+> Stato: **Fase 1 APPROVATA (D-082)** · **Fase 2 (B.9) APPROVATA (D-104)**, con le colonne SLA e `AppSettings` di D-107. Deriva da D-079 (viste + API), D-080 (requisiti Fase 1).
 > Identificatori in inglese (D-007). Fonte delle tabelle della Piattaforma: `ConsulensNew/Consulens/docs/db-schema/Consulens.md`.
 
 Il modello ha due parti:
@@ -132,6 +132,7 @@ La cronologia della scheda è **composta in lettura** (nessuna tabella dedicata)
 | `Notifications` | Id (bigint), RecipientStaffUserId, Kind, Title, Body, LinkUrl, CustomerId, ActorStaffUserId, CreatedAt, ReadAt, EmailSentAt, DedupKey | `DedupKey` unique per non duplicare (es. stesso rinnovo fallito) |
 | `NotificationPreferences` | StaffUserId, Kind, InApp, Email | |
 
+Generatori Fase 2: tempo di risposta superato per ticket e domande fiscali (`SupportSlaBreached`, D-107).
 Generatori Fase 1: rinnovo fallito (controllo periodico su `hub.Subscriptions`), menzione in nota, errore di sincronizzazione micro team (agli amministratori), cambio commercialista.
 
 ### B.6 Ricerca
@@ -149,7 +150,7 @@ Generatori Fase 1: rinnovo fallito (controllo periodico su `hub.Subscriptions`),
 | Tabella | Note |
 |---|---|
 | `IntegrationRuns` | esecuzioni di import/sincronizzazioni: inizio, fine, letti, scritti, scartati, errore (ripresa idempotente, D-078) |
-| `AppSettings` | impostazioni modificabili dal Super Amministratore (es. `Modules:Support:Enabled` resta in configurazione del deploy) |
+| `AppSettings` | Key (chiave), Value, UpdatedAt, UpdatedByStaffUserId: impostazioni modificabili dal Super Amministratore; una chiave assente vale il default scritto nel codice. Gli interruttori del deploy (es. `Modules:Support:Enabled`) restano nella configurazione del deploy |
 
 ### B.9 Assistenza (Fase 2, REQ-SUP-001…018)
 Le tabelle sono create dalle migrazioni in ogni deploy, ma vengono lette e scritte solo se il modulo è attivo (`Modules:Support:Enabled`, D-040).
@@ -157,7 +158,7 @@ Le tabelle sono create dalle migrazioni in ogni deploy, ma vengono lette e scrit
 **Conversazioni e messaggi**
 | Tabella | Colonne principali | Note |
 |---|---|---|
-| `SupportConversations` | Id (bigint, identità da 1000: è anche il numero mostrato come `#1234`, nessuna colonna Number separata), RequesterName, RequesterEmail, OwnerSessionId (null: sessione widget del visitatore che l'ha aperta), Channel (`PlatformChat`, `WebsiteChat`, `Email`), Status (`New`, `Assigned`, `WaitingOnCustomer`, `Resolved`, `Closed`), CustomerId (null), ContactId (null), IdentityVerified, MailboxId (null), Subject, CategoryId, AssigneeStaffUserId, AssigneeMicroTeamId, PreviousConversationId, CreatedAt, FirstResponseAt, LastCustomerMessageAt, LastAgentMessageAt, ResolvedAt, AutoCloseAt, ClosedAt, Rating (1–5), RatingComment, RatedAt, Source (`Hub`, `Tidio`), ExternalId, Version | stati di D-096; `IdentityVerified` vero solo per la chat in Piattaforma (D-095); `PreviousConversationId` per il ticket aperto dopo la chiusura; `Source/ExternalId` per l'import Tidio (D-042) |
+| `SupportConversations` | Id (bigint, identità da 1000: è anche il numero mostrato come `#1234`, nessuna colonna Number separata), RequesterName, RequesterEmail, OwnerSessionId (null: sessione widget del visitatore che l'ha aperta), Channel (`PlatformChat`, `WebsiteChat`, `Email`), Status (`New`, `Assigned`, `WaitingOnCustomer`, `Resolved`, `Closed`), CustomerId (null), ContactId (null), IdentityVerified, MailboxId (null), Subject, CategoryId, AssigneeStaffUserId, AssigneeMicroTeamId, PreviousConversationId, CreatedAt, FirstResponseAt, LastCustomerMessageAt, LastAgentMessageAt, ResolvedAt, AutoCloseAt, ClosedAt, AwaitingReplySince, OpenedOutOfHours, Rating (1–5), RatingComment, RatedAt, Source (`Hub`, `Tidio`), ExternalId, Version | stati di D-096; `IdentityVerified` vero solo per la chat in Piattaforma (D-095); `PreviousConversationId` per il ticket aperto dopo la chiusura; `Source/ExternalId` per l'import Tidio (D-042); `AwaitingReplySince` = primo messaggio del cliente ancora senza risposta (orologio degli SLA, D-107), `OpenedOutOfHours` = chat aperta fuori orario, misurata come ticket |
 | `SupportMessages` | Id (bigint), ConversationId, Kind (`Customer`, `Agent`, `InternalNote`, `System`), AuthorStaffUserId (null), Body (testo semplice, max 20.000), ClientMessageId, EmailMessageId, CreatedAt, EditedAt, DeletedAt, Source, ExternalId | `ClientMessageId` unique per conversazione: lo stesso invio ripetuto dal widget non crea doppioni; le note interne (`InternalNote`) non escono mai verso widget ed email (D-034) |
 | `SupportMessageMentions` | MessageId, StaffUserId | menzioni nelle note interne → notifica (come B.3) |
 | `SupportConversationEvents` | Id (bigint), ConversationId, At, Kind (`StatusChanged`, `Assigned`, `CategoryChanged`, `Linked`, `Merged`), FromValue, ToValue, StaffUserId | storia della conversazione; serve anche a calcolare gli SLA escludendo l'attesa del cliente (D-036, D-096) |
@@ -188,10 +189,10 @@ Le tabelle sono create dalle migrazioni in ogni deploy, ma vengono lette e scrit
 |---|---|---|
 | `SupportCategories` | Id, Name (unique), DefaultTeamId, RouteToCustomerMicroTeam, SortOrder, IsActive, Version | 5 categorie iniziali di D-037; il default non è un vincolo |
 | `SupportTags` | Id, Name (unique), IsActive | |
-| `CannedResponses` | Id, Title, Body, CreatedByStaffUserId, UpdatedByStaffUserId, UpdatedAt, IsActive, Version | variabili `{nome}`, `{cognome}`, `{abbonamento}`, `{rinnovo}`, `{commercialista}` (D-102) |
+| `CannedResponses` | Id, Title (max 100), Body (max 5.000), CreatedByStaffUserId, CreatedAt, UpdatedByStaffUserId, UpdatedAt, IsActive (falso = eliminata), Version | variabili `{nome}`, `{cognome}`, `{abbonamento}`, `{rinnovo}`, `{commercialista}` (D-102) |
 | `BusinessHours` | DayOfWeek, OpensAt, ClosesAt | lun–ven 9:00–17:30 (D-035) |
 | `Holidays` | Date (chiave), Name | |
-| `AppSettings` (B.8) | `Support:AutoCloseDays` = 7, `Support:Sla:*` (D-036), `Support:ConsentTextVersion` | |
+| `AppSettings` (B.8) | `Support:AutoCloseDays` = 7, `Support:Sla:ChatFirstResponseMinutes` = 5, `Support:Sla:TicketFirstResponseHours` = 4, `Support:Sla:FiscalResponseDays` = 2 (D-036), `Support:Revision` (versione dell'insieme di orari, festività e SLA, usata come ETag) | la versione del testo privacy resta nella configurazione del deploy (`Modules:Support:ConsentTextVersion`) |
 
 Le statistiche (D-039, REQ-SUP-011) si calcolano in lettura da conversazioni ed eventi: nessuna tabella di riepilogo finché i volumi lo permettono (D-098).
 

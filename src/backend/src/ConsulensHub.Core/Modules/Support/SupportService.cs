@@ -3,7 +3,7 @@ using ConsulensHub.Core.Modules.Audit;
 using ConsulensHub.Core.Modules.Notifications;
 using ConsulensHub.Core.Persistence;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
+using ConsulensHub.Core.Modules.Organization;
 
 namespace ConsulensHub.Core.Modules.Support;
 
@@ -12,7 +12,7 @@ namespace ConsulensHub.Core.Modules.Support;
 /// Every change is audited and pushed in real time after saving.
 /// </summary>
 public sealed class SupportService(HubDbContext db, AuditTrail audit, NotificationService notifications, ISupportRealtime realtime,
-    IOptions<SupportOptions> options, TimeProvider clock)
+    SupportSettingsService settings, TimeProvider clock)
 {
     private const int PreviewLength = 140;
 
@@ -66,7 +66,7 @@ public sealed class SupportService(HubDbContext db, AuditTrail audit, Notificati
                           join tag in db.Set<SupportTag>() on t.TagId equals tag.Id
                           where t.ConversationId == id
                           orderby tag.Name
-                          select new TagView(tag.Id, tag.Name)).ToListAsync(ct);
+                          select new TagView(tag.Id, tag.Name, tag.IsActive)).ToListAsync(ct);
         var events = await db.Set<SupportConversationEvent>().AsNoTracking().Where(e => e.ConversationId == id).OrderBy(e => e.Id).ToListAsync(ct);
         var names = await NamesAsync(events.Select(e => e.StaffUserId), ct);
         return new ConversationDetail((await SummariesAsync([conversation], ct))[0], tags,
@@ -152,7 +152,7 @@ public sealed class SupportService(HubDbContext db, AuditTrail audit, Notificati
         if (change.Status is { } status)
         {
             var from = conversation.Status;
-            if (status == StatusChange.Resolve) conversation.Resolve(clock.GetUtcNow(), options.Value.AutoCloseDays);
+            if (status == StatusChange.Resolve) conversation.Resolve(clock.GetUtcNow(), (await settings.ConfigAsync(ct)).AutoCloseDays);
             else conversation.Reopen();
             if (from != conversation.Status) Event(conversation, ConversationEventKind.StatusChanged, from.ToString(), conversation.Status.ToString(), me);
         }
@@ -184,10 +184,47 @@ public sealed class SupportService(HubDbContext db, AuditTrail audit, Notificati
 
     public async Task<IReadOnlyList<CategoryView>> ListCategoriesAsync(CancellationToken ct) =>
         await db.Set<SupportCategory>().AsNoTracking().OrderBy(c => c.SortOrder)
-            .Select(c => new CategoryView(c.Id, c.Name, c.RouteToCustomerMicroTeam, c.SortOrder, c.IsActive)).ToListAsync(ct);
+            .Select(c => new CategoryView(c.Id, c.Name, c.RouteToCustomerMicroTeam, c.DefaultTeamId, c.SortOrder, c.IsActive, c.Version)).ToListAsync(ct);
 
-    public async Task<IReadOnlyList<TagView>> ListTagsAsync(CancellationToken ct) =>
-        await db.Set<SupportTag>().AsNoTracking().Where(t => t.IsActive).OrderBy(t => t.Name).Select(t => new TagView(t.Id, t.Name)).ToListAsync(ct);
+    public async Task<CategoryView> CreateCategoryAsync(Guid me, string name, bool routeToCustomerMicroTeam, Guid? defaultTeamId, CancellationToken ct)
+    {
+        await EnsureTeamAsync(defaultTeamId, ct);
+        var order = await db.Set<SupportCategory>().MaxAsync(c => (int?)c.SortOrder, ct) ?? 0;
+        var category = SupportCategory.Create(name, routeToCustomerMicroTeam, defaultTeamId, order + 1);
+        if (await db.Set<SupportCategory>().AnyAsync(c => c.Name == category.Name, ct)) throw HubException.Conflict("Esiste già una categoria con questo nome.");
+        db.Set<SupportCategory>().Add(category);
+        audit.Record(me, "support.category_created", "SupportCategory", category.Id, after: category.AuditView());
+        await SaveAsync(ct);
+        return CategoryView.From(category);
+    }
+
+    public async Task<CategoryView> UpdateCategoryAsync(Guid me, Guid id, int? expectedVersion, CategoryChange change, CancellationToken ct)
+    {
+        var category = await db.Set<SupportCategory>().SingleOrDefaultAsync(c => c.Id == id, ct) ?? throw HubException.NotFound("Categoria");
+        VersionCheck.Ensure(category, expectedVersion);
+        await EnsureTeamAsync(change.DefaultTeamId, ct);
+        var before = category.AuditView();
+        category.Update(change.Name, change.RouteToCustomerMicroTeam, change.DefaultTeamId, change.ClearDefaultTeam, change.SortOrder, change.IsActive);
+        if (await db.Set<SupportCategory>().AnyAsync(c => c.Id != id && c.Name == category.Name, ct)) throw HubException.Conflict("Esiste già una categoria con questo nome.");
+        audit.Record(me, "support.category_updated", "SupportCategory", id, before, category.AuditView());
+        await SaveAsync(ct);
+        return CategoryView.From(category);
+    }
+
+    public async Task<IReadOnlyList<TagView>> ListTagsAsync(bool includeInactive, CancellationToken ct) =>
+        await db.Set<SupportTag>().AsNoTracking().Where(t => includeInactive || t.IsActive).OrderBy(t => t.Name)
+            .Select(t => new TagView(t.Id, t.Name, t.IsActive)).ToListAsync(ct);
+
+    public async Task<TagView> UpdateTagAsync(Guid me, Guid id, string? name, bool? isActive, CancellationToken ct)
+    {
+        var tag = await db.Set<SupportTag>().SingleOrDefaultAsync(t => t.Id == id, ct) ?? throw HubException.NotFound("Tag");
+        var before = new { tag.Name, tag.IsActive };
+        tag.Update(name, isActive);
+        if (await db.Set<SupportTag>().AnyAsync(t => t.Id != id && t.Name == tag.Name, ct)) throw HubException.Conflict("Esiste già un tag con questo nome.");
+        audit.Record(me, "support.tag_updated", "SupportTag", id, before, new { tag.Name, tag.IsActive });
+        await SaveAsync(ct);
+        return new TagView(tag.Id, tag.Name, tag.IsActive);
+    }
 
     public async Task<TagView> CreateTagAsync(Guid me, string name, CancellationToken ct)
     {
@@ -196,7 +233,7 @@ public sealed class SupportService(HubDbContext db, AuditTrail audit, Notificati
         db.Set<SupportTag>().Add(tag);
         audit.Record(me, "support.tag_created", "SupportTag", tag.Id, after: new { tag.Name });
         await db.SaveChangesAsync(ct);
-        return new TagView(tag.Id, tag.Name);
+        return new TagView(tag.Id, tag.Name, tag.IsActive);
     }
 
     /// <summary>Worker: closes the conversations resolved more than the configured days ago with no customer message since (D-096).</summary>
@@ -212,6 +249,73 @@ public sealed class SupportService(HubDbContext db, AuditTrail audit, Notificati
         }
         if (due.Count > 0) await db.SaveChangesAsync(ct);
         return due.Count;
+    }
+
+    /// <summary>
+    /// Worker: alerts when a target is passed (D-036). Ticket → the Marketing and Support team; fiscal question → the micro team
+    /// the conversation is assigned to (the support team if none). Chat has no alert: it is highlighted in the queue.
+    /// Each person is told once per wait (the key holds the start of the wait).
+    /// </summary>
+    public async Task<int> AlertSlaBreachesAsync(CancellationToken ct)
+    {
+        var now = clock.GetUtcNow();
+        var config = await settings.ConfigAsync(ct);
+        var waiting = await db.Set<SupportConversation>().AsNoTracking()
+            .Where(c => (c.Status == ConversationStatus.New || c.Status == ConversationStatus.Assigned) && c.AwaitingReplySince != null)
+            .OrderBy(c => c.AwaitingReplySince).Take(500).ToListAsync(ct);
+        if (waiting.Count == 0) return 0;
+        var fiscal = await FiscalCategoriesAsync(ct);
+        var breached = waiting.Select(c => (Conversation: c, Sla: SupportSla.Evaluate(c, c.CategoryId is { } id && fiscal.Contains(id), config, now)))
+            .Where(x => x.Sla is { Kind: not SlaKind.Chat, State: SlaState.Breached }).ToList();
+        if (breached.Count == 0) return 0;
+
+        var supportTeam = await db.Teams.AsNoTracking().Where(t => t.IsActive && t.Kind == TeamKind.MarketingSupport)
+            .SelectMany(t => t.Memberships.Where(m => m.ToDate == null).Select(m => m.StaffUserId)).Distinct().ToListAsync(ct);
+        var microIds = breached.Select(x => x.Conversation.AssigneeMicroTeamId).OfType<Guid>().ToHashSet();
+        var microMembers = microIds.Count == 0 ? []
+            : (await db.MicroTeams.AsNoTracking().Include(t => t.Members).Where(t => microIds.Contains(t.Id)).ToListAsync(ct))
+                .ToDictionary(t => t.Id, t => t.Members.Where(m => m.ToDate == null).Select(m => m.StaffUserId).ToList());
+        var active = (await db.StaffUsers.AsNoTracking().Where(s => s.IsActive).Select(s => s.Id).ToListAsync(ct)).ToHashSet();
+
+        var sent = 0;
+        foreach (var (c, sla) in breached)
+        {
+            var recipients = sla!.Kind == SlaKind.Fiscal && c.AssigneeMicroTeamId is { } micro && microMembers.TryGetValue(micro, out var members) && members.Count > 0
+                ? members : supportTeam;
+            var what = sla.Kind == SlaKind.Fiscal ? "domanda fiscale" : "ticket";
+            foreach (var recipient in recipients.Where(active.Contains).Distinct())
+            {
+                if (await notifications.NotifyAsync(recipient, NotificationKind.SupportSlaBreached,
+                    $"Tempo di risposta superato: {what} #{c.Id} di {c.RequesterName}",
+                    $"Il cliente attende da {Minutes(sla.ElapsedMinutes)} lavorativi (obiettivo {Minutes(sla.TargetMinutes)}).",
+                    $"/assistenza/{c.Id}", c.CustomerId, null, $"sla:{c.Id}:{c.AwaitingReplySince!.Value.ToUnixTimeSeconds()}:{recipient:N}", ct)) sent++;
+            }
+        }
+        if (sent > 0) await db.SaveChangesAsync(ct);
+        return sent;
+
+        static string Minutes(int m) => m < 60 ? $"{m} min" : m % 60 == 0 ? $"{m / 60} h" : $"{m / 60} h {m % 60} min";
+    }
+
+    private async Task<HashSet<Guid>> FiscalCategoriesAsync(CancellationToken ct) =>
+        (await db.Set<SupportCategory>().AsNoTracking().Where(c => c.RouteToCustomerMicroTeam).Select(c => c.Id).ToListAsync(ct)).ToHashSet();
+
+    private async Task EnsureTeamAsync(Guid? teamId, CancellationToken ct)
+    {
+        if (teamId is { } id && !await db.Teams.AnyAsync(t => t.Id == id && t.IsActive, ct))
+            throw HubException.Validation("Il team predefinito non esiste o è disattivato.");
+    }
+
+    private async Task SaveAsync(CancellationToken ct)
+    {
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw HubException.Stale();
+        }
     }
 
     private async Task SetTagsAsync(SupportConversation conversation, IReadOnlySet<Guid> tagIds, Guid me, CancellationToken ct)
@@ -266,7 +370,9 @@ public sealed class SupportService(HubDbContext db, AuditTrail audit, Notificati
         var ids = rows.Select(r => r.Id).ToList();
         var categoryIds = rows.Select(r => r.CategoryId).OfType<Guid>().ToHashSet();
         var categories = categoryIds.Count == 0 ? []
-            : await db.Set<SupportCategory>().Where(c => categoryIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => c.Name, ct);
+            : await db.Set<SupportCategory>().Where(c => categoryIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id, c => new { c.Name, c.RouteToCustomerMicroTeam }, ct);
+        var config = await settings.ConfigAsync(ct);
+        var now = clock.GetUtcNow();
         var names = await NamesAsync(rows.Select(r => r.AssigneeStaffUserId), ct);
         var lastIds = await db.Set<SupportMessage>()
             .Where(m => ids.Contains(m.ConversationId) && m.Kind != SupportMessageKind.InternalNote && m.DeletedAt == null)
@@ -281,9 +387,10 @@ public sealed class SupportService(HubDbContext db, AuditTrail audit, Notificati
             var preview = previews.GetValueOrDefault(c.Id);
             if (preview?.Length > PreviewLength) preview = preview[..PreviewLength] + "…";
             return new ConversationSummary(c.Id, c.Channel, c.Status, c.RequesterName, c.RequesterEmail, c.CustomerId, c.IdentityVerified, c.Subject,
-                c.CategoryId, c.CategoryId is { } cat ? categories.GetValueOrDefault(cat) : null, c.AssigneeStaffUserId,
+                c.CategoryId, c.CategoryId is { } cat ? categories.GetValueOrDefault(cat)?.Name : null, c.AssigneeStaffUserId,
                 c.AssigneeStaffUserId is { } a ? names.GetValueOrDefault(a) : null, c.AssigneeMicroTeamId, preview, c.CreatedAt, last, waiting,
-                c.FirstResponseAt, c.Rating, c.OwnerSessionId, c.ContactId, c.Version);
+                c.FirstResponseAt, c.Rating, c.OwnerSessionId, c.ContactId, c.Version,
+                SupportSla.Evaluate(c, c.CategoryId is { } fc && categories.GetValueOrDefault(fc)?.RouteToCustomerMicroTeam == true, config, now));
         }).ToList();
     }
 }

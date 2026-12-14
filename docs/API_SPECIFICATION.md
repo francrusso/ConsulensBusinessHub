@@ -111,7 +111,7 @@ Con il modulo spento tutti questi percorsi rispondono `404` (D-040). Permessi nu
 
 | Metodo e percorso | Scopo | Requisito |
 |---|---|---|
-| `GET /api/v1/support/conversations?view=queue\|mine\|all&status=&channel=&categoryId=&tagId=&q=&cursor=` | Coda condivisa (`queue` = Nuove), le mie, tutte; con numero di non lette e tempo trascorso rispetto agli SLA | REQ-SUP-004, 010, D-092 |
+| `GET /api/v1/support/conversations?view=queue\|mine\|all&status=&channel=&categoryId=&tagId=&q=&cursor=` | Coda condivisa (`queue` = Nuove), le mie, tutte; ogni conversazione ha `sla: { kind: Chat\|Ticket\|Fiscal, targetMinutes, elapsedMinutes, state: Ok\|Warning\|Breached }` o `null` se nessun obiettivo è in corso (D-107) | REQ-SUP-004, 010, D-092 |
 | `GET /api/v1/support/conversations/{id}` | Dettaglio con cliente (scheda sintetica se collegato), stato, assegnazione, categoria, tag, collegamenti, `ETag` | REQ-SUP-002 |
 | `GET /api/v1/support/conversations/{id}/messages?before=` | Messaggi e note interne in ordine, con allegati | REQ-SUP-005 |
 | `POST /api/v1/support/conversations/{id}/take` | Presa in carico: `409` con il nome di chi l'ha già presa (si può forzare con `?force=true`, registrato) | D-092, brief §12 |
@@ -121,10 +121,10 @@ Con il modulo spento tutti questi percorsi rispondono `404` (D-040). Permessi nu
 | `POST/DELETE /api/v1/support/conversations/{id}/links` | Collegamenti: abbonamento e ordine (dopo D-081), delega (vista A.4); fattura, F24, dichiarazione richiedono nuove viste `hub.*` (da definire con il DBA); pratica, opportunità e attività con le fasi 3–4 | REQ-SUP-008 |
 | SignalR `/hubs/support` | `conversationCreated`, `messageAdded`, `conversationUpdated`, `agentTyping` ("sta rispondendo", D-092) | REQ-SUP-018 |
 | `POST /api/v1/support/attachments` (multipart), `GET /api/v1/support/attachments/{id}` | Caricamento (max 25 MB) e download; il download è registrato nel registro accessi; `409` finché il controllo antivirus non è concluso, `410` se infetto | REQ-SUP-015 |
-| `GET/POST/PATCH/DELETE /api/v1/support/canned-responses` | Risposte predefinite (tutti, D-102), con audit | REQ-SUP-009 |
+| `GET/POST/PATCH/DELETE /api/v1/support/canned-responses` | Risposte predefinite (tutti, D-102), con audit; `PATCH` e `DELETE` con `If-Match`; variabili non previste → `422` | REQ-SUP-009 |
 | `POST /api/v1/support/canned-responses/{id}/render?conversationId=` | Testo con le variabili sostituite e `missing[]` per le variabili senza dato | D-102 |
-| `GET/POST/PATCH /api/v1/support/categories`, `.../tags` | Configurazione | REQ-SUP-007 |
-| `GET/PUT /api/v1/support/settings` | Orari, festività, chiusura automatica, SLA (Super Amministratore) | REQ-SUP-003, 010 |
+| `GET/POST/PATCH /api/v1/support/categories`, `.../tags` | Configurazione (`support.configure`; un tag si crea anche lavorando, con `support.reply`); `GET .../tags?includeInactive=true` per la configurazione | REQ-SUP-007 |
+| `GET/PUT /api/v1/support/settings` | Orari, festività, chiusura automatica, SLA come un unico documento: `{ autoCloseDays, sla: { chatFirstResponseMinutes, ticketFirstResponseHours, fiscalResponseDays }, hours: [{ dayOfWeek, opensAt, closesAt }], holidays: [{ date, name }] }`; `GET` per tutti (con `hoursDescription` e `revision` = `ETag`), `PUT` solo Super Amministratore con `If-Match` | REQ-SUP-003, 010 |
 | `GET/POST/PATCH /api/v1/support/mailboxes`, `GET /api/v1/support/mailboxes/{id}/authorize` | Caselle collegate e autorizzazione Google della singola casella (Super Amministratore, §6) | D-097, D-100 |
 | `GET /api/v1/support/stats?from=&to=` | Volumi, tempi di prima risposta e risoluzione in orario lavorativo, SLA rispettati, media voti | REQ-SUP-011 |
 | `GET /api/v1/customers/{id}/conversations` | Conversazioni del cliente nella scheda e nella cronologia | REQ-SUP-002 |

@@ -76,10 +76,64 @@ public static class SupportEndpoints
             return TypedResults.Ok(conversation);
         }).RequirePermission(Permissions.SupportReply);
 
+        // Configuration (REQ-SUP-007): categories and tags with support.configure; tags are also created while working (support.reply).
         support.MapGet("/categories", async (SupportService service, CancellationToken ct) => TypedResults.Ok(await service.ListCategoriesAsync(ct)));
-        support.MapGet("/tags", async (SupportService service, CancellationToken ct) => TypedResults.Ok(await service.ListTagsAsync(ct)));
+        support.MapPost("/categories", async (CategoryRequest body, SupportService service, ClaimsPrincipal user, CancellationToken ct) =>
+            TypedResults.Ok(await service.CreateCategoryAsync(user.StaffId(), body.Name ?? "", body.RouteToCustomerMicroTeam ?? false, body.DefaultTeamId, ct)))
+            .RequirePermission(Permissions.SupportConfigure);
+        support.MapPatch("/categories/{id:guid}", async (Guid id, CategoryRequest body, SupportService service, ClaimsPrincipal user,
+            HttpContext http, CancellationToken ct) =>
+        {
+            var category = await service.UpdateCategoryAsync(user.StaffId(), id, http.Request.IfMatchVersion(),
+                new CategoryChange(body.Name, body.RouteToCustomerMicroTeam, body.DefaultTeamId, body.ClearDefaultTeam == true, body.SortOrder, body.IsActive), ct);
+            http.Response.Headers.ETag = Versioning.ETagOf(category.Version);
+            return TypedResults.Ok(category);
+        }).RequirePermission(Permissions.SupportConfigure);
+
+        support.MapGet("/tags", async (bool? includeInactive, SupportService service, CancellationToken ct) =>
+            TypedResults.Ok(await service.ListTagsAsync(includeInactive == true, ct)));
         support.MapPost("/tags", async (CreateTagRequest body, SupportService service, ClaimsPrincipal user, CancellationToken ct) =>
             TypedResults.Ok(await service.CreateTagAsync(user.StaffId(), body.Name ?? "", ct))).RequirePermission(Permissions.SupportReply);
+        support.MapPatch("/tags/{id:guid}", async (Guid id, UpdateTagRequest body, SupportService service, ClaimsPrincipal user, CancellationToken ct) =>
+            TypedResults.Ok(await service.UpdateTagAsync(user.StaffId(), id, body.Name, body.IsActive, ct))).RequirePermission(Permissions.SupportConfigure);
+
+        // Canned responses (REQ-SUP-009, D-102): every operator writes them.
+        var canned = support.MapGroup("/canned-responses");
+        canned.MapGet("", async (string? q, CannedResponseService service, CancellationToken ct) => TypedResults.Ok(await service.ListAsync(q, ct)));
+        canned.MapPost("", async (CannedResponseRequest body, CannedResponseService service, ClaimsPrincipal user, CancellationToken ct) =>
+            TypedResults.Ok(await service.CreateAsync(user.StaffId(), body.Title, body.Body, ct)))
+            .RequirePermission(Permissions.SupportReply).AddEndpointFilter<IdempotencyFilter>();
+        canned.MapPatch("/{id:guid}", async (Guid id, CannedResponseRequest body, CannedResponseService service, ClaimsPrincipal user,
+            HttpContext http, CancellationToken ct) =>
+        {
+            var response = await service.UpdateAsync(user.StaffId(), id, http.Request.IfMatchVersion(), body.Title, body.Body, ct);
+            http.Response.Headers.ETag = Versioning.ETagOf(response.Version);
+            return TypedResults.Ok(response);
+        }).RequirePermission(Permissions.SupportReply);
+        canned.MapDelete("/{id:guid}", async (Guid id, CannedResponseService service, ClaimsPrincipal user, HttpContext http, CancellationToken ct) =>
+        {
+            await service.DeleteAsync(user.StaffId(), id, http.Request.IfMatchVersion(), ct);
+            return TypedResults.NoContent();
+        }).RequirePermission(Permissions.SupportReply);
+        canned.MapPost("/{id:guid}/render", async (Guid id, long conversationId, CannedResponseService service, CancellationToken ct) =>
+            TypedResults.Ok(await service.RenderAsync(id, conversationId, ct)));
+
+        // Office hours, holidays, automatic closing, SLA (REQ-SUP-003, 010): read by all, changed by a Super Administrator.
+        support.MapGet("/settings", async (SupportSettingsService service, HttpContext http, CancellationToken ct) =>
+        {
+            var settings = await service.GetAsync(ct);
+            http.Response.Headers.ETag = Versioning.ETagOf(settings.Revision);
+            return TypedResults.Ok(settings);
+        });
+        support.MapPut("/settings", async (SupportSettingsRequest body, SupportSettingsService service, ClaimsPrincipal user, HttpContext http,
+            CancellationToken ct) =>
+        {
+            if (body.Sla is null) throw HubException.Validation("Mancano gli obiettivi SLA.");
+            var settings = await service.UpdateAsync(user.StaffId(), http.Request.IfMatchVersion(),
+                new SupportSettingsUpdate(body.AutoCloseDays, body.Sla, body.Hours ?? [], body.Holidays ?? []), ct);
+            http.Response.Headers.ETag = Versioning.ETagOf(settings.Revision);
+            return TypedResults.Ok(settings);
+        }).RequirePermission(Permissions.SupportConfigure);
 
         api.MapGet("/customers/{customerId:int}/conversations", async (int customerId, SupportService service, CancellationToken ct) =>
             TypedResults.Ok(await service.ListForCustomerAsync(customerId, ct))).RequirePermission(Permissions.SupportRead);
@@ -91,3 +145,7 @@ public sealed record AssigneeRequest(Guid? StaffUserId, Guid? MicroTeamId);
 public sealed record ClassificationRequest(Guid? CategoryId, string? Subject);
 public sealed record UpdateConversationRequest(string? Status, AssigneeRequest? Assignee, ClassificationRequest? Classification, IReadOnlyList<Guid>? TagIds);
 public sealed record CreateTagRequest(string? Name);
+public sealed record UpdateTagRequest(string? Name, bool? IsActive);
+public sealed record CategoryRequest(string? Name, bool? RouteToCustomerMicroTeam, Guid? DefaultTeamId, bool? ClearDefaultTeam, int? SortOrder, bool? IsActive);
+public sealed record CannedResponseRequest(string? Title, string? Body);
+public sealed record SupportSettingsRequest(int AutoCloseDays, SlaTargets? Sla, IReadOnlyList<OfficeHoursView>? Hours, IReadOnlyList<HolidayView>? Holidays);

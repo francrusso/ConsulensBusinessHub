@@ -38,6 +38,10 @@ public sealed class SupportConversation : IVersioned
     public DateTimeOffset? FirstResponseAt { get; private set; }
     public DateTimeOffset? LastCustomerMessageAt { get; private set; }
     public DateTimeOffset? LastAgentMessageAt { get; private set; }
+    /// <summary>Oldest customer message still without a reply: the SLA clock (D-036). Null while waiting for the customer.</summary>
+    public DateTimeOffset? AwaitingReplySince { get; private set; }
+    /// <summary>A chat started outside office hours becomes a ticket (D-035), with the ticket SLA.</summary>
+    public bool OpenedOutOfHours { get; private set; }
     public DateTimeOffset? ResolvedAt { get; private set; }
     public DateTimeOffset? AutoCloseAt { get; private set; }
     public DateTimeOffset? ClosedAt { get; private set; }
@@ -73,6 +77,7 @@ public sealed class SupportConversation : IVersioned
     {
         if (IsClosed) throw HubException.Conflict("La conversazione è chiusa.");
         LastCustomerMessageAt = now;
+        AwaitingReplySince ??= now;
         if (Status is ConversationStatus.WaitingOnCustomer or ConversationStatus.Resolved)
         {
             Status = AssigneeStaffUserId is null ? ConversationStatus.New : ConversationStatus.Assigned;
@@ -99,6 +104,7 @@ public sealed class SupportConversation : IVersioned
         EnsureOpen();
         FirstResponseAt ??= now;
         LastAgentMessageAt = now;
+        AwaitingReplySince = null;
         AssigneeStaffUserId ??= staffId;
         Status = ConversationStatus.WaitingOnCustomer;
         ResolvedAt = null;
@@ -112,6 +118,7 @@ public sealed class SupportConversation : IVersioned
         if (Status == ConversationStatus.Resolved) return;
         Status = ConversationStatus.Resolved;
         ResolvedAt = now;
+        AwaitingReplySince = null;
         AutoCloseAt = now.AddDays(autoCloseDays);
         Version++;
     }
@@ -130,9 +137,12 @@ public sealed class SupportConversation : IVersioned
     {
         Status = ConversationStatus.Closed;
         ClosedAt = now;
+        AwaitingReplySince = null;
         AutoCloseAt = null;
         Version++;
     }
+
+    internal void MarkOpenedOutOfHours() => OpenedOutOfHours = true;
 
     internal void Assign(Guid? staffId, Guid? microTeamId)
     {
@@ -194,6 +204,7 @@ internal sealed class SupportConversationConfiguration : IEntityTypeConfiguratio
         builder.HasIndex(x => x.CustomerId);
         builder.HasIndex(x => x.ContactId);
         builder.HasIndex(x => x.AutoCloseAt);
+        builder.HasIndex(x => x.AwaitingReplySince);
         builder.HasIndex(x => new { x.Source, x.ExternalId }).IsUnique().HasFilter("[ExternalId] IS NOT NULL");
         builder.HasOne<SupportConversation>().WithMany().HasForeignKey(x => x.PreviousConversationId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<SupportContact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Restrict);

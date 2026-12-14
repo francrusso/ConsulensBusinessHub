@@ -691,6 +691,31 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.ToTable("SearchIndex", (string)null);
                 });
 
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Settings.AppSetting", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("UpdatedByStaffUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Value")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.HasKey("Key");
+
+                    b.HasIndex("UpdatedByStaffUserId");
+
+                    b.ToTable("AppSettings", (string)null);
+                });
+
             modelBuilder.Entity("ConsulensHub.Core.Modules.Support.BusinessHours", b =>
                 {
                     b.Property<int>("DayOfWeek")
@@ -737,6 +762,52 @@ namespace ConsulensHub.Core.Persistence.Migrations
                             ClosesAt = new TimeOnly(17, 30, 0),
                             OpensAt = new TimeOnly(9, 0, 0)
                         });
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Support.CannedResponse", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(5000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("CreatedByStaffUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid>("UpdatedByStaffUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByStaffUserId");
+
+                    b.HasIndex("UpdatedByStaffUserId");
+
+                    b.HasIndex("IsActive", "Title");
+
+                    b.ToTable("CannedResponses", (string)null);
                 });
 
             modelBuilder.Entity("ConsulensHub.Core.Modules.Support.Holiday", b =>
@@ -899,6 +970,9 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.Property<DateTimeOffset?>("AutoCloseAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<DateTimeOffset?>("AwaitingReplySince")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<Guid?>("CategoryId")
                         .HasColumnType("uniqueidentifier");
 
@@ -934,6 +1008,9 @@ namespace ConsulensHub.Core.Persistence.Migrations
 
                     b.Property<DateTimeOffset?>("LastCustomerMessageAt")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("OpenedOutOfHours")
+                        .HasColumnType("bit");
 
                     b.Property<Guid?>("OwnerSessionId")
                         .HasColumnType("uniqueidentifier");
@@ -988,6 +1065,8 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.HasIndex("AssigneeStaffUserId");
 
                     b.HasIndex("AutoCloseAt");
+
+                    b.HasIndex("AwaitingReplySince");
 
                     b.HasIndex("CategoryId");
 
@@ -1312,6 +1391,29 @@ namespace ConsulensHub.Core.Persistence.Migrations
                         .WithMany("Memberships")
                         .HasForeignKey("TeamId")
                         .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Settings.AppSetting", b =>
+                {
+                    b.HasOne("ConsulensHub.Core.Modules.Organization.StaffUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByStaffUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Support.CannedResponse", b =>
+                {
+                    b.HasOne("ConsulensHub.Core.Modules.Organization.StaffUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByStaffUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConsulensHub.Core.Modules.Organization.StaffUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByStaffUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
 

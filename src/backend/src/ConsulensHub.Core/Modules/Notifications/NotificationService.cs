@@ -14,15 +14,16 @@ public sealed record NotificationPage(IReadOnlyList<NotificationItem> Items, str
 /// <summary>Notification centre (REQ-HUB-003, D-072). Each person only ever sees their own notifications.</summary>
 public sealed class NotificationService(HubDbContext db, TimeProvider clock)
 {
-    /// <summary>Adds a notification to the current unit of work (saved with the change that caused it). Skips duplicates.</summary>
-    internal async Task NotifyAsync(Guid recipient, NotificationKind kind, string title, string? body, string? linkUrl,
+    /// <summary>Adds a notification to the current unit of work (saved with the change that caused it). Skips duplicates: false.</summary>
+    internal async Task<bool> NotifyAsync(Guid recipient, NotificationKind kind, string title, string? body, string? linkUrl,
         int? customerId, Guid? actorId, string? dedupKey, CancellationToken ct)
     {
         if (dedupKey is not null &&
             (db.Notifications.Local.Any(n => n.DedupKey == dedupKey) || await db.Notifications.AnyAsync(n => n.DedupKey == dedupKey, ct)))
-            return;
+            return false;
         db.Notifications.Add(Notification.Create(recipient, kind, Truncate(title, 200)!, Truncate(body, 500), linkUrl, customerId, actorId,
             dedupKey, clock.GetUtcNow()));
+        return true;
     }
 
     public async Task<NotificationPage> ListAsync(Guid me, NotificationFilter filter, long? cursor, int limit, CancellationToken ct)

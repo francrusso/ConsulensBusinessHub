@@ -890,3 +890,18 @@ Vedi `OPEN_ISSUES.md` (OI-01 … OI-16).
 - Decisione: approvato `SECURITY.md` §11: modulo spento di default, widget isolato in iframe, sessioni del widget (12 ore cliente, 30 giorni visitatore), allegati con Microsoft Defender e solo download, messaggi come testo, note interne mai fuori dal Hub, token delle caselle cifrati, anti-spam senza servizi esterni.
 - Conseguenze: documenti di analisi della Fase 2 completi (D-103…D-106): lo sviluppo della Fase 2 è sbloccato. Librerie nuove (es. client Gmail API) da confermare con licenza all'avvio dello sviluppo.
 
+### D-107 — Misura degli SLA, risposte predefinite e configurazione dell'assistenza
+- Stato: **CONFERMATO** (i valori si cambiano dalla configurazione, le regole con una nuova decisione)
+- Data: 2026-12-14 (confermata dall'utente il 2026-12-14)
+- Attua REQ-SUP-003, 007, 009, 010 e D-036, D-038, D-096, D-102.
+- **Quando corre il tempo**: dal primo messaggio del cliente rimasto senza risposta, solo in orario di apertura e non nelle festività; si ferma alla risposta dell'operatore, quando la conversazione è "In attesa del cliente", "Risolta" o "Chiusa".
+- **Quale obiettivo**:
+  - chat (Piattaforma e sito) aperta in orario: **prima risposta**, 5 minuti;
+  - ticket (email, e chat aperta fuori orario che diventa ticket, D-035): **prima risposta**, 4 ore lavorative;
+  - domanda fiscale (categoria "gestita dal micro team", oggi Domande fiscali e Consigli sull'attività): **ogni risposta** attesa dal cliente, 2 giorni lavorativi; i giorni si convertono con la durata media di una giornata di apertura (9:00–17:30 = 8 h 30 min, quindi 17 ore lavorative).
+- **Come si vede**: tempo trascorso in coda e nella conversazione, grigio sotto il 75% dell'obiettivo, arancione dal 75%, rosso oltre l'obiettivo. Mai bloccante.
+- **Avvisi al superamento** (controllo ogni minuto, una sola notifica per persona per ogni attesa): chat nessuna notifica (solo evidenza in coda); ticket alle persone dei team di tipo "Marketing e Supporto"; domanda fiscale ai componenti del micro team assegnato alla conversazione, o al Supporto se non è assegnata a un micro team.
+- **Configurazione** (pagina Amministrazione › Assistenza): orari, festività, chiusura automatica e obiettivi SLA li cambia solo il Super Amministratore; categorie e tag chi ha `support.configure` (oggi tutti, D-091); le risposte predefinite tutti gli operatori (D-102). Tutto nel registro delle modifiche. Il messaggio automatico fuori orario riporta gli orari configurati.
+- **Variabili delle risposte predefinite**: `{nome}`, `{cognome}` dalla Piattaforma se la conversazione è collegata a un cliente, altrimenti dal nome indicato da chi scrive (prima parola = nome, il resto = cognome); `{commercialista}` dall'assegnazione del cliente in Piattaforma; `{abbonamento}` e `{rinnovo}` restano sempre "mancanti" finché il Hub non legge gli abbonamenti (D-081). Una variabile senza dato resta scritta tra graffe nel testo, l'operatore vede l'avviso e, se invia lo stesso, conferma esplicitamente. Variabili diverse da queste cinque sono rifiutate al salvataggio.
+- **Eliminazione** di una risposta predefinita: logica (resta nel database e nel registro delle modifiche).
+

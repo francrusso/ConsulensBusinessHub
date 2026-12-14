@@ -37,6 +37,12 @@ public sealed class SupportTag
         if (text.Length is 0 or > 50) throw HubException.Validation("Il tag deve avere da 1 a 50 caratteri.");
         return new SupportTag { Name = text };
     }
+
+    internal void Update(string? name, bool? isActive)
+    {
+        if (name is not null) Name = Create(name).Name;
+        if (isActive is { } active) IsActive = active;
+    }
 }
 
 public sealed class SupportConversationTag(long conversationId, Guid tagId)
@@ -57,6 +63,32 @@ public sealed class SupportCategory : IVersioned
     public int Version { get; private set; } = 1;
 
     private SupportCategory() { }
+
+    internal static SupportCategory Create(string name, bool routeToCustomerMicroTeam, Guid? defaultTeamId, int sortOrder)
+    {
+        var category = new SupportCategory { SortOrder = sortOrder };
+        category.Apply(name, routeToCustomerMicroTeam, defaultTeamId);
+        return category;
+    }
+
+    internal void Update(string? name, bool? routeToCustomerMicroTeam, Guid? defaultTeamId, bool clearDefaultTeam, int? sortOrder, bool? isActive)
+    {
+        Apply(name ?? Name, routeToCustomerMicroTeam ?? RouteToCustomerMicroTeam, clearDefaultTeam ? null : defaultTeamId ?? DefaultTeamId);
+        if (sortOrder is { } order) SortOrder = order;
+        if (isActive is { } active) IsActive = active;
+        Version++;
+    }
+
+    private void Apply(string name, bool routeToCustomerMicroTeam, Guid? defaultTeamId)
+    {
+        var text = (name ?? "").Trim();
+        if (text.Length is 0 or > 100) throw HubException.Validation("Il nome della categoria deve avere da 1 a 100 caratteri.");
+        Name = text;
+        RouteToCustomerMicroTeam = routeToCustomerMicroTeam;
+        DefaultTeamId = defaultTeamId;
+    }
+
+    public object AuditView() => new { Name, RouteToCustomerMicroTeam, DefaultTeamId, SortOrder, IsActive };
 
     internal static readonly (Guid Id, string Name, bool MicroTeam)[] Defaults =
     [
@@ -138,6 +170,14 @@ public sealed class BusinessHours
     public TimeOnly ClosesAt { get; private set; }
 
     private BusinessHours() { }
+
+    internal static BusinessHours Create(DayOfWeek day, TimeOnly opens, TimeOnly closes) => new() { DayOfWeek = day, OpensAt = opens, ClosesAt = closes };
+
+    internal void Set(TimeOnly opens, TimeOnly closes)
+    {
+        OpensAt = opens;
+        ClosesAt = closes;
+    }
 }
 
 public sealed class Holiday
@@ -148,6 +188,8 @@ public sealed class Holiday
     private Holiday() { }
 
     internal static Holiday Create(DateOnly date, string name) => new() { Date = date, Name = name.Trim() };
+
+    internal void Rename(string name) => Name = name.Trim();
 }
 
 internal sealed class SupportEntitiesConfiguration :

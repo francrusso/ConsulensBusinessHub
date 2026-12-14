@@ -167,6 +167,8 @@ coda (`PlatformSyncOutbox`) il messaggio per la Piattaforma, inviato dal Worker 
   <script src="https://<indirizzo del Hub>/widget/embed.js" data-privacy-url="https://consulens.online/privacy-policy/" async></script>
   ```
 - Il frontend ha due pagine: `index.html` (Hub) e `widget.html` (widget); `npm run build` le produce entrambe.
+- Il Worker, con il modulo acceso, chiude le conversazioni risolte (ogni 5 minuti) e controlla ogni minuto i tempi di risposta superati, notificando Supporto o micro team (D-107).
+- Orari, festività, chiusura automatica e obiettivi SLA si cambiano dalla pagina **Amministrazione › Assistenza** (Super Amministratore) e sono salvati in `AppSettings`, `BusinessHours`, `Holidays`; `Modules:Support:AutoCloseDays` della configurazione vale solo finché il Super Amministratore non salva un valore.
 
 ## Regole di lavoro
 - Prima di scrivere codice di un modulo: requisiti approvati in `docs/DECISIONS.md` (Fase 1: D-080).

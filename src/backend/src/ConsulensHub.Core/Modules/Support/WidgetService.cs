@@ -25,13 +25,13 @@ public sealed record WidgetPost(long ConversationId, WidgetMessage Message, bool
 /// The support widget (API §4, REQ-SUP-001, 003, 014, 016, 017): sessions, the customer's own conversations, messages and rating.
 /// A widget session only ever reaches its own conversations.
 /// </summary>
-public sealed class WidgetService(HubDbContext db, SupportSchedule schedule, SupportService support, ISupportRealtime realtime,
+public sealed class WidgetService(HubDbContext db, SupportSettingsService schedule, SupportService support, ISupportRealtime realtime,
     IOptions<SupportOptions> options, TimeProvider clock, PlatformDbContext? platform = null)
 {
     public async Task<WidgetStatus> StatusAsync(CancellationToken ct) =>
         await schedule.IsOpenAsync(ct)
             ? new WidgetStatus(true, null, options.Value.ConsentTextVersion)
-            : new WidgetStatus(false, SupportSchedule.ClosedMessage, options.Value.ConsentTextVersion);
+            : new WidgetStatus(false, await schedule.ClosedMessageAsync(ct), options.Value.ConsentTextVersion);
 
     /// <summary>Website visitor (D-095): name, email and privacy consent before the first message. The honeypot must stay empty.</summary>
     public async Task<WidgetSessionStarted> StartVisitorSessionAsync(string? name, string? email, bool consent, string? consentTextVersion,
@@ -137,7 +137,8 @@ public sealed class WidgetService(HubDbContext db, SupportSchedule schedule, Sup
         SupportMessage? closedNotice = null;
         if (started && !await schedule.IsOpenAsync(ct))
         {
-            closedNotice = SupportMessage.Create(conversation.Id, SupportMessageKind.System, null, SupportSchedule.ClosedMessage, null, now);
+            closedNotice = SupportMessage.Create(conversation.Id, SupportMessageKind.System, null, await schedule.ClosedMessageAsync(ct), null, now);
+            conversation.MarkOpenedOutOfHours();
             db.Set<SupportMessage>().Add(closedNotice);
         }
         await db.SaveChangesAsync(ct);

@@ -55,7 +55,8 @@ public static class ServiceCollectionExtensions
         AddWithDatabase<AccessService>(services);
         AddWithDatabase<SearchService>(services);
         AddWithDatabase<PlatformSyncDispatcher>(services);
-        AddWithDatabase<SupportSchedule>(services);
+        AddWithDatabase<SupportSettingsService>(services);
+        AddWithDatabase<CannedResponseService>(services);
         AddWithDatabase<SupportService>(services);
         AddWithDatabase<WidgetService>(services);
         AddWithPlatform<CustomerDirectory>(services);

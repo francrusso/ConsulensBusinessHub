@@ -2,7 +2,7 @@ import { useCallback, useState, type ReactNode } from 'react'
 import { NavLink, Outlet } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
-  RiArrowDownSLine, RiArrowUpSLine, RiBarChartBoxLine, RiChat3Line, RiDashboardLine, RiFilter3Line, RiFlowChart,
+  RiArrowDownSLine, RiArrowUpSLine, RiBarChartBoxLine, RiChat3Line, RiChatSettingsLine, RiDashboardLine, RiFilter3Line, RiFlowChart,
   RiFolderLine, RiGroupLine, RiLogoutBoxRLine, RiMailLine, RiMenuLine, RiMore2Fill, RiSearchLine, RiTaskLine,
   RiHistoryLine, RiShieldUserLine, RiTeamLine, RiUserSettingsLine, RiUserStarLine, type RemixiconComponentType,
 } from '@remixicon/react'
@@ -136,6 +136,7 @@ function Sidebar({ user, onNavigate, onLogout, loggingOut, onSearch }: {
           <NavItem to="/amministrazione/team" icon={RiGroupLine} onNavigate={onNavigate}>Team</NavItem>
           <NavItem to="/amministrazione/micro-team" icon={RiUserStarLine} onNavigate={onNavigate}>Micro team</NavItem>
           <NavItem to="/amministrazione/ruoli" icon={RiShieldUserLine} onNavigate={onNavigate}>Ruoli e permessi</NavItem>
+          {user.modules.support && <NavItem to="/amministrazione/assistenza" icon={RiChatSettingsLine} onNavigate={onNavigate}>Assistenza</NavItem>}
           {canReadAudit && <NavItem to="/amministrazione/registro" icon={RiHistoryLine} onNavigate={onNavigate}>Registro modifiche</NavItem>}
         </Section>
       </nav>

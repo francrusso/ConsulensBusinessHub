@@ -1,4 +1,5 @@
 import { SupportPage } from '@/features/support/SupportPage'
+import { SupportSettingsPage } from '@/features/support/SupportSettingsPage'
 import { Navigate, Route, Routes } from 'react-router'
 import { AppShell } from '@/app/AppShell'
 import { ComingSoon } from '@/app/ComingSoon'
@@ -39,6 +40,7 @@ export default function App() {
             <Route path="micro-team" element={<MicroTeamsPage />} />
             <Route path="ruoli" element={<RolesPage />} />
             <Route path="registro" element={<AuditPage />} />
+            {me.data.modules.support && <Route path="assistenza" element={<SupportSettingsPage />} />}
           </Route>
           <Route path="*" element={<ComingSoon title="Pagina non trovata" text="L'indirizzo non corrisponde a nessuna pagina del Business Hub." />} />
         </Route>

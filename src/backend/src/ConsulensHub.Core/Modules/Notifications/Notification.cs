@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 namespace ConsulensHub.Core.Modules.Notifications;
 
 /// <summary>Kinds of Phase 1 (DATABASE_SCHEMA B.5): only mentions are generated so far.</summary>
-public enum NotificationKind { Mention, FailedRenewal, MicroTeamSyncError, AdvisorChanged }
+public enum NotificationKind { Mention, FailedRenewal, MicroTeamSyncError, AdvisorChanged, SupportSlaBreached }
 
 /// <summary>A notification to one staff member (D-072). Email delivery comes later (EmailSentAt).</summary>
 public sealed class Notification

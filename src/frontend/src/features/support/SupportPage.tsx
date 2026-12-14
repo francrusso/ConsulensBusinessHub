@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
-import { RiArrowLeftLine, RiCheckLine, RiErrorWarningLine, RiNotification3Line, RiSendPlane2Line, RiUserReceived2Line } from '@remixicon/react'
+import {
+  RiArrowLeftLine, RiCheckLine, RiErrorWarningLine, RiFileTextLine, RiNotification3Line, RiSendPlane2Line, RiSettings3Line, RiTimerLine,
+  RiUserReceived2Line,
+} from '@remixicon/react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { FilterTabs, ListMessage, PageHeader, StatusChip } from '@/components/common/PageHeader'
+import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { formatDateTime, useStaff } from '@/features/admin/api'
 import { useCurrentUser } from '@/features/auth/useCurrentUser'
@@ -12,13 +17,33 @@ import { MentionPicker } from '@/features/customers/Timeline'
 import { ApiError, apiPatch, apiPost, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import {
-  channelLabels, statusLabels, supportKeys, useCategories, useConversation, useConversations, useMessages, waited,
-  type ConversationSummary, type Status, type SupportMessage, type View,
+  channelLabels, slaKindLabels, statusLabels, supportKeys, unfilledVariables, useCannedResponses, useCategories, useConversation,
+  useConversations, useMessages, variableLabels, waited, workingTime,
+  type ConversationSummary, type RenderedCannedResponse, type Sla, type Status, type SupportMessage, type View,
 } from './api'
 import { useSupportRealtime } from './useSupportRealtime'
 
 const statusTone: Record<Status, 'neutral' | 'success' | 'danger' | 'primary'> = {
   New: 'danger', Assigned: 'primary', WaitingOnCustomer: 'neutral', Resolved: 'success', Closed: 'neutral',
+}
+
+const slaTone: Record<Sla['state'], string> = {
+  Ok: 'text-muted-foreground', Warning: 'text-[#c2410c]', Breached: 'rounded bg-[#fde8e8] px-1.5 font-medium text-[#b42318]',
+}
+
+const slaTitle = (sla: Sla) =>
+  `Obiettivo ${slaKindLabels[sla.kind]}: ${workingTime(sla.targetMinutes)} lavorativi · trascorsi ${workingTime(sla.elapsedMinutes)}` +
+  (sla.state === 'Breached' ? ' (superato)' : '')
+
+/** Time the customer has waited, coloured against the target (D-036): grey, orange from 75%, red when passed. */
+function SlaBadge({ sla, long }: { sla: Sla; long?: boolean }) {
+  return (
+    <span className={cn('inline-flex shrink-0 items-center gap-1 text-[12px]', slaTone[sla.state])} title={slaTitle(sla)}>
+      {long && <RiTimerLine size={14} aria-hidden />}
+      {long ? slaTitle(sla) : workingTime(sla.elapsedMinutes)}
+      {!long && <span className="sr-only"> — {slaTitle(sla)}</span>}
+    </span>
+  )
 }
 
 function ConversationRow({ c, active }: { c: ConversationSummary; active: boolean }) {
@@ -28,7 +53,8 @@ function ConversationRow({ c, active }: { c: ConversationSummary; active: boolea
         className={cn('block border-b border-[#edf2f8] px-4 py-3 hover:bg-[#f7fbff]', active && 'bg-[#eaf3ff] hover:bg-[#eaf3ff]')}>
         <div className="flex items-center gap-2">
           <span className="min-w-0 flex-1 truncate text-[15px] font-medium text-title">{c.requesterName}</span>
-          {c.waitingSince && <span className="shrink-0 text-[12px] text-[#c2410c]" title="Il cliente attende da">{waited(c.waitingSince)}</span>}
+          {c.sla ? <SlaBadge sla={c.sla} />
+            : c.waitingSince && <span className="shrink-0 text-[12px] text-muted-foreground" title="Il cliente attende da">{waited(c.waitingSince)}</span>}
         </div>
         <p className="mt-0.5 line-clamp-2 text-[14px] text-foreground">{c.lastMessagePreview ?? c.subject ?? '—'}</p>
         <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
@@ -61,9 +87,51 @@ function MessageBubble({ m, names }: { m: SupportMessage; names: Map<string, str
   )
 }
 
+/** Canned responses (REQ-SUP-009): search, then the text with the variables filled from this conversation. */
+function CannedPicker({ conversationId, onPick, onClose }: {
+  conversationId: number; onPick: (r: RenderedCannedResponse) => void; onClose: () => void
+}) {
+  const list = useCannedResponses()
+  const [q, setQ] = useState('')
+  const render = useMutation({
+    mutationFn: (id: string) => apiPost<RenderedCannedResponse>(`/support/canned-responses/${id}/render?conversationId=${conversationId}`),
+    onSuccess: (r) => { onPick(r); onClose() },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+  const text = q.trim().toLowerCase()
+  const items = (list.data ?? []).filter((r) => !text || r.title.toLowerCase().includes(text) || r.body.toLowerCase().includes(text))
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-xl">
+        <DialogHeader>
+          <DialogTitle>Risposte predefinite</DialogTitle>
+          <DialogDescription>Le variabili si riempiono con i dati di questa conversazione.</DialogDescription>
+        </DialogHeader>
+        <input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cerca per titolo o testo" aria-label="Cerca una risposta predefinita"
+          className="h-9 w-full rounded-md border bg-white px-3 text-[14px] outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+        <ul className="-mx-2 max-h-[50vh] overflow-y-auto">
+          {list.isPending ? <ListMessage>Caricamento…</ListMessage>
+            : items.length === 0 ? <ListMessage>{text ? 'Nessuna risposta corrisponde alla ricerca.' : <>Nessuna risposta predefinita: si creano in <Link className="text-primary hover:underline" to="/amministrazione/assistenza">Configurazione assistenza</Link>.</>}</ListMessage>
+              : items.map((r) => (
+                <li key={r.id}>
+                  <button type="button" disabled={render.isPending} onClick={() => render.mutate(r.id)}
+                    className="block w-full rounded-md px-2 py-2 text-left hover:bg-[#f0f7ff] disabled:opacity-60">
+                    <span className="block text-[15px] font-medium text-title">{r.title}</span>
+                    <span className="line-clamp-2 text-[13px] text-muted-foreground">{r.body}</span>
+                  </button>
+                </li>
+              ))}
+        </ul>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 function Composer({ conversationId, closed, onTyping }: { conversationId: number; closed: boolean; onTyping: () => void }) {
   const [mode, setMode] = useState<'reply' | 'note'>('reply')
   const [text, setText] = useState('')
+  const [picking, setPicking] = useState(false)
+  const [confirmUnfilled, setConfirmUnfilled] = useState(false)
   const [mentions, setMentions] = useState<string[]>([])
   const [key, setKey] = useState(() => crypto.randomUUID())
   const queryClient = useQueryClient()
@@ -80,22 +148,48 @@ function Composer({ conversationId, closed, onTyping }: { conversationId: number
   })
   if (closed) return <p className="border-t px-5 py-4 text-[14px] text-muted-foreground">Conversazione chiusa: se il cliente scrive di nuovo si apre un nuovo ticket collegato.</p>
   const note = mode === 'note'
+  const unfilled = note ? [] : unfilledVariables(text)
+  // D-102: with variables still unfilled the operator is warned and confirms before the customer receives the text.
+  const submit = () => {
+    if (!text.trim() || send.isPending) return
+    if (unfilled.length > 0) setConfirmUnfilled(true)
+    else send.mutate()
+  }
+  const insert = (r: RenderedCannedResponse) => {
+    setText((t) => (t.trim() ? `${t.trimEnd()}\n\n${r.body}` : r.body))
+    if (r.missing.length > 0) toast.warning(`Dati mancanti: ${r.missing.map((m) => variableLabels[m] ?? m).join(', ')}. Completa il testo prima di inviare.`)
+    if (!note) onTyping()
+  }
   return (
     <form className={cn('grid gap-2 border-t px-5 py-4', note && 'bg-[#fffcf2]')}
-      onSubmit={(e) => { e.preventDefault(); if (text.trim()) send.mutate() }}>
+      onSubmit={(e) => { e.preventDefault(); submit() }}>
       <FilterTabs label="Tipo di messaggio" value={mode} onChange={setMode}
         tabs={[{ id: 'reply', label: 'Rispondi al cliente' }, { id: 'note', label: 'Nota interna' }]} />
       <textarea value={text} rows={3} maxLength={20000} aria-label={note ? 'Nota interna' : 'Risposta al cliente'}
         placeholder={note ? 'Nota interna: il cliente non la vede mai' : 'Scrivi la risposta… (Ctrl+Invio per inviare)'}
         className="w-full resize-y rounded-md border bg-white px-3 py-2 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onChange={(e) => { setText(e.target.value); if (!note) onTyping() }}
-        onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && text.trim()) { e.preventDefault(); send.mutate() } }} />
+        onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit() } }} />
+      {unfilled.length > 0 && (
+        <p role="status" className="flex items-center gap-1.5 text-[13px] text-[#c2410c]">
+          <RiErrorWarningLine size={15} aria-hidden />
+          Nel testo restano {unfilled.map((v) => `{${v}}`).join(', ')}: il dato non è disponibile, scrivilo tu prima di inviare.
+        </p>
+      )}
       <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" variant="outline" size="sm" onClick={() => setPicking(true)}>
+          <RiFileTextLine aria-hidden /> Risposte predefinite
+        </Button>
         {note && <MentionPicker selected={mentions} onChange={setMentions} />}
         <Button type="submit" className="ml-auto" disabled={!text.trim() || send.isPending}>
           <RiSendPlane2Line aria-hidden /> {note ? 'Aggiungi nota' : 'Invia'}
         </Button>
       </div>
+      {picking && <CannedPicker conversationId={conversationId} onPick={insert} onClose={() => setPicking(false)} />}
+      <ConfirmDialog open={confirmUnfilled} onOpenChange={setConfirmUnfilled} title="Inviare con dati mancanti?"
+        description={`Il cliente riceverebbe il testo con ${unfilled.map((v) => `{${v}}`).join(', ')} non sostituiti.`}
+        confirmLabel="Invia comunque" pending={send.isPending}
+        onConfirm={() => { setConfirmUnfilled(false); send.mutate() }} />
     </form>
   )
 }
@@ -152,6 +246,7 @@ function ConversationPanel({ id, typingName, onTyping }: { id: number; typingNam
           {c.customerId && !c.identityVerified && (
             <span className="inline-flex items-center gap-1 text-[#c2410c]"><RiErrorWarningLine size={15} aria-hidden /> identità non verificata (abbinata per email)</span>
           )}
+          {c.sla && <SlaBadge sla={c.sla} long />}
           {c.rating && <span className="text-muted-foreground">Voto del cliente: {c.rating}/5{detail.data.ratingComment && ` — “${detail.data.ratingComment}”`}</span>}
         </div>
         {!closed && (
@@ -213,11 +308,16 @@ export function SupportPage() {
 
   return (
     <div className="flex h-[100dvh] min-h-0 flex-col">
-      <PageHeader title="Assistenza" count={queueCount} actions={permission === 'default' && (
-        <Button variant="outline" size="sm" onClick={() => void Notification.requestPermission().then(setPermission)}>
-          <RiNotification3Line aria-hidden /> Attiva avvisi
+      <PageHeader title="Assistenza" count={queueCount} actions={<>
+        {permission === 'default' && (
+          <Button variant="outline" size="sm" onClick={() => void Notification.requestPermission().then(setPermission)}>
+            <RiNotification3Line aria-hidden /> Attiva avvisi
+          </Button>
+        )}
+        <Button variant="ghost" size="sm" asChild>
+          <Link to="/amministrazione/assistenza"><RiSettings3Line aria-hidden /> Configurazione</Link>
         </Button>
-      )} />
+      </>} />
       {!connected && <p role="status" className="border-b bg-[#fff8e6] px-5 py-1.5 text-[13px] text-title">Aggiornamento in tempo reale non attivo: riconnessione in corso…</p>}
       <div className="flex min-h-0 flex-1">
         <aside aria-label="Conversazioni" className={cn('flex min-h-0 w-full flex-col border-r lg:w-[380px] lg:shrink-0', selected && 'hidden lg:flex')}>

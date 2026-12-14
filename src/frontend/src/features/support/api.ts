@@ -10,7 +10,12 @@ export type ConversationSummary = {
   identityVerified: boolean; subject: string | null; categoryId: string | null; categoryName: string | null
   assigneeStaffUserId: string | null; assigneeName: string | null; assigneeMicroTeamId: string | null; lastMessagePreview: string | null
   createdAt: string; lastActivityAt: string; waitingSince: string | null; firstResponseAt: string | null; rating: number | null; version: number
+  sla: Sla | null
 }
+export type SlaKind = 'Chat' | 'Ticket' | 'Fiscal'
+export type SlaState = 'Ok' | 'Warning' | 'Breached'
+/** Working minutes the customer has waited against the target (D-036): shown, never blocking. */
+export type Sla = { kind: SlaKind; targetMinutes: number; elapsedMinutes: number; state: SlaState }
 export type ConversationDetail = {
   conversation: ConversationSummary; tags: { id: string; name: string }[]
   events: { at: string; kind: string; fromValue: string | null; toValue: string | null; staffName: string | null }[]
@@ -21,7 +26,40 @@ export type SupportMessage = {
   id: number; conversationId: number; kind: MessageKind; authorStaffUserId: string | null; authorName: string | null
   body: string; createdAt: string; mentions: string[]
 }
-export type Category = { id: string; name: string; isActive: boolean }
+export type Category = {
+  id: string; name: string; routeToCustomerMicroTeam: boolean; defaultTeamId: string | null; sortOrder: number; isActive: boolean; version: number
+}
+export type Tag = { id: string; name: string; isActive: boolean }
+export type CannedResponse = { id: string; title: string; body: string; updatedByName: string | null; updatedAt: string; version: number }
+export type RenderedCannedResponse = { body: string; missing: string[] }
+export type DayOfWeek = 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday' | 'Sunday'
+export type OfficeHours = { dayOfWeek: DayOfWeek; opensAt: string; closesAt: string }
+export type Holiday = { date: string; name: string }
+export type SlaTargets = { chatFirstResponseMinutes: number; ticketFirstResponseHours: number; fiscalResponseDays: number }
+export type SupportSettings = {
+  autoCloseDays: number; sla: SlaTargets; hours: OfficeHours[]; holidays: Holiday[]; hoursDescription: string; revision: number
+}
+
+/** Variables of the canned responses (D-102), as written in the text. */
+export const cannedVariables = ['nome', 'cognome', 'abbonamento', 'rinnovo', 'commercialista'] as const
+export const variableLabels: Record<string, string> = {
+  nome: 'nome del cliente', cognome: 'cognome del cliente', abbonamento: 'abbonamento', rinnovo: 'data di rinnovo', commercialista: 'commercialista',
+}
+/** Variables still written as {name} in a text: the data was missing, the operator must fill them before sending. */
+export const unfilledVariables = (text: string) =>
+  [...new Set([...text.matchAll(/\{([a-zà-ÿ_]+)\}/gi)].map((m) => m[1].toLowerCase()))].filter((v) => (cannedVariables as readonly string[]).includes(v))
+
+export const slaKindLabels: Record<SlaKind, string> = { Chat: 'chat', Ticket: 'ticket', Fiscal: 'domanda fiscale' }
+export const dayLabels: Record<DayOfWeek, string> = {
+  Monday: 'Lunedì', Tuesday: 'Martedì', Wednesday: 'Mercoledì', Thursday: 'Giovedì', Friday: 'Venerdì', Saturday: 'Sabato', Sunday: 'Domenica',
+}
+
+/** "3 min", "4 h", "1 h 30 min": a duration in working minutes. */
+export function workingTime(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`
+  const h = Math.floor(minutes / 60), m = minutes % 60
+  return m === 0 ? `${h} h` : `${h} h ${m} min`
+}
 
 export const channelLabels: Record<Channel, string> = { PlatformChat: 'Chat Piattaforma', WebsiteChat: 'Chat sito', Email: 'Email' }
 export const statusLabels: Record<Status, string> = {
@@ -33,6 +71,10 @@ export const supportKeys = {
   list: (view: View, q: string) => ['support', 'list', view, q] as const,
   detail: (id: number) => ['support', 'detail', id] as const,
   messages: (id: number) => ['support', 'messages', id] as const,
+  categories: ['support', 'categories'] as const,
+  tags: ['support', 'tags'] as const,
+  canned: ['support', 'canned'] as const,
+  settings: ['support', 'settings'] as const,
 }
 
 export function useConversations(view: View, q: string) {
@@ -46,6 +88,7 @@ export function useConversations(view: View, q: string) {
       return apiGet<{ items: ConversationSummary[]; nextCursor: string | null }>(`/support/conversations?${params}`, signal)
     },
     getNextPageParam: (last) => last.nextCursor,
+    refetchInterval: 60_000, // SLA times grow even when nothing happens
   })
 }
 
@@ -59,7 +102,16 @@ export const useMessages = (id: number) =>
   })
 
 export const useCategories = () =>
-  useQuery({ queryKey: ['support', 'categories'], queryFn: ({ signal }) => apiGet<Category[]>('/support/categories', signal), staleTime: 300_000 })
+  useQuery({ queryKey: supportKeys.categories, queryFn: ({ signal }) => apiGet<Category[]>('/support/categories', signal), staleTime: 300_000 })
+
+export const useTags = () =>
+  useQuery({ queryKey: supportKeys.tags, queryFn: ({ signal }) => apiGet<Tag[]>('/support/tags?includeInactive=true', signal) })
+
+export const useCannedResponses = () =>
+  useQuery({ queryKey: supportKeys.canned, queryFn: ({ signal }) => apiGet<CannedResponse[]>('/support/canned-responses', signal), staleTime: 60_000 })
+
+export const useSupportSettings = () =>
+  useQuery({ queryKey: supportKeys.settings, queryFn: ({ signal }) => apiGet<SupportSettings>('/support/settings', signal) })
 
 /** "3 min", "2 h", "1 g": time since the customer started waiting. */
 export function waited(since: string, now = Date.now()): string {
