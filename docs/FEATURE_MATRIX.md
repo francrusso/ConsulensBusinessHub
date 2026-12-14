@@ -10,16 +10,18 @@
 |---|---|---|---|---|
 | Live chat in Piattaforma | Sì | **Migliora** | Cliente riconosciuto automaticamente, niente email richiesta fuori orario | D-031, D-035 |
 | Live chat sito pubblico | Sì | **Migliora** | Raccolta email + consenso, contatto creato come lead | D-031, D-035 |
-| Ticket email | Sì | **Mantieni** | Unico backend con la chat | D-031 |
+| Ticket email (indirizzo Tidio) | Sì | **Modifica** | Sostituito da caselle Workspace collegate al Hub | D-031, D-100 |
 | Email `assistenza@` inoltrata | Sì | **Modifica** | Lettura diretta via Gmail API invece dell'inoltro | D-031 |
 | Assegnazione conversazione a operatore | Sì | **Migliora** | Assegnazione al micro team; nessun vincolo di competenza | D-020, D-038 |
 | Note interne | Sì | **Migliora** | Con menzioni e notifiche; sostituiscono le discussioni in ClickUp | D-034 |
 | Risposte predefinite | Sì | **Mantieni** | Con variabili del cliente (nome, abbonamento…) | D-039 |
 | Tag sulle conversazioni | Sì | **Mantieni** | Insieme alle categorie configurabili | D-037, D-039 |
 | Orari e messaggio fuori orario | Sì | **Migliora** | Festività configurabili, SLA in ore lavorative | D-035 |
+| Allegati in chat e ticket | Da verificare | **Mantieni** | Qualsiasi tipo, max 25 MB, antivirus, download registrato | D-094 |
+| Stati e chiusura | Da verificare | **Migliora** | Risolto → chiusura automatica dopo 7 giorni; coda condivisa | D-092, D-096 |
 | Chatbot / Flows | No | **Elimina** | | D-039 |
 | Assistente AI (Lyro) | No | **Futuro** | Richiede analisi privacy (OI-13); con knowledge base | D-039 |
-| Valutazione dell'assistenza | No | **Migliora** (nuova) | Facoltativa a fine conversazione | D-039 |
+| Valutazione dell'assistenza | No | **Migliora** (nuova) | Facoltativa, da 1 a 5, quando risolta | D-039, D-101 |
 | Statistiche | No | **Migliora** (nuova) | Basate sugli SLA di D-036 | D-039 |
 
 ## ActiveCampaign → CRM, automazioni, email

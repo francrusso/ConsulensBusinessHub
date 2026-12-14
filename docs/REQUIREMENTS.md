@@ -57,19 +57,24 @@ Criteri di accettazione (estratto):
 
 | ID | Requisito | Fonte |
 |---|---|---|
-| REQ-SUP-001 | Canali: chat in Piattaforma (cliente autenticato), chat sito pubblico, email `assistenza@` (Gmail API) | D-031 |
+| REQ-SUP-001 | Canali: chat in Piattaforma (cliente autenticato), chat sito pubblico, email da tutte le caselle Workspace configurate per i ticket (Gmail API; `assistenza@` e quelle aggiunte) | D-031, D-097, D-100 |
 | REQ-SUP-002 | Chat e ticket sullo stesso backend | Brief 6.4 |
 | REQ-SUP-003 | Orari lun–ven 9:00–17:30, festività configurabili; fuori orario messaggio automatico e apertura ticket (clienti autenticati senza richiesta email) | D-035 |
-| REQ-SUP-004 | Assegnazione a operatore o micro team, senza vincoli di competenza | D-032, D-038 |
+| REQ-SUP-004 | Nuove chat e ticket in una coda condivisa del team Supporto; presa in carico da chi risponde per primo; assegnazione a operatore o micro team, senza vincoli di competenza | D-032, D-038, D-092 |
 | REQ-SUP-005 | Note interne con menzioni e notifiche, mai visibili al cliente | D-034 |
-| REQ-SUP-006 | Creazione di attività collegata da ticket | D-034 |
+| REQ-SUP-006 | Creazione di attività collegata da ticket (con il modulo attività, Fase 3) | D-034, D-105 |
 | REQ-SUP-007 | Categorie configurabili (default: Abbonamenti e pagamenti, Fatturazione, Piattaforma, Domande fiscali, Consigli sull'attività) e tag | D-037, D-039 |
-| REQ-SUP-008 | Collegamento del ticket ad abbonamento, fattura, F24, dichiarazione, delega, pratica, opportunità | D-037 |
-| REQ-SUP-009 | Risposte predefinite con variabili | D-039 |
+| REQ-SUP-008 | Collegamento del ticket ad abbonamento, fattura, F24, dichiarazione, delega, pratica, opportunità (Fase 2: abbonamento, ordine, delega; gli altri con nuove viste o con le Fasi 3–4) | D-037, D-105 |
+| REQ-SUP-009 | Risposte predefinite create e modificate da tutti gli operatori, con variabili nome e cognome, abbonamento, commercialista | D-039, D-102 |
 | REQ-SUP-010 | SLA misurati in orario lavorativo con avvisi (chat 5 min; ticket 4 h; fiscale 2 gg) | D-036 |
-| REQ-SUP-011 | Valutazione facoltativa a fine conversazione; statistiche di assistenza | D-039 |
+| REQ-SUP-011 | Valutazione facoltativa da 1 a 5 (con commento) quando la conversazione è risolta; statistiche di assistenza | D-039, D-101 |
 | REQ-SUP-012 | Modulo disattivato di default; attivo solo con `Modules:Support:Enabled`; backend rifiuta istanze non Consulens | D-003, D-040, D-041 |
 | REQ-SUP-013 | Import di tutto lo storico Tidio | D-042 |
+| REQ-SUP-014 | Cliente non collegato: risposta anche via email da `assistenza@`; la risposta via email continua lo stesso ticket; storico completo delle proprie conversazioni nella chat della Piattaforma | D-093 |
+| REQ-SUP-015 | Allegati di qualsiasi tipo in chat e ticket, max 25 MB, con antivirus prima della disponibilità e download registrato | D-094 |
+| REQ-SUP-016 | Widget del sito pubblico: nome, email e consenso privacy prima del primo messaggio; contatto creato come lead; email di un cliente collegata alla scheda ma non considerata identità verificata; anti-spam senza CAPTCHA di terze parti | D-095 |
+| REQ-SUP-017 | Stati Nuovo, In carico, In attesa del cliente, Risolto, Chiuso; chiusura automatica dopo 7 giorni (configurabile) da Risolto; messaggio prima della chiusura = riapertura, dopo = nuovo ticket collegato | D-096 |
+| REQ-SUP-018 | Nuova chat: suono nel Hub e notifica del browser | D-099 |
 
 Criteri di accettazione (estratto):
 - Un cliente autenticato in Piattaforma apre la chat senza inserire dati e l'operatore vede subito la sua scheda.

@@ -1,6 +1,6 @@
 # API_SPECIFICATION
 
-> Stato: **Fase 1 APPROVATA (D-083)**. Deriva da D-079 (viste + API), D-080 (requisiti), D-082 (modello dati).
+> Stato: **Fase 1 APPROVATA (D-083)** · **Fase 2 (§1 Assistenza, §4, §5, §6) APPROVATA (D-105)**. Deriva da D-079 (viste + API), D-080 (requisiti), D-082 (modello dati).
 > Identificatori in inglese (D-007).
 
 Tre interfacce:
@@ -106,6 +106,31 @@ Regole implementate (Fase 1):
 | `GET/PUT /api/v1/me/notification-preferences` | Canali per tipo (Hub, email) | D-072 |
 | SignalR `/hubs/notifications` | Notifiche in tempo reale (`notificationCreated`, `unreadCountChanged`) | |
 
+### Assistenza (Fase 2, solo con `Modules:Support:Enabled`)
+Con il modulo spento tutti questi percorsi rispondono `404` (D-040). Permessi nuovi: `support.read`, `support.reply`, `support.configure` (aperti per tutti come D-091, `support.configure` per le caselle email solo Super Amministratore).
+
+| Metodo e percorso | Scopo | Requisito |
+|---|---|---|
+| `GET /api/v1/support/conversations?view=queue\|mine\|all&status=&channel=&categoryId=&tagId=&q=&cursor=` | Coda condivisa (`queue` = Nuove), le mie, tutte; con numero di non lette e tempo trascorso rispetto agli SLA | REQ-SUP-004, 010, D-092 |
+| `GET /api/v1/support/conversations/{id}` | Dettaglio con cliente (scheda sintetica se collegato), stato, assegnazione, categoria, tag, collegamenti, `ETag` | REQ-SUP-002 |
+| `GET /api/v1/support/conversations/{id}/messages?before=` | Messaggi e note interne in ordine, con allegati | REQ-SUP-005 |
+| `POST /api/v1/support/conversations/{id}/take` | Presa in carico: `409` con il nome di chi l'ha già presa (si può forzare con `?force=true`, registrato) | D-092, brief §12 |
+| `POST /api/v1/support/conversations/{id}/messages` | Risposta al cliente o nota interna: `{ kind: "reply"\|"note", body, attachmentIds[], mentions[] }` (`Idempotency-Key`). Una risposta porta lo stato a "In attesa del cliente"; se il cliente non è collegato parte l'email (D-093) | REQ-SUP-005, 014 |
+| `PATCH /api/v1/support/conversations/{id}` | Stato (`Resolved`, riapertura), assegnatario, micro team, categoria, tag, oggetto (`If-Match`) | REQ-SUP-004, 007, 017 |
+| `POST /api/v1/support/conversations` | Nuovo ticket scritto dall'operatore a un cliente o contatto, inviato da una casella scelta | REQ-SUP-001 |
+| `POST/DELETE /api/v1/support/conversations/{id}/links` | Collegamenti: abbonamento e ordine (dopo D-081), delega (vista A.4); fattura, F24, dichiarazione richiedono nuove viste `hub.*` (da definire con il DBA); pratica, opportunità e attività con le fasi 3–4 | REQ-SUP-008 |
+| SignalR `/hubs/support` | `conversationCreated`, `messageAdded`, `conversationUpdated`, `agentTyping` ("sta rispondendo", D-092) | REQ-SUP-018 |
+| `POST /api/v1/support/attachments` (multipart), `GET /api/v1/support/attachments/{id}` | Caricamento (max 25 MB) e download; il download è registrato nel registro accessi; `409` finché il controllo antivirus non è concluso, `410` se infetto | REQ-SUP-015 |
+| `GET/POST/PATCH/DELETE /api/v1/support/canned-responses` | Risposte predefinite (tutti, D-102), con audit | REQ-SUP-009 |
+| `POST /api/v1/support/canned-responses/{id}/render?conversationId=` | Testo con le variabili sostituite e `missing[]` per le variabili senza dato | D-102 |
+| `GET/POST/PATCH /api/v1/support/categories`, `.../tags` | Configurazione | REQ-SUP-007 |
+| `GET/PUT /api/v1/support/settings` | Orari, festività, chiusura automatica, SLA (Super Amministratore) | REQ-SUP-003, 010 |
+| `GET/POST/PATCH /api/v1/support/mailboxes`, `GET /api/v1/support/mailboxes/{id}/authorize` | Caselle collegate e autorizzazione Google della singola casella (Super Amministratore, §6) | D-097, D-100 |
+| `GET /api/v1/support/stats?from=&to=` | Volumi, tempi di prima risposta e risoluzione in orario lavorativo, SLA rispettati, media voti | REQ-SUP-011 |
+| `GET /api/v1/customers/{id}/conversations` | Conversazioni del cliente nella scheda e nella cronologia | REQ-SUP-002 |
+
+Fuori dalla Fase 2: "crea attività dal ticket" (REQ-SUP-006) arriva con il modulo attività (Fase 3); fino ad allora il ticket si collega solo con nota e menzione.
+
 ---
 
 ## 2. API della Piattaforma per il Hub (`ConsulensNew`)
@@ -132,7 +157,7 @@ Errori: `404` cliente o consulente inesistente, `409` versione superata, `422` d
 
 ---
 
-## 3. Eventi interni (Fase 1)
+## 3. Eventi interni
 
 Pubblicati nel backend del Hub; base per notifiche oggi e per l'Automation Engine (Fase 4).
 
@@ -144,3 +169,47 @@ Pubblicati nel backend del Hub; base per notifiche oggi e per l'Automation Engin
 | `SubscriptionRenewalFailed` | controllo periodico su `hub.Subscriptions` (passaggio a `on-hold` o data di tentativo presente) |
 | `AdvisorChanged` | conferma della Piattaforma al cambio commercialista |
 | `MicroTeamSyncFailed` | outbox dopo i tentativi massimi |
+| `SupportConversationCreated`, `SupportMessageReceived`, `SupportConversationResolved`, `SupportSlaBreached` | Fase 2: assistenza (avvisi SLA come notifiche, D-036) |
+
+---
+
+## 4. API del widget di assistenza (Fase 2)
+
+Usate dal widget (pagina del Hub caricata in un **iframe** nella Piattaforma e nel sito). Le richieste partono dall'origine del Hub: niente CORS e niente cookie di terze parti. Autenticazione con `Authorization: Bearer <sessione del widget>`. Tutti i percorsi `404` con il modulo spento.
+
+| Metodo e percorso | Scopo | Requisito |
+|---|---|---|
+| `GET /api/support/v1/widget/status` | Aperto o chiuso (orari e festività), testo fuori orario | REQ-SUP-003 |
+| `POST /api/support/v1/widget/sessions/platform` | `{ token }` emesso dalla Piattaforma (§5) → sessione del widget per quel cliente (12 ore) | REQ-SUP-001 |
+| `POST /api/support/v1/widget/sessions/visitor` | `{ name, email, consent: true, consentTextVersion, website }` (`website` è il campo nascosto anti-bot) → sessione da visitatore (30 giorni, per ritrovare la chat) | REQ-SUP-016 |
+| `GET /api/support/v1/widget/conversations` | Le proprie conversazioni, anche chiuse (storico, D-093); mai note interne | REQ-SUP-014 |
+| `GET /api/support/v1/widget/conversations/{id}/messages?before=` | Messaggi visibili al cliente | REQ-SUP-014 |
+| `POST /api/support/v1/widget/conversations` | Nuova conversazione: `{ body, attachmentIds[], clientMessageId }`; fuori orario diventa ticket con risposta automatica (D-035) | REQ-SUP-003 |
+| `POST /api/support/v1/widget/conversations/{id}/messages` | `{ body, attachmentIds[], clientMessageId }`; su una conversazione chiusa crea un nuovo ticket collegato (D-096) | REQ-SUP-017 |
+| `POST /api/support/v1/widget/attachments`, `GET .../attachments/{id}` | Allegati del cliente (max 25 MB) e download dei propri | REQ-SUP-015 |
+| `POST /api/support/v1/widget/conversations/{id}/rating` | `{ score: 1..5, comment }`, una volta sola, solo se "Risolta" | REQ-SUP-011 |
+| SignalR `/hubs/widget` | `messageAdded`, `agentTyping`, `conversationUpdated` | REQ-SUP-002 |
+
+Limiti per indirizzo IP e per sessione (sessioni visitatore, messaggi, allegati); un errore `429` indica di riprovare più tardi.
+
+## 5. Piattaforma: presentazione del cliente collegato al widget (`ConsulensNew`)
+
+Da sviluppare nella Piattaforma insieme alle API di §2.
+
+1. `_Layout.cshtml` include il widget solo se `Modules:Support:Enabled` è attivo nel deploy **e** l'utente è `NORM_USER` (al posto dello script Tidio). Nell'istanza UNSIC il modulo resta spento (D-040).
+2. `GET /SupportWidget/Token` (stessa origine della Piattaforma, cookie di accesso del cliente, protetto da anti-CSRF tramite intestazione) restituisce `{ token, expiresAt }`.
+3. Il token è un **JWT firmato con chiave privata ES256** della Piattaforma: `iss = consulens-platform`, `aud = consulens-hub-support`, `sub = CodiceUtente`, `email`, `name`, `jti`, scadenza **2 minuti**. Il Hub conosce solo la chiave pubblica: non può creare token, e un'istanza white label senza quella chiave viene rifiutata.
+4. La pagina della Piattaforma passa il token all'iframe del Hub con `postMessage` verso l'origine esatta del Hub; l'iframe lo scambia con una sessione del widget (§4). Il Hub rifiuta token scaduti, già usati (`jti`, tabella `UsedPlatformTokens` in DATABASE_SCHEMA B.9), con emittente o destinatario diversi, o di clienti non presenti in `hub.Customers`.
+
+## 6. Email in ingresso e in uscita (Gmail API, D-097, D-100)
+
+| Aspetto | Regola |
+|---|---|
+| Autorizzazione | Per ogni casella, il Super Amministratore avvia l'autorizzazione Google e accede con l'account della casella; permessi `gmail.modify` e `gmail.send` di quella casella sola. Token cifrato (B.9) |
+| Lettura | Il Worker interroga ogni casella ogni **60 secondi** con l'elenco delle modifiche dall'ultimo `historyId`; ogni email letta una volta sola (`SupportInboundEmails`) |
+| Abbinamento | Risposta a un ticket esistente se le intestazioni `In-Reply-To`/`References` o il numero `[#1234]` nell'oggetto lo indicano; altrimenti nuovo ticket. Mittente abbinato a cliente o contatto per email, **non verificato** (l'indirizzo mittente si può falsificare) |
+| Contenuto | Il Hub conserva il testo dell'email (versione testo, o testo ricavato dall'HTML); l'originale completo è conservato come allegato scaricabile, controllato dall'antivirus come gli altri |
+| Esclusioni | Ignorate risposte automatiche (`Auto-Submitted`, "fuori sede", `mailer-daemon`) e email provenienti dalle caselle collegate stesse, per evitare cicli |
+| Invio | Dalla casella da cui è arrivato il ticket (o scelta dall'operatore), con oggetto `[#1234]` e intestazioni di risposta; coda `SupportOutboundEmails` con tentativi crescenti come §2; mai note interne |
+| Cliente non collegato (D-093) | Se il messaggio non risulta letto nel widget entro **2 minuti**, parte l'email con la risposta e il collegamento alla Piattaforma (o alla chat del sito per i visitatori) |
+

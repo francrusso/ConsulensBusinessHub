@@ -1,6 +1,6 @@
 # DATABASE_SCHEMA
 
-> Stato: **Fase 1 APPROVATA (D-082)**. Deriva da D-079 (viste + API), D-080 (requisiti Fase 1).
+> Stato: **Fase 1 APPROVATA (D-082)** · **Fase 2 (B.9) APPROVATA (D-104)**. Deriva da D-079 (viste + API), D-080 (requisiti Fase 1).
 > Identificatori in inglese (D-007). Fonte delle tabelle della Piattaforma: `ConsulensNew/Consulens/docs/db-schema/Consulens.md`.
 
 Il modello ha due parti:
@@ -124,7 +124,7 @@ Convenzioni: chiavi `uniqueidentifier` (sequenziali), `CreatedAt`/`UpdatedAt` UT
 | `CustomerContactLogs` | Id, CustomerId, StaffUserId, Reason (`FailedRenewal`, `Other`), Channel, Outcome, Notes, CreatedAt | "Registra contatto" (REQ-CLI-008) |
 
 ### B.4 Cronologia
-La cronologia della scheda è **composta in lettura** (nessuna tabella dedicata): note e contatti (B.3) + ordini e abbonamenti (A.5, A.6) + cambi commercialista (`AuditLog`) + pratiche (Fase 3) + conversazioni (Fase 2). Ordinamento per data, filtri per tipo.
+La cronologia della scheda è **composta in lettura** (nessuna tabella dedicata): note e contatti (B.3) + ordini e abbonamenti (A.5, A.6) + cambi commercialista (`AuditLog`) + pratiche (Fase 3) + conversazioni di assistenza (Fase 2, B.9). Ordinamento per data, filtri per tipo.
 
 ### B.5 Notifiche (D-072)
 | Tabella | Colonne principali | Note |
@@ -150,6 +150,50 @@ Generatori Fase 1: rinnovo fallito (controllo periodico su `hub.Subscriptions`),
 |---|---|
 | `IntegrationRuns` | esecuzioni di import/sincronizzazioni: inizio, fine, letti, scritti, scartati, errore (ripresa idempotente, D-078) |
 | `AppSettings` | impostazioni modificabili dal Super Amministratore (es. `Modules:Support:Enabled` resta in configurazione del deploy) |
+
+### B.9 Assistenza (Fase 2, REQ-SUP-001…018)
+Le tabelle sono create dalle migrazioni in ogni deploy, ma vengono lette e scritte solo se il modulo è attivo (`Modules:Support:Enabled`, D-040).
+
+**Conversazioni e messaggi**
+| Tabella | Colonne principali | Note |
+|---|---|---|
+| `SupportConversations` | Id (bigint), Number (unique, progressivo mostrato come `#1234`), Channel (`PlatformChat`, `WebsiteChat`, `Email`), Status (`New`, `Assigned`, `WaitingOnCustomer`, `Resolved`, `Closed`), CustomerId (null), ContactId (null), IdentityVerified, MailboxId (null), Subject, CategoryId, AssigneeStaffUserId, AssigneeMicroTeamId, PreviousConversationId, CreatedAt, FirstResponseAt, LastCustomerMessageAt, LastAgentMessageAt, ResolvedAt, AutoCloseAt, ClosedAt, Rating (1–5), RatingComment, RatedAt, Source (`Hub`, `Tidio`), ExternalId, Version | stati di D-096; `IdentityVerified` vero solo per la chat in Piattaforma (D-095); `PreviousConversationId` per il ticket aperto dopo la chiusura; `Source/ExternalId` per l'import Tidio (D-042) |
+| `SupportMessages` | Id (bigint), ConversationId, Kind (`Customer`, `Agent`, `InternalNote`, `System`), AuthorStaffUserId (null), Body (testo semplice, max 20.000), ClientMessageId, EmailMessageId, CreatedAt, EditedAt, DeletedAt, Source, ExternalId | `ClientMessageId` unique per conversazione: lo stesso invio ripetuto dal widget non crea doppioni; le note interne (`InternalNote`) non escono mai verso widget ed email (D-034) |
+| `SupportMessageMentions` | MessageId, StaffUserId | menzioni nelle note interne → notifica (come B.3) |
+| `SupportConversationEvents` | Id (bigint), ConversationId, At, Kind (`StatusChanged`, `Assigned`, `CategoryChanged`, `Linked`, `Merged`), FromValue, ToValue, StaffUserId | storia della conversazione; serve anche a calcolare gli SLA escludendo l'attesa del cliente (D-036, D-096) |
+| `SupportConversationTags` | ConversationId, TagId | |
+| `SupportConversationLinks` | ConversationId, TargetType (`Subscription`, `Order`, `Delegation`, `Invoice`, `F24`, `TaxReturn`, `Case`, `Opportunity`, `Task`), TargetId, Label | collegamenti di REQ-SUP-008; si possono scegliere solo i tipi per cui esiste una fonte (vedi API §1 Assistenza) |
+
+**Contatti e sessioni del widget**
+| Tabella | Colonne principali | Note |
+|---|---|---|
+| `SupportContacts` | Id, Email (normalizzata, unique), Name, CustomerId (null, collegamento non verificato), ConsentAt, ConsentTextVersion, Source (`Website`, `Email`, `Tidio`), CreatedAt | visitatori del sito e mittenti email; sono i lead di D-095, poi ripresi dal CRM (Fase 4) |
+| `SupportWidgetSessions` | Id, TokenHash (unique, SHA-256), Kind (`Customer`, `Visitor`), CustomerId, ContactId, CreatedAt, ExpiresAt, LastSeenAt, RevokedAt | sessione del widget: nel DB solo l'impronta del token, mai il token |
+| `UsedPlatformTokens` | Jti (chiave), ExpiresAt | ogni token della Piattaforma vale una sola volta; righe scadute eliminate dal Worker |
+
+**Allegati (D-094)**
+| Tabella | Colonne principali | Note |
+|---|---|---|
+| `SupportAttachments` | Id (uuid), ConversationId, MessageId (null finché non inviato), UploadedByKind (`Customer`, `Visitor`, `Staff`), UploadedBy, FileName, DeclaredContentType, SizeBytes, Sha256, StoragePath, ScanStatus (`Pending`, `Clean`, `Infected`, `Failed`), ScannedAt, UploadedAt | file su disco fuori dal sito e dal DB, nome interno casuale; scaricabile solo con `ScanStatus = Clean` |
+
+**Email (D-097, D-100)**
+| Tabella | Colonne principali | Note |
+|---|---|---|
+| `SupportMailboxes` | Id, Address (unique), DisplayName, IsActive, RefreshTokenProtected, AuthorizedAt, AuthorizedByStaffUserId, LastHistoryId, LastSyncAt, LastError | il token è cifrato con ASP.NET Data Protection (chiavi protette da DPAPI sul server), mai in chiaro |
+| `SupportInboundEmails` | MailboxId + GmailMessageId (chiave), ConversationId, ReceivedAt, Outcome (`Attached`, `NewConversation`, `IgnoredAutoReply`, `IgnoredLoop`, `Failed`) | ogni email letta una sola volta (ripresa idempotente) |
+| `SupportOutboundEmails` | Id, ConversationId, MessageId, MailboxId, ToAddress, IdempotencyKey (unique), Status, Attempts, NextAttemptAt, GmailMessageId, LastError | coda di invio scritta nella stessa transazione del messaggio, come `PlatformSyncOutbox` |
+
+**Configurazione (D-038)**
+| Tabella | Colonne principali | Note |
+|---|---|---|
+| `SupportCategories` | Id, Name (unique), DefaultTeamId, RouteToCustomerMicroTeam, SortOrder, IsActive, Version | 5 categorie iniziali di D-037; il default non è un vincolo |
+| `SupportTags` | Id, Name (unique), IsActive | |
+| `CannedResponses` | Id, Title, Body, CreatedByStaffUserId, UpdatedByStaffUserId, UpdatedAt, IsActive, Version | variabili `{nome}`, `{cognome}`, `{abbonamento}`, `{rinnovo}`, `{commercialista}` (D-102) |
+| `BusinessHours` | DayOfWeek, OpensAt, ClosesAt | lun–ven 9:00–17:30 (D-035) |
+| `Holidays` | Date (chiave), Name | |
+| `AppSettings` (B.8) | `Support:AutoCloseDays` = 7, `Support:Sla:*` (D-036), `Support:ConsentTextVersion` | |
+
+Le statistiche (D-039, REQ-SUP-011) si calcolano in lettura da conversazioni ed eventi: nessuna tabella di riepilogo finché i volumi lo permettono (D-098).
 
 ---
 

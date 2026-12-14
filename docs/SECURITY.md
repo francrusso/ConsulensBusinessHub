@@ -1,6 +1,6 @@
 # SECURITY
 
-> Stato: **Fase 1 APPROVATA (D-084)**. Deriva da D-023, D-024, D-025, D-061, D-062, D-077, D-079, D-082, D-083.
+> Stato: **Fase 1 APPROVATA (D-084)** · **Fase 2 (§11) APPROVATA (D-106)**. Deriva da D-023, D-024, D-025, D-061, D-062, D-077, D-079, D-082, D-083.
 > Perimetro: controlli del **Business Hub**. I problemi di sicurezza dei sistemi esistenti (OI-21, OI-22, OI-26, OI-30, OI-34) sono registrati come **rischi accettati** (D-062) e non sono pianificati qui; il Hub non li aggrava e non riusa quelle credenziali.
 
 ## 1. Dati trattati nella Fase 1
@@ -75,3 +75,49 @@ Mitigazioni minime per la Fase 1:
 ## Valori confermati (D-084)
 - Sessione 8 h, inattività 60 min.
 - Backup: perdita massima 24 h, ripristino entro 1 giorno lavorativo (da verificare con le procedure attuali).
+
+## 11. Assistenza (Fase 2)
+
+### 11.1 Dati nuovi
+| Categoria | Esempi | Classe |
+|---|---|---|
+| Conversazioni e email | testo dei messaggi, spesso con dati fiscali o di pagamento | Personale riservato |
+| Allegati | documenti fiscali, schermate, qualsiasi file (D-094) | Personale riservato, potenzialmente dannoso |
+| Contatti del sito | nome, email, consenso privacy | Personale |
+| Token delle caselle Gmail | accesso in lettura e invio a una casella | Segreto |
+
+### 11.2 Interruttore del modulo e white label (D-003, D-040, D-041)
+- `Modules:Support:Enabled` nel deploy, **spento di default**: senza, il menu non lo mostra, le API di §1 Assistenza e §4 rispondono `404`, SignalR rifiuta la connessione e il Worker non legge le caselle.
+- La Piattaforma mostra il widget solo con il proprio interruttore attivo e solo ai clienti `NORM_USER`; il Hub accetta solo token firmati con la chiave della Piattaforma Consulens (API §5): un'istanza white label non può aprire sessioni.
+
+### 11.3 Widget e sessioni
+- Il widget è una pagina del Hub in iframe: il codice della Piattaforma e del sito non può leggere la conversazione, e il Hub non esegue codice di quelle pagine.
+- `frame-ancestors` del solo widget limitato alle origini configurate (`https://app2.consulens.online`, `https://consulens.online`); il resto del Hub resta `frame-ancestors 'none'`.
+- Il token della Piattaforma vale **2 minuti e una volta sola**, firmato ES256 con chiave privata che resta nella Piattaforma; il Hub ha solo la chiave pubblica.
+- Sessione del widget: token casuale di 256 bit, nel DB solo l'impronta; **12 ore** per il cliente della Piattaforma, **30 giorni** per il visitatore del sito; revocabile. Un cliente vede solo le proprie conversazioni; un visitatore solo quelle della propria sessione (un altro dispositivo con la stessa email non vede lo storico: l'email non è verificata).
+- Visitatori ed email: l'abbinamento a un cliente per indirizzo email **non è un'identità verificata**; il widget non mostra mai dati della scheda cliente e l'operatore vede l'indicazione "identità non verificata".
+- Anti-spam senza servizi esterni (D-095): campo nascosto anti-bot, limiti per indirizzo IP (es. 5 nuove sessioni e 30 messaggi ogni 10 minuti), dimensione massima dei messaggi; i limiti sono configurabili.
+
+### 11.4 Allegati (D-094)
+- Massimo **25 MB** per file; nome interno casuale, salvati fuori dalla cartella del sito e fuori dal DB, con permessi NTFS solo per le identità dei due servizi del Hub.
+- **Controllo antivirus con Microsoft Defender** già presente su Windows Server (nessuna licenza aggiuntiva) prima che il file sia scaricabile; file infetti restano bloccati e segnalati.
+- Download sempre come file (`Content-Disposition: attachment`, `X-Content-Type-Options: nosniff`, tipo `application/octet-stream`); anteprima solo per immagini verificate (PNG, JPEG, GIF, WebP) generate dal Hub. Mai HTML, SVG o PDF aperti nel browser del Hub.
+- Ogni download registrato nel registro accessi (D-025).
+
+### 11.5 Messaggi ed email
+- Messaggi mostrati sempre come **testo** (niente HTML eseguibile), sia nel Hub sia nel widget; i link sono resi cliccabili dal Hub con `rel="noopener noreferrer"`.
+- Email HTML ridotte a testo lato server; l'originale si conserva come allegato, soggetto alle regole di §11.4.
+- **Note interne mai fuori dal Hub**: widget, email, statistiche per il cliente ed esportazioni le escludono; test automatico dedicato (criterio di accettazione di REQ-SUP-005).
+- Cicli di email evitati (API §6 Esclusioni); limite di invii per destinatario.
+
+### 11.6 Caselle Gmail (D-097, D-100)
+- Autorizzazione per singola casella con l'account della casella; nessuna delega a livello di dominio.
+- Token di aggiornamento cifrato con ASP.NET Data Protection (chiavi protette da DPAPI della macchina e dell'identità del servizio); revocabile dalla console Google o scollegando la casella nel Hub.
+- Collegare, scollegare o riautorizzare una casella: solo Super Amministratore, con audit.
+
+### 11.7 GDPR
+- Base giuridica: esecuzione del contratto per i clienti; per i visitatori del sito, risposta alla richiesta e consenso privacy raccolto prima del primo messaggio, con versione del testo (D-095).
+- Conservazione di conversazioni, allegati e contatti secondo la politica esistente (D-069), compreso lo storico importato da Tidio (D-042).
+- Fornitori esterni nuovi: nessuno. Google (Gmail API) è già fornitore; Tidio resta fino alla dismissione e per l'import dello storico (un mese di piano Plus, D-028).
+- Registro dei trattamenti da aggiornare con l'assistenza nel Hub (a cura del titolare).
+

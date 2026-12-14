@@ -788,3 +788,105 @@ Vedi `OPEN_ISSUES.md` (OI-01 … OI-16).
 - Gli elenchi di personale, team e micro team restano leggibili da tutti anche se si toglie `organization.manage` (servono per menzioni e assegnazioni): il permesso protegge solo le modifiche.
 - Una modifica ai permessi vale per tutti entro un minuto (i permessi di ogni persona sono riletti al massimo una volta al minuto).
 - Fuori da questo intervento: assegnare ruoli alle persone dall'interfaccia e creare nuovi ruoli; si aggiungono quando si deciderà di restringere.
+
+### D-092 — Arrivo delle nuove chat e ticket: coda condivisa
+- Stato: CONFERMATO
+- Data: 2026-12-14
+- Decisione: le nuove chat e i nuovi ticket entrano in una **coda condivisa** visibile a tutto il team Marketing e Supporto; chi risponde per primo (o se la assegna) la prende in carico. Nessuna assegnazione automatica a rotazione.
+- Conseguenze (PROPOSTA AI): la coda mostra in evidenza chi l'ha già presa in carico, per evitare risposte doppie (caso limite brief §12); l'assegnazione resta modificabile da chiunque (D-038).
+
+### D-093 — Risposte al cliente non presente: email e storico in Piattaforma
+- Stato: CONFERMATO
+- Data: 2026-12-14
+- Decisione: se il cliente non è collegato quando arriva una risposta, riceve un'**email con la risposta**; rientrando in Piattaforma trova nella chat **tutte le sue conversazioni e i ticket passati**.
+- Conseguenze (PROPOSTA AI): l'email parte dalla casella `assistenza@` (D-031) e una risposta del cliente a quell'email continua lo stesso ticket; le note interne non compaiono mai né nello storico né nelle email (D-034).
+
+### D-094 — Allegati in chat e ticket
+- Stato: CONFERMATO (tipi di file) · limiti e controlli: PROPOSTA AI
+- Data: 2026-12-14
+- Decisione: clienti e operatori possono allegare **qualsiasi tipo di file** a chat e ticket.
+- Tutele proposte (necessarie perché i file arrivano anche da visitatori anonimi del sito):
+  - dimensione massima **25 MB** per file (come Gmail, così un allegato email entra sempre);
+  - **controllo antivirus** prima che il file sia disponibile; un file infetto resta bloccato e l'operatore vede l'avviso;
+  - i file si **scaricano soltanto**, non si aprono nel browser del Hub (le immagini sì, come anteprima);
+  - ogni download va nel registro accessi (D-025);
+  - file conservati fuori dal database e fuori dalla cartella del sito, con la politica di conservazione di D-069.
+
+### D-095 — Chat del sito pubblico: dati richiesti prima del primo messaggio
+- Stato: CONFERMATO
+- Data: 2026-12-14
+- Decisione: sul sito pubblico il widget chiede **nome, email e consenso privacy prima del primo messaggio**. Ogni chat diventa un lead (D-035) e si può sempre rispondere anche via email (D-093).
+- Conseguenze (PROPOSTA AI): se l'email appartiene a un cliente della Piattaforma, la chat viene collegata alla sua scheda ma l'identità non è considerata verificata (nessun dato del cliente mostrato nel widget); protezione anti-spam con limite di richieste per indirizzo IP e campo nascosto anti-bot, senza CAPTCHA di terze parti.
+
+### D-096 — Stati e chiusura di conversazioni e ticket
+- Stato: CONFERMATO
+- Data: 2026-12-14
+- Decisione:
+  - l'operatore segna la conversazione **"Risolta"**;
+  - se il cliente non scrive entro **7 giorni**, si **chiude automaticamente**;
+  - un messaggio del cliente prima della chiusura la **riapre**;
+  - dopo la chiusura un nuovo messaggio apre un **nuovo ticket collegato** al precedente.
+- Stati (PROPOSTA AI): **Nuovo** (in coda, D-092) → **In carico** → **In attesa del cliente** (l'ultima risposta è dell'operatore; sospende gli SLA) → **Risolto** → **Chiuso**. La valutazione facoltativa (D-039) si chiede quando diventa "Risolto". I 7 giorni sono configurabili dal Super Amministratore (D-038).
+
+### D-097 — Casella `assistenza@`: utente Workspace con licenza
+- Stato: CONFERMATO (fatto) · modalità di accesso: PROPOSTA AI
+- Data: 2026-12-14
+- Fatto: `assistenza@consulens.online` è un **utente Google Workspace con licenza** (casella Gmail propria).
+- Proposta di accesso: il Hub legge e invia tramite Gmail API con **autorizzazione OAuth data una sola volta dall'account `assistenza@`** (permessi: lettura e invio della sola casella), token conservato nei segreti del server. Si evita la "delega a livello di dominio" di un account di servizio, che permetterebbe di agire su qualsiasi casella del dominio.
+- Passaggio da Tidio (D-031): inoltro a Tidio attivo in parallelo per un periodo di doppia ricezione, poi disattivato.
+
+### D-098 — Volumi dell'assistenza
+- Stato: CONFERMATO (stima dell'utente)
+- Data: 2026-12-14
+- Fatto: arrivano **300–1.000 conversazioni al mese** in totale (chat, ticket, email ad `assistenza@`), cioè 15–50 per giorno lavorativo. Numero di operatori contemporanei: da fornire.
+- Conseguenza (PROPOSTA AI): volumi gestibili dal monolite con SignalR su IIS, senza componenti aggiuntivi (D-060); la coda condivisa (D-092) resta adatta a questi numeri.
+
+### D-099 — Operatori dell'assistenza e avvisi di nuova chat
+- Stato: CONFERMATO
+- Data: 2026-12-14
+- Fatto: lavorano contemporaneamente sull'assistenza **1–2 operatori**.
+- Decisione: all'arrivo di una nuova chat, **suono** nella pagina del Hub e **notifica del browser** anche se la scheda non è in primo piano (il browser chiede il permesso una volta).
+- Conseguenza (PROPOSTA AI): con 1–2 operatori la coda condivisa (D-092) non richiede regole di bilanciamento; fuori orario o senza operatori collegati vale D-035.
+
+### D-100 — Più caselle email per i ticket
+- Stato: CONFERMATO
+- Data: 2026-12-14
+- Fatto: oltre ad `assistenza@`, Tidio ha un **proprio indirizzo email** per i ticket, usato come canale separato.
+- Decisione: il Hub collega **tutte le caselle Workspace che si vogliono usare per i ticket**, configurabili dal Super Amministratore (D-038). Ogni ticket risponde dalla casella da cui è arrivato.
+- Conseguenze (PROPOSTA AI): ogni casella si autorizza una volta, come `assistenza@` (D-097). L'indirizzo di Tidio non è una casella Workspace e non si può collegare: prima di spegnere Tidio va sostituito ovunque compaia con una casella Workspace (nuova o esistente) e le email ancora in arrivo a Tidio vanno inoltrate finché il piano è attivo.
+
+### D-101 — Valutazione dell'assistenza: da 1 a 5
+- Stato: CONFERMATO
+- Data: 2026-12-14
+- Decisione: quando la conversazione diventa "Risolta" (D-096) il cliente può dare un voto **da 1 a 5**, facoltativo, con commento facoltativo. Il voto entra nelle statistiche (D-039).
+
+### D-102 — Risposte predefinite
+- Stato: CONFERMATO
+- Data: 2026-12-14
+- Decisione: **tutti gli operatori** creano e modificano le risposte predefinite (coerente con D-038); ogni modifica va nel registro delle modifiche.
+- Variabili disponibili: **nome e cognome** del cliente, **abbonamento** (piano e rinnovo, disponibili dopo D-081), **commercialista** del micro team. Se un dato manca, l'operatore vede l'avviso prima di inviare (PROPOSTA AI).
+
+### D-103 — Approvazione dei requisiti della Fase 2 (Customer Care)
+- Stato: **CONFERMATO**
+- Data: 2026-12-14
+- Decisione: approvati i requisiti della Fase 2 in `REQUIREMENTS.md`: **REQ-SUP-001…018**, comprese le proposte di D-092…D-102 (limiti e controlli sugli allegati, anti-spam senza CAPTCHA di terze parti, stati della conversazione, accesso alle caselle autorizzato per singola casella, avviso per variabili mancanti).
+- Conseguenze: prima del codice si completano per la Fase 2 `DATABASE_SCHEMA.md`, `API_SPECIFICATION.md` (compreso il modo in cui la Piattaforma presenta al Hub il cliente collegato) e `SECURITY.md`, ciascuno da approvare. Le modifiche successive ai requisiti passano da una nuova decisione.
+
+### D-104 — Approvazione del modello dati della Fase 2
+- Stato: **CONFERMATO**
+- Data: 2026-12-14
+- Decisione: approvato `DATABASE_SCHEMA.md` §B.9 (assistenza): conversazioni, messaggi e note interne, eventi, tag e collegamenti, contatti e sessioni del widget, allegati con esito antivirus, caselle email con coda di invio, configurazione (categorie, risposte predefinite, orari, festività).
+
+### D-105 — Approvazione delle API della Fase 2
+- Stato: **CONFERMATO**
+- Data: 2026-12-14
+- Decisione: approvate le sezioni di `API_SPECIFICATION.md` per l'assistenza: API per gli operatori (§1 Assistenza), API del widget in iframe (§4), token firmato ES256 dalla Piattaforma valido 2 minuti e una sola volta (§5), lettura e invio email via Gmail API (§6).
+- Rinvii approvati: "crea attività dal ticket" (REQ-SUP-006) con il modulo attività della Fase 3; collegamenti di REQ-SUP-008 limitati nella Fase 2 ad abbonamento, ordine (dopo D-081) e delega, gli altri con nuove viste `hub.*` da concordare con il DBA o con le Fasi 3–4.
+- Conseguenze: nella Piattaforma vanno sviluppati il widget nel layout al posto di Tidio e `GET /SupportWidget/Token` (§5), insieme alle API di D-079 e a D-081.
+
+### D-106 — Approvazione della sicurezza della Fase 2
+- Stato: **CONFERMATO**
+- Data: 2026-12-14
+- Decisione: approvato `SECURITY.md` §11: modulo spento di default, widget isolato in iframe, sessioni del widget (12 ore cliente, 30 giorni visitatore), allegati con Microsoft Defender e solo download, messaggi come testo, note interne mai fuori dal Hub, token delle caselle cifrati, anti-spam senza servizi esterni.
+- Conseguenze: documenti di analisi della Fase 2 completi (D-103…D-106): lo sviluppo della Fase 2 è sbloccato. Librerie nuove (es. client Gmail API) da confermare con licenza all'avvio dello sviluppo.
+
