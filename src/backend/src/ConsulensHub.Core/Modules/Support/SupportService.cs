@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using ConsulensHub.Core.Common;
 using System.Diagnostics;
 using ConsulensHub.Core.Modules.Audit;
@@ -15,7 +16,8 @@ namespace ConsulensHub.Core.Modules.Support;
 /// Every change is audited and pushed in real time after saving.
 /// </summary>
 public sealed class SupportService(HubDbContext db, AuditTrail audit, NotificationService notifications, ISupportRealtime realtime,
-    SupportSettingsService settings, AttachmentService attachments, OutboundEmailService emails, TimeProvider clock, PlatformDbContext? platform = null)
+    SupportSettingsService settings, AttachmentService attachments, OutboundEmailService emails, TimeProvider clock, IServiceProvider services,
+    PlatformDbContext? platform = null)
 {
     private const int PreviewLength = 140;
 
@@ -80,8 +82,11 @@ public sealed class SupportService(HubDbContext db, AuditTrail audit, Notificati
 
     // ---------- Links (REQ-SUP-008, D-110) ----------
 
-    /// <summary>Types that can be linked today: those with a source. Subscription and order wait for D-081.</summary>
-    public static readonly IReadOnlySet<LinkTargetType> AvailableLinkTypes = new HashSet<LinkTargetType> { LinkTargetType.Delegation };
+    /// <summary>Types that can be linked today: those with a source. Subscription and order wait for D-081; cases from Phase 3 (REQ-PRA-010).</summary>
+    public static readonly IReadOnlySet<LinkTargetType> AvailableLinkTypes = new HashSet<LinkTargetType> { LinkTargetType.Delegation, LinkTargetType.Case };
+
+    /// <summary>Cases need the Platform views too: resolved only when a case is linked.</summary>
+    private Cases.CaseService CaseService() => services.GetRequiredService<Cases.CaseService>();
 
     /// <summary>
     /// The delegations of the customer linked to the conversation. They are tax data: reading them is recorded in the access log
@@ -95,6 +100,10 @@ public sealed class SupportService(HubDbContext db, AuditTrail audit, Notificati
         if (conversation.CustomerId is not { } customerId) return [];
         var linked = (await db.Set<SupportConversationLink>().AsNoTracking().Where(l => l.ConversationId == id && l.TargetType == type)
             .Select(l => l.TargetId).ToListAsync(ct)).ToHashSet();
+        if (type == LinkTargetType.Case)
+            return (await CaseService().LinkCandidatesAsync(customerId, ct))
+                .Select(c => new LinkOption(type, c.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), c.Label, c.IsOpen,
+                    linked.Contains(c.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)))).ToList();
         var delegations = await Platform().Delegations.Where(d => d.CustomerId == customerId).ToListAsync(ct);
         db.AccessLog.Add(AccessLogEntry.Create(clock.GetUtcNow(), me, customerId, "Delegations", Activity.Current?.TraceId.ToString()));
         await db.SaveChangesAsync(ct);
@@ -107,19 +116,33 @@ public sealed class SupportService(HubDbContext db, AuditTrail audit, Notificati
     {
         var conversation = await LoadAsync(id, ct);
         EnsureLinkable(type);
+        var what = type == LinkTargetType.Case ? "pratiche" : "deleghe";
         if (conversation.CustomerId is not { } customerId)
-            throw HubException.Validation("La conversazione non è collegata a un cliente: non ci sono deleghe da collegare.");
-        if (!int.TryParse(targetId, out var delegationId)) throw HubException.Validation("Delega non valida.");
-        var delegation = await Platform().Delegations.SingleOrDefaultAsync(d => d.CustomerId == customerId && d.DelegationId == delegationId, ct)
-                         ?? throw HubException.Validation("La delega non esiste o non è di questo cliente.");
-        var key = delegationId.ToString();
+            throw HubException.Validation($"La conversazione non è collegata a un cliente: non ci sono {what} da collegare.");
+        string key, label;
+        if (type == LinkTargetType.Case)
+        {
+            if (!long.TryParse(targetId, out var caseId)) throw HubException.Validation("Pratica non valida.");
+            label = await CaseService().LinkLabelAsync(caseId, customerId, ct) ?? throw HubException.Validation("La pratica non esiste o non è di questo cliente.");
+            key = caseId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        else
+        {
+            if (!int.TryParse(targetId, out var delegationId)) throw HubException.Validation("Delega non valida.");
+            var delegation = await Platform().Delegations.SingleOrDefaultAsync(d => d.CustomerId == customerId && d.DelegationId == delegationId, ct)
+                             ?? throw HubException.Validation("La delega non esiste o non è di questo cliente.");
+            key = delegationId.ToString();
+            label = DelegationLabel(delegation);
+        }
+        var already = type == LinkTargetType.Case ? "La pratica è già collegata." : "La delega è già collegata.";
         if (await db.Set<SupportConversationLink>().AnyAsync(l => l.ConversationId == id && l.TargetType == type && l.TargetId == key, ct))
-            throw HubException.Conflict("La delega è già collegata.");
+            throw HubException.Conflict(already);
         if (await db.Set<SupportConversationLink>().CountAsync(l => l.ConversationId == id, ct) >= 20)
             throw HubException.Validation("Al massimo 20 collegamenti per conversazione.");
 
-        var link = SupportConversationLink.Create(id, type, key, DelegationLabel(delegation), me, clock.GetUtcNow());
+        var link = SupportConversationLink.Create(id, type, key, label, me, clock.GetUtcNow());
         db.Set<SupportConversationLink>().Add(link);
+        if (type == LinkTargetType.Case) CaseService().RecordTicketLink(long.Parse(key, System.Globalization.CultureInfo.InvariantCulture), id, true, me);
         Event(conversation, ConversationEventKind.LinkAdded, null, link.Label, me);
         audit.Record(me, "support.link_added", "SupportConversation", id, after: new { link.TargetType, link.TargetId, link.Label });
         try
@@ -128,7 +151,7 @@ public sealed class SupportService(HubDbContext db, AuditTrail audit, Notificati
         }
         catch (DbUpdateException)
         {
-            throw HubException.Conflict("La delega è già collegata.");
+            throw HubException.Conflict(already);
         }
         await ChangedAsync(conversation, ct);
         return (await LinksAsync(id, ct)).Single(l => l.Id == link.Id);
@@ -140,6 +163,8 @@ public sealed class SupportService(HubDbContext db, AuditTrail audit, Notificati
         var link = await db.Set<SupportConversationLink>().SingleOrDefaultAsync(l => l.Id == linkId && l.ConversationId == id, ct)
                    ?? throw HubException.NotFound("Collegamento");
         db.Set<SupportConversationLink>().Remove(link);
+        if (link.TargetType == LinkTargetType.Case && long.TryParse(link.TargetId, out var linkedCase))
+            CaseService().RecordTicketLink(linkedCase, id, false, me);
         Event(conversation, ConversationEventKind.LinkRemoved, link.Label, null, me);
         audit.Record(me, "support.link_removed", "SupportConversation", id, new { link.TargetType, link.TargetId, link.Label });
         await db.SaveChangesAsync(ct);
@@ -156,7 +181,7 @@ public sealed class SupportService(HubDbContext db, AuditTrail audit, Notificati
     private static void EnsureLinkable(LinkTargetType type)
     {
         if (!AvailableLinkTypes.Contains(type))
-            throw HubException.Validation("Questo tipo di collegamento non è ancora disponibile: oggi si possono collegare solo le deleghe.");
+            throw HubException.Validation("Questo tipo di collegamento non è ancora disponibile: oggi si possono collegare deleghe e pratiche.");
     }
 
     private PlatformDbContext Platform() =>

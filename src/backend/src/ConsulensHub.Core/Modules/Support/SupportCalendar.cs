@@ -29,6 +29,9 @@ public sealed class SupportCalendar
         return time >= h.Opens && time < h.Closes;
     }
 
+    /// <summary>A day with office hours that is not a holiday.</summary>
+    public bool IsWorkingDay(DateOnly day) => !_holidays.Contains(day) && _hours.ContainsKey(day.DayOfWeek);
+
     /// <summary>Minutes of office time between two instants (0 if <paramref name="to"/> is not after <paramref name="from"/>).</summary>
     public double WorkingMinutes(DateTimeOffset from, DateTimeOffset to)
     {

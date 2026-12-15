@@ -15,6 +15,8 @@ builder.Services.AddHostedService<PlatformSyncWorker>();
 builder.Services.AddHostedService<SupportAutoCloser>();
 builder.Services.AddHostedService<SupportSlaMonitor>();
 builder.Services.AddHostedService<SupportEmailWorker>();
+builder.Services.AddHostedService<CaseOrderWorker>();
+builder.Services.AddHostedService<CaseMonitor>();
 
 var host = builder.Build();
 host.Run();

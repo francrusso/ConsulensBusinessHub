@@ -43,15 +43,46 @@ Criteri di accettazione (estratto):
 | REQ-HUB-002 | Ricerca globale (Ctrl K) per nome, email, telefono, codice fiscale, P.IVA, numero ordine; risultati raggruppati per tipo, filtrabili, navigabili da tastiera | D-030 |
 | REQ-HUB-003 | Centro notifiche: Tutte / Non lette / Menzioni, segna come lette, preferenze per canale (Hub, email) | D-030, D-072 |
 
-## PRA — Pratiche servizi plus
+## PRA — Pratiche (Fase 3) · APPROVATO (D-117)
+
+Perimetro (D-114): tipi di pratica **Servizio plus** e **Dichiarazione dei redditi**; credito d'imposta escluso. Priorità: dichiarazione online entro fine marzo 2027 (D-116).
+Legenda: requisiti con fonte "D-…" = confermati; "PROPOSTA AI" = da confermare con l'approvazione.
 
 | ID | Requisito | Fonte |
 |---|---|---|
-| REQ-PRA-001 | Pratica creata automaticamente dall'ordine WooCommerce di un servizio plus; tipo di servizio dal prodotto | D-011, D-013 |
-| REQ-PRA-002 | Tipi di pratica configurabili, ciascuno con le proprie fasi (Servizio plus: Presa in carico → In lavorazione → Evasa; Dichiarazione dei redditi: 6 fasi; altri) | D-013, D-053 |
-| REQ-PRA-003 | Assegnata al micro team del cliente; responsabile = commercialista | D-014, D-020 |
-| REQ-PRA-004 | Al cambio di commercialista le pratiche aperte passano al nuovo micro team; le evase restano | D-017 |
-| REQ-PRA-005 | Avvisi SLA: presa in carico entro 2 gg lavorativi; ferma nella stessa fase oltre 10 gg lavorativi | D-036 |
+| REQ-PRA-001 | Pratica "Servizio plus" creata automaticamente da ogni riga d'ordine WooCommerce **pagata** di un prodotto servizio plus; il servizio viene dal prodotto. Abbinamento prodotto → servizio configurabile nel Hub; una riga d'ordine crea una sola pratica anche se letta più volte | D-011, D-013 · abbinamento e idempotenza: PROPOSTA AI |
+| REQ-PRA-002 | Tipi di pratica configurabili dal Super Amministratore, ciascuno con le proprie fasi ordinate: Servizio plus (Presa in carico → In lavorazione → Evasa), Dichiarazione dei redditi (Questionario firmato → Delega firmata → Precompilata richiesta → Precompilata scaricata → Dichiarazione in lavorazione → Evasa). Ogni fase può essere segnata "in attesa del cliente" (sospende gli avvisi di pratica ferma) | D-013, D-053, D-116 · fase "in attesa del cliente": PROPOSTA AI |
+| REQ-PRA-003 | Pratica assegnata al micro team del cliente; responsabile = commercialista; chiunque del micro team può lavorarla. Riassegnazione manuale ad altro micro team, registrata | D-014, D-020 |
+| REQ-PRA-004 | Al cambio di commercialista le pratiche aperte passano al nuovo micro team, le evase restano; notifica al nuovo micro team con l'elenco, voce nello storico della pratica e nel registro modifiche | D-017 |
+| REQ-PRA-005 | Avvisi SLA in orario lavorativo, non bloccanti: presa in carico (uscita dalla prima fase interna) entro 2 gg lavorativi; ferma nella stessa fase oltre 10 gg lavorativi. Avviso al micro team, evidenza in bacheca e in dashboard | D-036 |
+| REQ-PRA-006 | Dichiarazione dei redditi: la pratica nasce dall'**evento della Piattaforma "questionario firmato"** (dichiarazione compresa nell'abbonamento) o dall'**ordine pagato** (acquisto a parte); gli eventi della Piattaforma sul lato cliente (questionario, delega, documenti) fanno avanzare le fasi corrispondenti; il Hub comunica alla Piattaforma lo stato di lavorazione da mostrare al cliente. Eventi idempotenti | D-115, D-116 |
+| REQ-PRA-007 | Creazione manuale di una pratica (cliente, tipo, servizio) per i casi non automatici; voce nello storico "creata a mano da …" | PROPOSTA AI |
+| REQ-PRA-008 | Dettaglio pratica: fasi con avanzamento, attività collegate, note interne con menzioni e notifiche, allegati (regole di D-094/D-111), collegamenti a ticket e ordine, storico completo. La pratica compare nella scheda cliente (pratiche aperte e cronologia) e nella ricerca globale | D-011, D-026, REQ-CLI-004/005 |
+| REQ-PRA-009 | Pagina Pratiche: bacheca per fasi con scelta del tipo, filtri (micro team, responsabile, solo le mie, servizio, in ritardo) ed elenco ordinabile; spostamento di fase con conferma, anche all'indietro | PROPOSTA AI |
+| REQ-PRA-010 | Collegamento ticket ↔ pratica dalla conversazione di assistenza (completa REQ-SUP-008) | D-037, D-105 |
+| REQ-PRA-011 | Migrazione da ActiveCampaign: le offerte **aperte** della pipeline SERVIZI PLUS (e della sua copia di micro team) diventano pratiche nella fase corrispondente, con le note come prima nota; le offerte chiuse restano nell'archivio esportato. Import idempotente con rapporto | D-053 · regola: PROPOSTA AI |
+
+## ATT — Attività operative (Fase 3) · APPROVATO (D-117)
+
+Primo rilascio delle attività (D-045): solo attività di lavoro collegate a clienti, pratiche e ticket. ClickUp resta attivo fino alla Fase 5.
+
+| ID | Requisito | Fonte |
+|---|---|---|
+| REQ-ATT-001 | Attività con titolo, descrizione, scadenza (data, ora facoltativa), assegnatario (persona o micro team), **cliente strutturato** (ricerca per nome, email, CF, P.IVA) e collegamento facoltativo a una pratica o a un ticket | D-034, D-047 |
+| REQ-ATT-002 | Stati Da fare → In corso → Fatta; checklist interna; riapertura possibile | D-045 · stati: PROPOSTA AI |
+| REQ-ATT-003 | Creazione da ticket e da pratica, ereditando cliente e collegamento; l'attività compare nella scheda cliente, nella pratica e nel ticket | D-034, D-047 |
+| REQ-ATT-004 | Pagina Attività con viste Elenco (raggruppato: in ritardo, oggi, questa settimana, più avanti), Bacheca per stato e Calendario settimanale; filtri per assegnatario, micro team, cliente; vista predefinita "assegnate a me e al mio micro team" | D-045 · viste della Fase 3: PROPOSTA AI |
+| REQ-ATT-005 | Commenti con menzioni e allegati sull'attività | D-045 |
+| REQ-ATT-006 | Notifiche (Hub ed email secondo le preferenze, D-072): assegnazione, menzione, scadenza il giorno stesso e ritardo | D-072 · eventi: PROPOSTA AI |
+| REQ-ATT-007 | Dashboard: riquadro "Il mio lavoro di oggi" con attività, pratiche e conversazioni assegnate a me o al mio micro team | PROPOSTA AI |
+
+Esclusi dalla Fase 3 (arrivano in Fase 5, D-045): spazi, cartelle e liste, Gantt, dipendenze, ricorrenze, tracciamento tempo, campi personalizzati, chat interna, migrazione dei task ClickUp. Esclusa: creazione massiva (D-049).
+
+Criteri di accettazione (estratto, PROPOSTA AI):
+- Lo stesso ordine WooCommerce letto due volte, o lo stesso evento della Piattaforma ricevuto due volte, non crea pratiche doppie (test automatico).
+- Cambiando commercialista a un cliente, le sue pratiche aperte passano al nuovo micro team e quelle evase no (test automatico).
+- Una pratica nella prima fase da 3 giorni lavorativi genera un solo avviso al micro team.
+- Un'attività creata da un ticket ha già cliente e collegamento compilati.
 
 ## SUP — Customer Care
 

@@ -38,6 +38,7 @@ public sealed class PlatformSyncDispatcher(HubDbContext db, NotificationService 
     TimeProvider clock, ILogger<PlatformSyncDispatcher> logger)
 {
     public const string ApiPrefix = "/api/hub/v1";
+    public const string CaseStatusChanged = "CaseStatusChanged";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     /// <summary>Sends the messages that are due. Returns how many were handled (sent, retried or failed).</summary>
@@ -106,12 +107,22 @@ public sealed class PlatformSyncDispatcher(HubDbContext db, NotificationService 
     internal static HttpRequestMessage BuildRequest(PlatformApiOptions o, PlatformSyncMessage message)
     {
         var payload = JsonNode.Parse(message.PayloadJson)?.AsObject() ?? throw new InvalidOperationException("payload vuoto");
-        var microTeamId = payload["microTeamId"]?.GetValue<Guid>() ?? throw new InvalidOperationException("microTeamId mancante");
+        Guid MicroTeamId() => payload["microTeamId"]?.GetValue<Guid>() ?? throw new InvalidOperationException("microTeamId mancante");
         var baseUrl = o.BaseUrl!.TrimEnd('/');
         HttpRequestMessage request;
         switch (message.Kind)
         {
+            case CaseStatusChanged:
+                // State of the tax return shown to the customer (API §2, D-116).
+                var customerId = payload["customerId"]?.GetValue<int>() ?? throw new InvalidOperationException("customerId mancante");
+                var taxYear = payload["taxYear"]?.GetValue<int>() ?? throw new InvalidOperationException("taxYear mancante");
+                request = new HttpRequestMessage(HttpMethod.Put, $"{baseUrl}{ApiPrefix}/tax-returns/{customerId}/{taxYear}")
+                {
+                    Content = new StringContent(payload.ToJsonString(Json), Encoding.UTF8, "application/json"),
+                };
+                break;
             case "MicroTeamChanged":
+                var microTeamId = MicroTeamId();
                 payload.Remove("microTeamId");
                 request = new HttpRequestMessage(HttpMethod.Put, $"{baseUrl}{ApiPrefix}/micro-teams/{microTeamId}")
                 {
@@ -121,7 +132,7 @@ public sealed class PlatformSyncDispatcher(HubDbContext db, NotificationService 
             case "MicroTeamMemberRevoked":
                 var email = payload["email"]?.GetValue<string>() ?? throw new InvalidOperationException("email mancante");
                 request = new HttpRequestMessage(HttpMethod.Delete,
-                    $"{baseUrl}{ApiPrefix}/micro-teams/{microTeamId}/members/{Uri.EscapeDataString(email)}");
+                    $"{baseUrl}{ApiPrefix}/micro-teams/{MicroTeamId()}/members/{Uri.EscapeDataString(email)}");
                 break;
             default:
                 throw new InvalidOperationException($"tipo sconosciuto {message.Kind}");
@@ -152,11 +163,17 @@ public sealed class PlatformSyncDispatcher(HubDbContext db, NotificationService 
         logger.LogError("Platform sync {Kind} {Id} failed permanently: {Error}", message.Kind, message.Id, error);
         message.MarkFailed(error);
         var admins = await db.StaffUsers.Where(s => s.IsActive && s.IsSuperAdmin).Select(s => s.Id).ToListAsync(ct);
-        var what = message.Kind == "MicroTeamMemberRevoked" ? "la revoca di un tax analyst" : "una modifica a un micro team";
+        var what = message.Kind switch
+        {
+            "MicroTeamMemberRevoked" => "la revoca di un tax analyst",
+            CaseStatusChanged => "lo stato di una dichiarazione dei redditi",
+            _ => "una modifica a un micro team",
+        };
+        var link = message.Kind == CaseStatusChanged ? "/pratiche" : "/amministrazione/micro-team";
         foreach (var admin in admins)
         {
             await notifications.NotifyAsync(admin, NotificationKind.MicroTeamSyncError,
-                $"La Piattaforma non ha ricevuto {what}", error, "/amministrazione/micro-team", null, null,
+                $"La Piattaforma non ha ricevuto {what}", error, link, null, null,
                 $"sync-failed:{message.Id}:{admin}", ct);
         }
     }

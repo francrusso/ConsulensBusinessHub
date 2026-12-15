@@ -1,6 +1,6 @@
 # API_SPECIFICATION
 
-> Stato: **Fase 1 APPROVATA (D-083)** · **Fase 2 (§1 Assistenza, §4, §5, §6) APPROVATA (D-105)**. Deriva da D-079 (viste + API), D-080 (requisiti), D-082 (modello dati).
+> Stato: **Fase 1 APPROVATA (D-083)** · **Fase 2 (§1 Assistenza, §4, §5, §6) APPROVATA (D-105)** · **Fase 3 (§1 Pratiche e Attività, §2 stato dichiarazione, §7) APPROVATA (D-118)**. Deriva da D-079 (viste + API), D-080 (requisiti), D-082 (modello dati).
 > Identificatori in inglese (D-007).
 
 Tre interfacce:
@@ -132,7 +132,45 @@ Con il modulo spento tutti questi percorsi rispondono `404` (D-040). Permessi nu
 | `GET /api/v1/support/stats?from=&to=` | Giorni d'ufficio (Europe/Rome), predefinito gli ultimi 30, massimo 366: conversazioni nate nel periodo, risolte, aperte adesso, nuove al giorno, per canale e categoria; mediana e media in minuti lavorativi di prima risposta e risoluzione; prime risposte entro l'obiettivo per tipo (D-107); voti (media e distribuzione 1–5). `422` per periodi non validi | REQ-SUP-011 |
 | `GET /api/v1/customers/{id}/conversations` | Conversazioni del cliente nella scheda e nella cronologia | REQ-SUP-002 |
 
-Fuori dalla Fase 2: "crea attività dal ticket" (REQ-SUP-006) arriva con il modulo attività (Fase 3); fino ad allora il ticket si collega solo con nota e menzione.
+Fuori dalla Fase 2: "crea attività dal ticket" (REQ-SUP-006) arriva con il modulo attività (Fase 3): `POST /api/v1/tasks` con `conversationId`.
+
+### Pratiche (Fase 3)
+Permessi nuovi (catalogo D-091, aperti nel ruolo "Personale"): `cases.read`, `cases.write`, `cases.configure` (tipi, fasi e prodotti: solo Super Amministratore, REQ-PRA-002).
+
+| Metodo e percorso | Scopo | Requisito |
+|---|---|---|
+| `GET /api/v1/cases/board?typeId=&microTeamId=&responsibleId=&mine=&service=&late=` | Bacheca: fasi del tipo con le pratiche aperte e le evase degli ultimi 30 giorni; ogni pratica con `sla: { kind: Start\|Stuck, elapsedDays, targetDays, state: Ok\|Warning\|Breached }` o `null` | REQ-PRA-005, 009 |
+| `GET /api/v1/cases?typeId=&stageId=&status=open\|closed\|all&microTeamId=&responsibleId=&mine=&customerId=&q=&sort=&cursor=` | Elenco ordinabile e filtrabile | REQ-PRA-009 |
+| `GET /api/v1/cases/{id}` | Dettaglio con fasi del tipo, cliente (sintesi), micro team, ordine, collegamenti, `ETag`. Registra l'accesso (sezione `Case`) | REQ-PRA-008 |
+| `GET /api/v1/cases/{id}/events?cursor=` | Storico | REQ-PRA-008 |
+| `POST /api/v1/cases` | Creazione manuale `{ customerId, caseTypeId, serviceName, taxYear? }` (`Idempotency-Key`); `409` se esiste già la dichiarazione di quel cliente e anno | REQ-PRA-007 |
+| `PATCH /api/v1/cases/{id}` | Servizio (`If-Match`) | REQ-PRA-008 |
+| `POST /api/v1/cases/{id}/stage` | `{ stageId, note? }` con `If-Match`: avanti o indietro; la fase finale chiude, uscire dalla finale riapre | REQ-PRA-009 |
+| `POST /api/v1/cases/{id}/reassign` | `{ microTeamId }` con `If-Match`, registrato nello storico e nell'audit | REQ-PRA-003 |
+| `GET/POST /api/v1/cases/{id}/notes`, `PATCH/DELETE /api/v1/cases/{id}/notes/{noteId}` | Note interne con `mentions[]` (come le note del cliente) | REQ-PRA-008 |
+| `POST /api/v1/work-attachments` (multipart), `GET /api/v1/work-attachments/{id}[?preview=true]` | Allegati di pratiche e attività: stesse regole di `support/attachments` (antivirus, solo download, accesso registrato); l'`id` si collega con `attachmentIds` di note e commenti o con `POST /api/v1/cases/{id}/attachments` | REQ-PRA-008, REQ-ATT-005 |
+| `GET /api/v1/customers/{id}/cases?status=` | Pratiche nella scheda cliente; la cronologia (`/timeline`) aggiunge il tipo `case` | REQ-PRA-008, REQ-CLI-004/005 |
+| `GET/POST/PATCH /api/v1/case-types`, `…/{id}/stages` (`PUT` dell'elenco ordinato, `If-Match`) | Tipi e fasi (`cases.configure`); una fase con pratiche non si elimina, si disattiva | REQ-PRA-002 |
+| `GET/POST/PATCH/DELETE /api/v1/case-products` | Abbinamento prodotto → tipo e servizio (`cases.configure`); `GET /api/v1/case-products/candidates` elenca i prodotti venduti di recente non ancora abbinati | REQ-PRA-001 |
+
+Il collegamento ticket ↔ pratica usa l'API dei collegamenti dell'assistenza con `targetType = Case` (REQ-PRA-010); `GET …/link-options?type=Case` elenca le pratiche del cliente.
+
+Creazione automatica (Worker, non API): ogni 5 minuti legge da `hub.Orders`/`hub.OrderLines` gli ordini pagati (`Status` `processing` o `completed`, D-081) dopo l'ultimo punto letto e crea una pratica per ogni riga con prodotto abbinato; riga senza cliente o prodotto non abbinato → nel rapporto `IntegrationRuns` e notifica ai Super Amministratori una volta al giorno.
+
+### Attività (Fase 3)
+Permessi nuovi: `tasks.read`, `tasks.write` (aperti).
+
+| Metodo e percorso | Scopo | Requisito |
+|---|---|---|
+| `GET /api/v1/tasks?assignee=me\|myMicroTeams\|{staffUserId}&microTeamId=&customerId=&caseId=&conversationId=&status=&dueFrom=&dueTo=&cursor=` | Elenco per tutte le viste (elenco raggruppato, bacheca, calendario: il raggruppamento lo fa l'interfaccia); predefinito "me e i miei micro team", non fatte | REQ-ATT-004 |
+| `GET /api/v1/tasks/{id}` | Dettaglio con checklist, commenti, allegati, `ETag` | REQ-ATT-001 |
+| `POST /api/v1/tasks` | `{ title, description, dueDate, dueTime, assigneeStaffUserId, assigneeMicroTeamId, customerId, caseId, conversationId, checklist[] }` (`Idempotency-Key`). Con `caseId` o `conversationId` il cliente si eredita sul server; un cliente diverso da quello della pratica o del ticket → `422` | REQ-ATT-001, 003, REQ-SUP-006 |
+| `PATCH /api/v1/tasks/{id}` | Campi e stato (`If-Match`); `Done` registra chi e quando | REQ-ATT-002 |
+| `DELETE /api/v1/tasks/{id}` | Cancellazione logica (autore, assegnatario o Super Amministratore) | REQ-ATT-001 |
+| `POST/PATCH/DELETE /api/v1/tasks/{id}/checklist[/{itemId}]` | Voci della checklist | REQ-ATT-002 |
+| `GET/POST /api/v1/tasks/{id}/comments`, `PATCH/DELETE …/{commentId}` | Commenti con `mentions[]` e `attachmentIds[]` | REQ-ATT-005 |
+| `GET /api/v1/me/work-today` | Riquadro della dashboard: attività in scadenza oggi o in ritardo, pratiche in ritardo dei miei micro team, conversazioni assegnate a me (se il modulo assistenza è attivo) | REQ-ATT-007 |
+
 
 ---
 
@@ -155,6 +193,14 @@ Da sviluppare nella Piattaforma (D-079). Usate **solo** dal backend del Hub.
 | `GET /api/hub/v1/micro-teams` | Stato attuale, per la riconciliazione periodica | |
 
 Consegna dal Hub (implementata, D-090): il Worker invia la coda ogni 5 secondi, revoche per prime, con `Authorization: Bearer <chiave del client BusinessHub>` (sezione `PlatformApi`, solo segreti del server) e `Idempotency-Key`. `2xx` = inviato; `409` = inviato (la Piattaforma ha già una versione più recente); altri `4xx` = errore definitivo e notifica ai Super Amministratori; `5xx`, `408`, `429`, rete o tempo scaduto (15 s) = nuovo tentativo dopo 30 s, 1, 2, 4… minuti (massimo 1 ora), fino a 10 tentativi.
+
+Fase 3 (da sviluppare con il nuovo processo della dichiarazione, D-116):
+
+| Metodo e percorso | Scopo | Effetti nella Piattaforma |
+|---|---|---|
+| `PUT /api/hub/v1/tax-returns/{customerId}/{taxYear}` | Stato di lavorazione della dichiarazione: `{ "caseId": 1042, "stage": "PrecompiledRequested", "stageName": "Precompilata richiesta", "closed": false, "version": 7, "updatedAt": "…" }` | la Piattaforma mostra lo stato al cliente; `version` crescente, una versione vecchia viene ignorata |
+
+Inviato dalla stessa coda (`PlatformSyncOutbox`, `Kind = CaseStatusChanged`) a ogni cambio di fase di una pratica di dichiarazione.
 
 Errori: `404` cliente o consulente inesistente, `409` versione superata, `422` dati non validi. Gli errori temporanei (`5xx`, timeout) vengono ripetuti dall'outbox con attese crescenti; dopo i tentativi massimi notifica agli amministratori (D-078).
 
@@ -216,4 +262,21 @@ Da sviluppare nella Piattaforma insieme alle API di §2.
 | Invio | Dalla casella da cui è arrivato il ticket (o scelta dall'operatore), con oggetto `[#1234]` e intestazioni di risposta; coda `SupportOutboundEmails` con tentativi crescenti come §2; mai note interne |
 | Stato per il personale | Ogni risposta mostra lo stato della sua email (`email`: in coda, inviata, non inviata, non necessaria perché letta in chat) |
 | Cliente non collegato (D-093) | Se il messaggio non risulta letto nel widget entro **2 minuti**, parte l'email con la risposta e il collegamento alla Piattaforma (o alla chat del sito per i visitatori) |
+
+## 7. API del Hub per la Piattaforma: eventi della dichiarazione (Fase 3, D-116)
+
+La Piattaforma comunica al Hub ciò che il cliente fa nel nuovo processo della dichiarazione. Percorsi separati da quelli del frontend (`/api/platform/v1/…`), mai usati dal browser.
+
+| Aspetto | Regola |
+|---|---|
+| Autenticazione | `Authorization: Bearer <chiave del client Platform>`: chiave casuale di 256 bit generata per la Piattaforma, nel Hub conservata solo come impronta (SHA-256) nei segreti del server (`PlatformInbound:KeyHashes`, più chiavi per la rotazione) |
+| Rete | raggiungibile solo dalla rete interna (IIS: restrizione per indirizzo IP del server della Piattaforma) |
+| Idempotenza | `eventId` (UUID) obbligatorio: lo stesso evento ripetuto restituisce lo stesso esito senza effetti doppi (`PlatformInboundEvents`) |
+| Ordine | un evento porta la pratica nella fase con quel `PlatformStep` solo se è **più avanti** della fase attuale; un evento più vecchio viene registrato e ignorato (`Ignored`) |
+
+| Metodo e percorso | Scopo |
+|---|---|
+| `POST /api/platform/v1/events` | `{ "eventId": "…", "kind": "TaxReturnQuestionnaireSigned" \| "TaxReturnDelegationSigned" \| "TaxReturnDocumentsUploaded", "customerId": 1234, "taxYear": 2026, "occurredAt": "…", "data": { } }` → `202 { "outcome": "Applied" \| "Ignored", "caseId": 1042 }`. `TaxReturnQuestionnaireSigned` crea la pratica se non esiste (REQ-PRA-006); gli altri la creano se manca e la fanno avanzare. `422` cliente non presente in `hub.Customers` o `kind` sconosciuto, `401` chiave non valida, `413` oltre 16 KB |
+
+I `kind` e le fasi corrispondenti si fissano con il disegno del nuovo processo in Piattaforma; aggiungere un `kind` non cambia l'API.
 

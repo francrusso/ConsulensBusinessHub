@@ -1,0 +1,266 @@
+using ConsulensHub.Core.Common;
+using ConsulensHub.Core.Modules.Organization;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace ConsulensHub.Core.Modules.Tasks;
+
+public enum WorkTaskStatus { Todo, InProgress, Done }
+
+/// <summary>
+/// An operational task (DATABASE_SCHEMA B.11, REQ-ATT-001…007): with a structured customer (D-047), linked to a case or a ticket when it comes
+/// from one, assigned to a person or a micro team. "Task" is taken by .NET, hence WorkTask. Deletion is logical.
+/// </summary>
+public sealed class WorkTask : IVersioned
+{
+    public const int MaxTitleLength = 300;
+    public const int MaxDescriptionLength = 10_000;
+    public const int MaxChecklistItems = 50;
+    private readonly List<WorkTaskChecklistItem> _checklist = [];
+
+    public long Id { get; private set; }
+    public string Title { get; private set; } = "";
+    public string? Description { get; private set; }
+    public WorkTaskStatus Status { get; private set; }
+    public DateOnly? DueDate { get; private set; }
+    public TimeOnly? DueTime { get; private set; }
+    public Guid? AssigneeStaffUserId { get; private set; }
+    public Guid? AssigneeMicroTeamId { get; private set; }
+    public int? CustomerId { get; private set; }
+    public long? CaseId { get; private set; }
+    public long? ConversationId { get; private set; }
+    public Guid CreatedByStaffUserId { get; private set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+    public DateTimeOffset? CompletedAt { get; private set; }
+    public Guid? CompletedByStaffUserId { get; private set; }
+    public DateTimeOffset? DeletedAt { get; private set; }
+    public int Version { get; private set; } = 1;
+    public IReadOnlyCollection<WorkTaskChecklistItem> Checklist => _checklist;
+
+    private WorkTask() { }
+
+    internal static WorkTask Create(string title, string? description, DateOnly? dueDate, TimeOnly? dueTime, Guid? assigneeStaffId, Guid? assigneeTeamId,
+        int? customerId, long? caseId, long? conversationId, Guid createdBy, DateTimeOffset now)
+    {
+        var task = new WorkTask { CustomerId = customerId, CaseId = caseId, ConversationId = conversationId, CreatedByStaffUserId = createdBy, CreatedAt = now };
+        task.SetFields(title, description, dueDate, dueTime);
+        task.SetAssignee(assigneeStaffId, assigneeTeamId);
+        task.Version = 1;
+        return task;
+    }
+
+    public object AuditView() => new
+    {
+        Title, Description, Status, DueDate, DueTime, AssigneeStaffUserId, AssigneeMicroTeamId, CustomerId, CaseId, ConversationId, DeletedAt,
+    };
+
+    internal void SetFields(string title, string? description, DateOnly? dueDate, TimeOnly? dueTime)
+    {
+        var t = (title ?? "").Trim();
+        if (t.Length == 0) throw HubException.Validation("Il titolo dell'attività è obbligatorio.");
+        if (t.Length > MaxTitleLength) throw HubException.Validation($"Il titolo supera i {MaxTitleLength} caratteri.");
+        var d = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+        if (d?.Length > MaxDescriptionLength) throw HubException.Validation($"La descrizione supera i {MaxDescriptionLength} caratteri.");
+        if (dueTime is not null && dueDate is null) throw HubException.Validation("L'ora di scadenza richiede la data.");
+        Title = t;
+        Description = d;
+        DueDate = dueDate;
+        DueTime = dueTime;
+        Version++;
+    }
+
+    /// <summary>At least a person or a micro team (B.11).</summary>
+    internal void SetAssignee(Guid? staffId, Guid? microTeamId)
+    {
+        if (staffId is null && microTeamId is null) throw HubException.Validation("Assegna l'attività a una persona o a un micro team.");
+        AssigneeStaffUserId = staffId;
+        AssigneeMicroTeamId = microTeamId;
+        Version++;
+    }
+
+    internal void SetCustomer(int? customerId)
+    {
+        CustomerId = customerId;
+        Version++;
+    }
+
+    internal void SetStatus(WorkTaskStatus status, Guid me, DateTimeOffset now)
+    {
+        if (status == Status) return;
+        Status = status;
+        (CompletedAt, CompletedByStaffUserId) = status == WorkTaskStatus.Done ? (now, me) : ((DateTimeOffset?)null, (Guid?)null);
+        Version++;
+    }
+
+    internal void Delete(DateTimeOffset now)
+    {
+        DeletedAt = now;
+        Version++;
+    }
+
+    internal WorkTaskChecklistItem AddItem(string text)
+    {
+        if (_checklist.Count >= MaxChecklistItems) throw HubException.Validation($"Al massimo {MaxChecklistItems} voci nella checklist.");
+        var item = WorkTaskChecklistItem.Create(Id, text, _checklist.Count == 0 ? 1 : _checklist.Max(i => i.SortOrder) + 1);
+        _checklist.Add(item);
+        Version++;
+        return item;
+    }
+
+    internal void RemoveItem(WorkTaskChecklistItem item)
+    {
+        _checklist.Remove(item);
+        Version++;
+    }
+
+    internal void Touch() => Version++;
+}
+
+public sealed class WorkTaskChecklistItem
+{
+    public const int MaxTextLength = 500;
+
+    public Guid Id { get; private set; } = Guid.CreateVersion7();
+    public long TaskId { get; private set; }
+    public string Text { get; private set; } = "";
+    public bool IsDone { get; private set; }
+    public int SortOrder { get; private set; }
+    public DateTimeOffset? DoneAt { get; private set; }
+    public Guid? DoneByStaffUserId { get; private set; }
+
+    private WorkTaskChecklistItem() { }
+
+    internal static WorkTaskChecklistItem Create(long taskId, string text, int order) => new() { TaskId = taskId, Text = Validate(text), SortOrder = order };
+
+    internal void Update(string? text, bool? isDone, Guid me, DateTimeOffset now)
+    {
+        if (text is not null) Text = Validate(text);
+        if (isDone is { } done && done != IsDone)
+        {
+            IsDone = done;
+            (DoneAt, DoneByStaffUserId) = done ? (now, me) : ((DateTimeOffset?)null, (Guid?)null);
+        }
+    }
+
+    private static string Validate(string text)
+    {
+        var t = (text ?? "").Trim();
+        if (t.Length == 0) throw HubException.Validation("Il testo della voce è obbligatorio.");
+        if (t.Length > MaxTextLength) throw HubException.Validation($"La voce supera i {MaxTextLength} caratteri.");
+        return t;
+    }
+}
+
+public sealed class WorkTaskComment : IVersioned
+{
+    public const int MaxBodyLength = 10_000;
+    private readonly List<WorkTaskCommentMention> _mentions = [];
+
+    public Guid Id { get; private set; } = Guid.CreateVersion7();
+    public long TaskId { get; private set; }
+    public Guid AuthorStaffUserId { get; private set; }
+    public string Body { get; private set; } = "";
+    public DateTimeOffset CreatedAt { get; private set; }
+    public DateTimeOffset? EditedAt { get; private set; }
+    public DateTimeOffset? DeletedAt { get; private set; }
+    public int Version { get; private set; } = 1;
+    public IReadOnlyCollection<WorkTaskCommentMention> Mentions => _mentions;
+
+    private WorkTaskComment() { }
+
+    internal static WorkTaskComment Create(long taskId, Guid author, string body, DateTimeOffset now) =>
+        new() { TaskId = taskId, AuthorStaffUserId = author, Body = Validate(body), CreatedAt = now };
+
+    public object AuditView() => new { TaskId, Body, Mentions = _mentions.Select(m => m.StaffUserId).Order().ToList(), DeletedAt };
+
+    internal void Edit(string body, DateTimeOffset now)
+    {
+        Body = Validate(body);
+        EditedAt = now;
+        Version++;
+    }
+
+    internal IReadOnlyList<Guid> SetMentions(IReadOnlySet<Guid> staffIds)
+    {
+        var current = _mentions.Select(m => m.StaffUserId).ToHashSet();
+        _mentions.RemoveAll(m => !staffIds.Contains(m.StaffUserId));
+        var added = staffIds.Except(current).ToList();
+        foreach (var id in added) _mentions.Add(new WorkTaskCommentMention(Id, id));
+        return added;
+    }
+
+    internal void Delete(DateTimeOffset now)
+    {
+        DeletedAt = now;
+        Version++;
+    }
+
+    private static string Validate(string body)
+    {
+        var t = (body ?? "").Trim();
+        if (t.Length == 0) throw HubException.Validation("Il testo del commento è obbligatorio.");
+        if (t.Length > MaxBodyLength) throw HubException.Validation($"Il commento supera i {MaxBodyLength} caratteri.");
+        return t;
+    }
+}
+
+public sealed class WorkTaskCommentMention(Guid commentId, Guid staffUserId)
+{
+    public Guid CommentId { get; private set; } = commentId;
+    public Guid StaffUserId { get; private set; } = staffUserId;
+}
+
+internal sealed class WorkTaskModel :
+    IEntityTypeConfiguration<WorkTask>, IEntityTypeConfiguration<WorkTaskChecklistItem>, IEntityTypeConfiguration<WorkTaskComment>,
+    IEntityTypeConfiguration<WorkTaskCommentMention>
+{
+    public void Configure(EntityTypeBuilder<WorkTask> builder)
+    {
+        builder.ToTable("WorkTasks");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Title).HasMaxLength(WorkTask.MaxTitleLength).IsRequired();
+        builder.Property(x => x.Description).HasMaxLength(WorkTask.MaxDescriptionLength);
+        builder.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+        builder.Property(x => x.Version).IsConcurrencyToken();
+        builder.HasIndex(x => new { x.AssigneeStaffUserId, x.Status, x.DueDate });
+        builder.HasIndex(x => new { x.AssigneeMicroTeamId, x.Status, x.DueDate });
+        builder.HasIndex(x => x.CustomerId);
+        builder.HasIndex(x => x.CaseId);
+        builder.HasIndex(x => x.ConversationId);
+        builder.HasOne<StaffUser>().WithMany().HasForeignKey(x => x.AssigneeStaffUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<MicroTeam>().WithMany().HasForeignKey(x => x.AssigneeMicroTeamId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<StaffUser>().WithMany().HasForeignKey(x => x.CreatedByStaffUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<StaffUser>().WithMany().HasForeignKey(x => x.CompletedByStaffUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Cases.Case>().WithMany().HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasMany(x => x.Checklist).WithOne().HasForeignKey(i => i.TaskId);
+        builder.Navigation(x => x.Checklist).HasField("_checklist");
+    }
+
+    public void Configure(EntityTypeBuilder<WorkTaskChecklistItem> builder)
+    {
+        builder.ToTable("WorkTaskChecklistItems");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Text).HasMaxLength(WorkTaskChecklistItem.MaxTextLength).IsRequired();
+        builder.HasIndex(x => new { x.TaskId, x.SortOrder });
+    }
+
+    public void Configure(EntityTypeBuilder<WorkTaskComment> builder)
+    {
+        builder.ToTable("WorkTaskComments");
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Body).HasMaxLength(WorkTaskComment.MaxBodyLength).IsRequired();
+        builder.Property(x => x.Version).IsConcurrencyToken();
+        builder.HasIndex(x => new { x.TaskId, x.CreatedAt });
+        builder.HasOne<WorkTask>().WithMany().HasForeignKey(x => x.TaskId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<StaffUser>().WithMany().HasForeignKey(x => x.AuthorStaffUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasMany(x => x.Mentions).WithOne().HasForeignKey(m => m.CommentId);
+        builder.Navigation(x => x.Mentions).HasField("_mentions");
+    }
+
+    public void Configure(EntityTypeBuilder<WorkTaskCommentMention> builder)
+    {
+        builder.ToTable("WorkTaskCommentMentions");
+        builder.HasKey(x => new { x.CommentId, x.StaffUserId });
+        builder.HasOne<StaffUser>().WithMany().HasForeignKey(x => x.StaffUserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}

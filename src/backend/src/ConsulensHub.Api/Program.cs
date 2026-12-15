@@ -1,4 +1,6 @@
 using ConsulensHub.Api.Auth;
+using ConsulensHub.Api.Cases;
+using ConsulensHub.Api.Tasks;
 using ConsulensHub.Api.Customers;
 using ConsulensHub.Api.Infrastructure;
 using ConsulensHub.Api.Organization;
@@ -68,6 +70,9 @@ api.MapNoteEndpoints();
 api.MapNotificationEndpoints();
 api.MapSearchEndpoints();
 api.MapRoleEndpoints();
+api.MapCaseEndpoints();
+api.MapTaskEndpoints();
+app.MapPlatformEventEndpoints();
 
 // Support (Fase 2) exists only where the deploy turns it on (D-003, D-040): otherwise its paths are unknown (404).
 if (app.Configuration.GetValue<bool>($"{SupportOptions.SectionName}:Enabled"))

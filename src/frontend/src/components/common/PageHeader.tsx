@@ -88,12 +88,13 @@ export function Toolbar({ search, onSearch, placeholder = 'Cerca', children }: {
 }
 
 /** Uppercase outlined status chip, as in the reference tables. */
-export function StatusChip({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neutral' | 'success' | 'danger' | 'primary' }) {
+export function StatusChip({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neutral' | 'success' | 'danger' | 'primary' | 'warning' }) {
   const tones = {
     neutral: 'border-border text-[#59697e]',
     success: 'border-[#bfe8d6] text-success-foreground',
     danger: 'border-[#f5c6cc] text-danger-foreground',
     primary: 'border-[#c4d8f8] text-secondary',
+    warning: 'border-[#f1d79b] text-[#8a5a00]',
   }
   return (
     <span className={`inline-flex h-6 items-center rounded-[5px] border px-2 text-[12px] font-medium tracking-[.06em] whitespace-nowrap uppercase ${tones[tone]}`}>

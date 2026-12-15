@@ -1,6 +1,6 @@
 # SECURITY
 
-> Stato: **Fase 1 APPROVATA (D-084)** · **Fase 2 (§11) APPROVATA (D-106)**. Deriva da D-023, D-024, D-025, D-061, D-062, D-077, D-079, D-082, D-083.
+> Stato: **Fase 1 APPROVATA (D-084)** · **Fase 2 (§11) APPROVATA (D-106)** · **Fase 3 (§12) APPROVATA (D-118)**. Deriva da D-023, D-024, D-025, D-061, D-062, D-077, D-079, D-082, D-083.
 > Perimetro: controlli del **Business Hub**. I problemi di sicurezza dei sistemi esistenti (OI-21, OI-22, OI-26, OI-30, OI-34) sono registrati come **rischi accettati** (D-062) e non sono pianificati qui; il Hub non li aggrava e non riusa quelle credenziali.
 
 ## 1. Dati trattati nella Fase 1
@@ -122,4 +122,33 @@ Mitigazioni minime per la Fase 1:
 - Conservazione di conversazioni, allegati e contatti secondo la politica esistente (D-069), compreso lo storico importato da Tidio (D-042, D-112).
 - Fornitori esterni nuovi: nessuno. Google (Gmail API) è già fornitore; Tidio resta fino alla dismissione; lo storico si importa da CSV esportati dall'interfaccia e dalla casella `assistenza@` (D-112). I CSV contengono dati personali: restano sul computer di chi importa solo il tempo necessario e non entrano nel repository.
 - Registro dei trattamenti da aggiornare con l'assistenza nel Hub (a cura del titolare).
+
+## 12. Pratiche e attività (Fase 3)
+
+### 12.1 Dati nuovi
+| Categoria | Esempi | Classe |
+|---|---|---|
+| Pratiche | servizio, fasi, note, storico; per la dichiarazione l'anno e lo stato | Personale riservato (le note possono contenere dati fiscali) |
+| Attività | titolo, descrizione, commenti, cliente collegato | Personale (può contenere dati fiscali) |
+| Allegati di pratiche e attività | documenti d'identità, visure, documenti fiscali | Personale riservato, potenzialmente dannoso |
+| Chiave della Piattaforma verso il Hub | accesso a `POST /api/platform/v1/events` | Segreto |
+
+### 12.2 Autorizzazioni e registri
+- Permessi `cases.*` e `tasks.*` nel catalogo (D-091), aperti nel ruolo "Personale"; `cases.configure` solo Super Amministratore. Controllo sempre sul server.
+- Apertura del dettaglio di una pratica registrata in `AccessLog` (sezione `Case`), come la scheda cliente; ogni download di allegato registrato.
+- Ogni scrittura in `AuditLog`: creazione, cambio fase, riassegnazione, configurazione di tipi, fasi e prodotti, cancellazione di attività e note.
+
+### 12.3 Eventi dalla Piattaforma (API §7)
+- Chiave dedicata, diversa da quella che il Hub usa verso la Piattaforma (API §2): compromettere una non dà l'altra. Nel Hub solo l'impronta; rotazione senza fermo con due chiavi valide insieme.
+- Accesso solo dalla rete interna (restrizione IP su IIS) e solo HTTPS; limite di 16 KB per evento e di richieste al minuto.
+- La Piattaforma manda solo identificativi e date (cliente, anno, tipo di evento): nessun documento o dato fiscale passa da questa API.
+- Un evento non può creare dati per un cliente che non esiste nelle viste `hub.*`, né spostare indietro una pratica.
+
+### 12.4 Allegati
+- Stesse regole di §11.4 (25 MB, antivirus Defender, solo download, anteprima solo di immagini verificate, cartella separata con permessi NTFS solo per i servizi del Hub), in una cartella distinta da quella dell'assistenza. Valgono anche con il modulo assistenza spento.
+
+### 12.5 GDPR
+- Base giuridica: esecuzione del contratto (erogazione dei servizi acquistati e della dichiarazione).
+- Conservazione secondo la politica esistente (D-069); le note importate dalle offerte AC seguono le stesse regole.
+- Nessun fornitore esterno nuovo.
 

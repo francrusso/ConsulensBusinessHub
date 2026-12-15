@@ -65,8 +65,8 @@ async function request<T>(method: string, path: string, body?: unknown, options:
 
 export const apiGet = <T,>(path: string, signal?: AbortSignal) => request<T>('GET', path, undefined, { signal })
 export const apiPost = <T,>(path: string, body?: unknown, options?: RequestOptions) => request<T>('POST', path, body, options)
-export const apiPatch = <T,>(path: string, body: unknown, version: number) => request<T>('PATCH', path, body, { version })
-export const apiDelete = (path: string, version: number) => request<void>('DELETE', path, undefined, { version })
+export const apiPatch = <T,>(path: string, body: unknown, version?: number) => request<T>('PATCH', path, body, { version })
+export const apiDelete = (path: string, version?: number) => request<void>('DELETE', path, undefined, { version })
 export const apiPut = <T,>(path: string, body: unknown, version: number) => request<T>('PUT', path, body, { version })
 
 /** Uploads one file as multipart/form-data (field "file"), with the anti-CSRF token like any other change. */
