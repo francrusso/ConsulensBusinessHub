@@ -967,6 +967,7 @@ Vedi `OPEN_ISSUES.md` (OI-01 … OI-16).
 - Attuazione (2026-12-15): comando del Worker `tidio-import` (`chats` e `email`, con prova `--dry-run`) e script `tools/tidio_export.py` (Playwright). Dettagli tecnici (PROPOSTA AI, nel perimetro confermato):
   - chat importate nel canale **"Chat sito"** (il CSV non dice se venivano dalla Piattaforma o dal sito), identità non verificata;
   - ticket: si importano solo le discussioni Gmail **tutte precedenti** alla data del passaggio; quelle continuate dopo, o con email già lette dal Hub, sono saltate e elencate nel rapporto; il testo è ripulito della cronologia citata come per le email nuove (D-113), senza conservare l'email originale (resta in Gmail);
+  - nel CSV gli operatori compaiono come `"Nome | Consulens"` o solo con il nome: ogni mittente che non è un'email né un messaggio automatico configurato è un operatore;
   - operatore riconosciuto per email, nome completo o nome di battesimo; un nome condiviso da due persone non viene assegnato a nessuno (resta come testo `[Nome]`);
   - file scaricati solo dagli indirizzi in `Modules:Support:TidioImport:FileHosts`; un file non più disponibile lascia nel messaggio l'avviso con il collegamento;
   - ogni esecuzione reale va nel registro delle modifiche (`support.tidio_import`, solo i conteggi).

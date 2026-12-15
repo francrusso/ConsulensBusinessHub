@@ -19,7 +19,7 @@ public sealed record TidioChatSession(string VisitorId, string ExternalId, IRead
 {
     /// <summary>The visitor's email, when the visitor wrote with one (the sender of their lines).</summary>
     public string? VisitorEmail => Lines.Where(l => l.Kind == TidioSenderKind.Visitor).Select(l => WidgetService.NormalizeEmail(l.Sender)).FirstOrDefault(e => e is not null);
-    public string VisitorName => VisitorEmail ?? Lines.FirstOrDefault(l => l.Kind == TidioSenderKind.Visitor)?.Sender ?? "Visitatore Tidio";
+    public string VisitorName => VisitorEmail ?? "Visitatore Tidio";
 }
 
 /// <summary>
@@ -75,13 +75,21 @@ public static partial class TidioChatCsv
     private static TidioChatSession Session(string visitorId, List<TidioChatLine> lines) =>
         new(visitorId, $"chat:{visitorId}:{lines[0].At.UtcDateTime:yyyyMMddHHmm}", lines);
 
+    /// <summary>
+    /// The visitor writes with their email; Flows and system lines are listed in the configuration ("text*" = starts with);
+    /// anyone else is an operator, shown by Tidio as "Clara | Consulens" or just "Giuliana" (real exports, 2026-12-15).
+    /// </summary>
     internal static TidioSenderKind SenderKind(string sender, IReadOnlyCollection<string> automaticSenders)
     {
         if (WidgetService.NormalizeEmail(sender) is not null) return TidioSenderKind.Visitor;
-        if (automaticSenders.Any(a => string.Equals(a.Trim(), sender, StringComparison.OrdinalIgnoreCase))) return TidioSenderKind.Automatic;
-        if (sender.Contains(" | ")) return TidioSenderKind.Operator;
-        return TidioSenderKind.Visitor; // a visitor who left no email: name as Tidio shows it
+        if (automaticSenders.Any(a => Matches(a.Trim(), sender))) return TidioSenderKind.Automatic;
+        return TidioSenderKind.Operator;
     }
+
+    private static bool Matches(string pattern, string sender) =>
+        pattern.EndsWith('*')
+            ? sender.StartsWith(pattern[..^1], StringComparison.OrdinalIgnoreCase)
+            : string.Equals(pattern, sender, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>"30/06/26, 12:44" in the given zone. Times in the spring-forward gap take the standard offset.</summary>
     internal static DateTimeOffset? ParseTime(string value, TimeZoneInfo zone)

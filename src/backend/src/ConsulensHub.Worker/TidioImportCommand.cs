@@ -101,8 +101,7 @@ internal static class TidioImportCommand
         Console.WriteLine($"  Collegate a un cliente:          {r.LinkedToCustomer}");
         Console.WriteLine($"  Messaggi:                        {r.Messages}");
         Console.WriteLine($"  Allegati:                        {r.Attachments} (non recuperati: {r.AttachmentsNotRecovered})");
-        Section("Operatori non riconosciuti (messaggi con il nome come testo)", r.UnmatchedOperators);
-        Section("Altri mittenti nei CSV (visitatori senza email, o Flow da aggiungere ad AutomaticSenders)", r.OtherSenders);
+        Section("Mittenti non riconosciuti: operatori non presenti nel personale (il nome resta come testo) o messaggi automatici da aggiungere ad AutomaticSenders", r.UnmatchedOperators);
         Section("Mittenti delle email per dominio e ruolo", r.SenderDomains);
         if (r.Problems.Count > 0)
         {

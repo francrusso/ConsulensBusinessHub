@@ -39,7 +39,7 @@ public sealed class SupportTidioImportTests : IDisposable
     private const string VisitorId = "0123456789abcdef0123456789abcdef";
 
     // Two sessions of the same visitor, three days apart; quoted multi-line text, an HTML entity, a Markdown link, a file and a Flow.
-    private static readonly string Csv = $"""
+    private static readonly string Csv = $""""
         time,sender,content
         "30/06/26, 12:44",mario@esempio.it,"buongiorno"
         "30/06/26, 12:45",mario@esempio.it,"non trovo la sezione
@@ -49,14 +49,16 @@ public sealed class SupportTidioImportTests : IDisposable
         "30/06/26, 12:52",mario@esempio.it,{FileHost}/abc/conversation/{VisitorId}/schermata.png
         "30/06/26, 12:53",mario@esempio.it,{FileHost}/abc/conversation/{VisitorId}/sparito.png
         "30/06/26, 13:30","Messaggio automatico","Grazie per l'attesa"
+        "30/06/26, 13:31",Giuliana,"Chiudo, a presto"
+        "30/06/26, 13:32","Conversazione contrassegnata come ""Risolta""",Risolta
 
         "03/07/26, 09:10",mario@esempio.it,"ciao di nuovo"
         "03/07/26, 09:12","Paolo | Consulens","Eccomi"
 
-        """;
+        """";
 
     private IReadOnlyList<TidioChatSession> Parse(string csv, string fileName = $"visitorID={VisitorId}.csv") =>
-        TidioChatCsv.Parse(fileName, csv, Rome, ["Messaggio automatico"], ["tidio-files-prod.s3.eu-west-1.amazonaws.com"], TimeSpan.FromHours(24));
+        TidioChatCsv.Parse(fileName, csv, Rome, ["Messaggio automatico", "Conversazione contrassegnata come*"], ["tidio-files-prod.s3.eu-west-1.amazonaws.com"], TimeSpan.FromHours(24));
 
     [Fact]
     public void The_csv_is_split_into_sessions_with_clean_text_and_rome_times()
@@ -76,6 +78,9 @@ public sealed class SupportTidioImportTests : IDisposable
         Assert.NotNull(first.Lines[4].FileUrl);
         Assert.Equal("", first.Lines[4].Text);
         Assert.Equal(TidioSenderKind.Automatic, first.Lines[6].Kind);
+        Assert.Equal(TidioSenderKind.Operator, first.Lines[7].Kind); // operators also appear with the first name only
+        Assert.Equal("Giuliana", first.Lines[7].OperatorName);
+        Assert.Equal(TidioSenderKind.Automatic, first.Lines[8].Kind); // prefix pattern
         Assert.Equal(2, sessions[1].Lines.Count);
     }
 
@@ -116,6 +121,7 @@ public sealed class SupportTidioImportTests : IDisposable
         Assert.Equal(1, report.Attachments);
         Assert.Equal(1, report.AttachmentsNotRecovered);
         Assert.Equal(1, report.UnmatchedOperators["Paolo"]);
+        Assert.Equal(1, report.UnmatchedOperators["Giuliana"]);
         Assert.Contains(report.Problems, p => p.Contains("appunti.csv"));
 
         var (conversations, messages, files) = await _factory.WithHubAsync(async db => (
@@ -131,13 +137,16 @@ public sealed class SupportTidioImportTests : IDisposable
         Assert.Null(chat.AutoCloseAt);
         Assert.Equal(new DateTimeOffset(2026, 6, 30, 10, 44, 0, TimeSpan.Zero), chat.CreatedAt);
         Assert.Equal(new DateTimeOffset(2026, 6, 30, 10, 50, 0, TimeSpan.Zero), chat.FirstResponseAt);
-        Assert.Equal(new DateTimeOffset(2026, 6, 30, 11, 30, 0, TimeSpan.Zero), chat.ClosedAt);
+        Assert.Equal(new DateTimeOffset(2026, 6, 30, 11, 32, 0, TimeSpan.Zero), chat.ClosedAt);
 
         var first = messages.Where(m => m.ConversationId == chat.Id).ToList();
-        Assert.Equal(7, first.Count);
+        Assert.Equal(9, first.Count);
         Assert.Equal(clara.Id, first[2].AuthorStaffUserId);
         Assert.Equal(SupportMessageKind.Agent, first[2].Kind);
         Assert.Equal(SupportMessageKind.System, first[6].Kind);
+        Assert.Equal("[Giuliana] Chiudo, a presto", first[7].Body);
+        Assert.Equal(SupportMessageKind.Agent, first[7].Kind);
+        Assert.Equal(SupportMessageKind.System, first[8].Kind);
         Assert.Equal(first[4].Id, Assert.Single(files).MessageId);
         Assert.Contains("Allegato non recuperato", first[5].Body);
         var paolo = messages.Single(m => m.ConversationId == conversations[1].Id && m.Kind == SupportMessageKind.Agent);

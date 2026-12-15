@@ -30,8 +30,6 @@ public sealed class TidioImportReport(bool dryRun)
     public int LinkedToCustomer { get; set; }
     /// <summary>Operator names not matched to a staff member: their messages keep the name as text.</summary>
     public SortedDictionary<string, int> UnmatchedOperators { get; } = new(StringComparer.OrdinalIgnoreCase);
-    /// <summary>CSV senders that are neither an email nor an operator: visitors without email, or Flows to add to AutomaticSenders.</summary>
-    public SortedDictionary<string, int> OtherSenders { get; } = new(StringComparer.OrdinalIgnoreCase);
     /// <summary>Email: sender domains and the role given to them, to check the operators are recognized.</summary>
     public SortedDictionary<string, int> SenderDomains { get; } = new(StringComparer.OrdinalIgnoreCase);
     public List<string> Problems { get; } = [];
@@ -110,9 +108,8 @@ public sealed class TidioImportService(HubDbContext db, AttachmentService attach
         foreach (var line in session.Lines)
         {
             if (line.Kind == TidioSenderKind.Operator && staff.Find(null, line.OperatorName) is null)
+                // Listed in the report: an operator to add to the staff, or a Flow/system line to add to AutomaticSenders.
                 TidioImportReport.Count(report.UnmatchedOperators, line.OperatorName);
-            if (line.Kind == TidioSenderKind.Visitor && WidgetService.NormalizeEmail(line.Sender) is null)
-                TidioImportReport.Count(report.OtherSenders, line.Sender);
         }
         var email = session.VisitorEmail;
         var customerId = email is null ? null : await CustomerByEmailAsync(email, ct);

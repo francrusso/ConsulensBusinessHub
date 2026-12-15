@@ -49,6 +49,7 @@ public sealed class HubApiFactory(bool supportEnabled = false) : WebApplicationF
         builder.UseSetting("Modules:Support:Email:PlatformChatUrl", "https://piattaforma.esempio.it");
         builder.UseSetting("Modules:Support:Email:WebsiteChatUrl", "https://sito.esempio.it");
         builder.UseSetting("Modules:Support:TidioImport:AutomaticSenders:0", "Messaggio automatico");
+        builder.UseSetting("Modules:Support:TidioImport:AutomaticSenders:1", "Conversazione contrassegnata come*");
         builder.UseSetting("Modules:Support:TidioImport:GmailPauseMilliseconds", "0");
         builder.ConfigureServices(services =>
         {
