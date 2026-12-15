@@ -211,7 +211,7 @@
 - Stato: **CONFERMATO — opzione A** (2026-12-03, dopo la prova tecnica)
 - Decisione:
   - **Fase 1**: la scheda cliente **non** mostra conversazioni e ticket Tidio; la cronologia contiene note AC, pagamenti, pratiche ed eventi di sistema. Il riquadro "Ticket e chat aperti" compare dalla Fase 2.
-  - **Fase 2 (passaggio)**: si attiva il piano **Tidio Plus per un solo mese**, si importa tutto lo storico via OpenAPI (D-042), poi si disdice Tidio.
+  - **Fase 2 (passaggio)**: si attiva il piano **Tidio Plus per un solo mese**, si importa tutto lo storico via OpenAPI (D-042), poi si disdice Tidio. *(Superato da D-112: niente Plus, storico da CSV delle chat e Gmail.)*
   - Alternative scartate: Plus subito (costo fino alla dismissione); export manuale su Growth (probabilmente incompleto per i ticket).
 - Proposta originale:
 - Data: 2026-12-03
@@ -917,6 +917,7 @@ Vedi `OPEN_ISSUES.md` (OI-01 … OI-16).
 - Conseguenze: quando la Piattaforma rilascerà `GET /SupportWidget/Token`, si passa alla chat autenticata di D-105 (canale "Chat Piattaforma", identità verificata) cambiando solo lo script nel layout.
 
 ### D-109 — Storico Tidio
+- **Superata da D-112** (lo storico si importa nel Hub come conversazioni).
 - Stato: **CONFERMATO**
 - Data: 2026-12-14
 - Decisione (dell'utente): lo storico delle conversazioni Tidio **non si importa** nelle conversazioni del Hub; l'utente crea una pagina apposita da cui leggerlo tutto.
@@ -939,6 +940,34 @@ Vedi `OPEN_ISSUES.md` (OI-01 … OI-16).
 - Il widget scarica solo i file dei messaggi che il cliente può vedere (mai quelli delle note interne). Limite di 20 caricamenti ogni 10 minuti per indirizzo IP.
 - Ogni download del personale va nel **registro accessi** (sezione `Attachment`, con l'identificativo del file); per questo `AccessLog.CustomerId` diventa facoltativo (conversazioni di visitatori non clienti) e si aggiunge `ResourceId`.
 - Sviluppo: su un computer senza Defender si può impostare `Modules:Support:Antivirus = None`; l'API si rifiuta di partire con questo valore fuori dall'ambiente di sviluppo.
+
+### D-112 — Storico Tidio importato nel Hub
+- Stato: **CONFERMATO** (decisione dell'utente; regole di dettaglio confermate dall'utente il 2026-12-15)
+- Data: 2026-12-15
+- Decisione (dell'utente): lo storico Tidio entra **nel Hub come conversazioni vere** (`SupportConversations` con `Source = Tidio` e `ExternalId` = identificativo Tidio). Revoca D-109 e riattiva REQ-SUP-013; resta valido il principio di D-042 (tutto lo storico, collegamento ai clienti per email, i non riconosciuti come contatti con `Source = Tidio`).
+- Proposta (PROPOSTA AI, confermata dall'utente il 2026-12-15):
+  - Import **idempotente** su `Source` + `ExternalId`: ripetibile senza duplicati, con rapporto importati/scartati (D-071, "Migrazione interrotta").
+  - Le conversazioni importate arrivano già **Chiuse**, con le date originali; non entrano nella coda, non generano notifiche, email, SLA né richieste di valutazione, e sono **escluse dalle statistiche** di assistenza (che misurano solo il lavoro nel Hub).
+  - Visibili nella scheda cliente, nella ricerca e nello storico del cliente nella Piattaforma (REQ-SUP-014) come le altre conversazioni chiuse; note interne Tidio, se presenti nella fonte, restano note interne.
+  - Mittente dei messaggi degli operatori: abbinato al personale per email/nome se riconosciuto, altrimenti nome dell'operatore Tidio come testo.
+- Fatto (verificato dall'utente, 2026-12-15): dall'interfaccia di Tidio l'esportazione CSV della trascrizione funziona per le conversazioni chat ma **non per i ticket**.
+- Fatto (verificato dall'utente su un ticket, 2026-12-15): nella casella `assistenza@` in Gmail c'è l'**intera discussione dei ticket email**, comprese le risposte degli operatori inviate da Tidio. I cambi di stato e le note interne restano solo in Tidio.
+- Fatto (2026-12-15): esaminato un CSV di chat esportato dall'interfaccia; contiene l'email del visitatore, gli operatori per nome e gli allegati come link, ma non stato, assegnatario e note interne (formato in `MIGRATION_PLAN.md`).
+- ~~Fonte dei dati = OpenAPI con un mese di piano Plus~~ (scelta e poi cambiata lo stesso giorno, vedi sotto).
+- Decisione (dell'utente, 2026-12-15): **fonte dei dati = CSV delle chat + Gmail per i ticket**, **senza** il mese di Tidio Plus (supera D-028 su questo punto):
+  - **chat**: CSV della trascrizione esportato dall'interfaccia di Tidio, una conversazione alla volta, con uno script Playwright lanciato dall'utente con il proprio account (lento, con pause; Termini di Tidio da verificare prima); mai l'API interna del pannello;
+  - **ticket email**: discussioni della casella `assistenza@` lette con la Gmail API già usata dal Hub (D-097), precedenti alla data del passaggio;
+  - limiti accettati: niente note interne né assegnatario; persi i ticket arrivati solo all'indirizzo email di Tidio.
+- Fatto (verificato dall'utente in Zapier, 2026-12-15): l'integrazione Tidio offre **un solo trigger**, "Contact Sent From Bot" (scatta quando un Flow arriva al blocco che invia il contatto a Zapier): trasmette il contatto, non la conversazione. Zapier quindi non può raccogliere le conversazioni nuove.
+- Proposta (PROPOSTA AI, confermata dall'utente il 2026-12-15): **niente Zapier**. Grazie all'import idempotente si lancia un primo import completo, si passa al widget e alle caselle del Hub, poi un secondo import recupera solo le conversazioni arrivate nel frattempo; infine disdetta di Tidio.
+- Proposta (PROPOSTA AI, confermata dall'utente il 2026-12-15): un CSV per visitatore viene diviso in più conversazioni quando tra due messaggi passano più di **24 ore**; orari interpretati come Europe/Rome; mittenti `"<Nome> | Consulens"` abbinati al personale per nome, i nomi dei Flow come messaggi di sistema; allegati scaricati dai link di Tidio e passati all'antivirus (D-111) durante l'import.
+- Conseguenze: aggiornati `REQUIREMENTS.md` (REQ-SUP-013), `MIGRATION_PLAN.md`, `DATABASE_SCHEMA.md`, `SECURITY.md`.
+- Attuazione (2026-12-15): comando del Worker `tidio-import` (`chats` e `email`, con prova `--dry-run`) e script `tools/tidio_export.py` (Playwright). Dettagli tecnici (PROPOSTA AI, nel perimetro confermato):
+  - chat importate nel canale **"Chat sito"** (il CSV non dice se venivano dalla Piattaforma o dal sito), identità non verificata;
+  - ticket: si importano solo le discussioni Gmail **tutte precedenti** alla data del passaggio; quelle continuate dopo, o con email già lette dal Hub, sono saltate e elencate nel rapporto; il testo è ripulito della cronologia citata come per le email nuove (D-113), senza conservare l'email originale (resta in Gmail);
+  - operatore riconosciuto per email, nome completo o nome di battesimo; un nome condiviso da due persone non viene assegnato a nessuno (resta come testo `[Nome]`);
+  - file scaricati solo dagli indirizzi in `Modules:Support:TidioImport:FileHosts`; un file non più disponibile lascia nel messaggio l'avviso con il collegamento;
+  - ogni esecuzione reale va nel registro delle modifiche (`support.tidio_import`, solo i conteggi).
 
 ### D-113 — Canale email: come funziona
 - Stato: **CONFERMATO** (attua API §6, D-093, D-097, D-100 nel perimetro approvato da D-104–D-106; l'utente ha chiesto di scriverlo ora)

@@ -49,6 +49,12 @@ I pacchetti Microsoft sono fissati alla serie **10.0.x** (le versioni 11.x sono 
 | oxlint | 1.96.0 | MIT | Controllo del codice (sviluppo) |
 | @types/* | — | MIT | Tipi (sviluppo) |
 
+## Strumenti (fuori dall'applicazione)
+
+| Pacchetto | Versione | Licenza | Uso |
+|---|---|---|---|
+| playwright (Python) | ultima 1.x | Apache-2.0 | `tools/tidio_export.py`: esportazione una tantum dei CSV delle chat Tidio (D-112); installato solo sul computer di chi esporta |
+
 ## Note
 - **Icone** (D-087): Remix Icon, come il design system Consulens. Il pacchetto React è Apache-2.0, le icone sono sotto "Remix Icon License 1.0" (dal 2026): uso libero nelle applicazioni, vietato rivenderle come pacchetto di icone o usarle come logo. Lucide (installata di serie da shadcn/ui) è stata rimossa.
 - **Quasimoda** (titoli): la Piattaforma la ospita in locale; licenza per il Hub da verificare (UI_UX_GUIDELINES). Fino ad allora i titoli usano Poppins.

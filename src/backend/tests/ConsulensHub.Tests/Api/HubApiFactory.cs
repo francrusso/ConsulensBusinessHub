@@ -3,6 +3,7 @@ using ConsulensHub.Core.Modules.Customers;
 using ConsulensHub.Core.Modules.Organization;
 using ConsulensHub.Core.Modules.Support;
 using ConsulensHub.Core.Modules.Support.Email;
+using ConsulensHub.Core.Modules.Support.Import;
 using ConsulensHub.Core.Persistence;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
@@ -32,6 +33,9 @@ public sealed class HubApiFactory(bool supportEnabled = false) : WebApplicationF
     /// <summary>Gmail of the tests: mailboxes, inbox and sent emails in memory (Google cannot be reached from tests).</summary>
     public FakeGmail Gmail { get; } = new();
 
+    /// <summary>Files the Tidio chats link to (the Tidio storage cannot be reached from tests): address → content.</summary>
+    public FakeTidioFiles TidioFiles { get; } = new();
+
     /// <summary>Attachments folder of this test run, removed at the end.</summary>
     public string AttachmentsPath { get; } = Path.Combine(Path.GetTempPath(), "hub-tests-" + Guid.NewGuid().ToString("N"));
 
@@ -44,6 +48,8 @@ public sealed class HubApiFactory(bool supportEnabled = false) : WebApplicationF
         builder.UseSetting("Modules:Support:Email:ClientSecret", "segreto-di-prova");
         builder.UseSetting("Modules:Support:Email:PlatformChatUrl", "https://piattaforma.esempio.it");
         builder.UseSetting("Modules:Support:Email:WebsiteChatUrl", "https://sito.esempio.it");
+        builder.UseSetting("Modules:Support:TidioImport:AutomaticSenders:0", "Messaggio automatico");
+        builder.UseSetting("Modules:Support:TidioImport:GmailPauseMilliseconds", "0");
         builder.ConfigureServices(services =>
         {
             services.AddDbContext<HubDbContext>(o => o.UseInMemoryDatabase(_databaseName));
@@ -51,6 +57,7 @@ public sealed class HubApiFactory(bool supportEnabled = false) : WebApplicationF
             services.AddSingleton<TimeProvider>(Clock);
             services.AddSingleton<IAttachmentScanner>(Scanner);
             services.AddSingleton<IGmailClient>(Gmail);
+            services.AddSingleton<ITidioFileSource>(TidioFiles);
             services.AddSingleton<IStartupFilter, TestSignInStartupFilter>();
         });
     }
@@ -85,7 +92,24 @@ public sealed class HubApiFactory(bool supportEnabled = false) : WebApplicationF
         public Task<GmailProfile> GetProfileAsync(string refreshToken, CancellationToken ct) => Task.FromResult(new GmailProfile(AccountEmail, _history.ToString()));
         public Task<GmailHistory> ListNewInboxMessagesAsync(string refreshToken, string startHistoryId, CancellationToken ct) =>
             HistoryError is { } error ? Task.FromException<GmailHistory>(error) : Task.FromResult(new GmailHistory(Inbox.Select(m => m.Id).ToList(), _history.ToString()));
-        public Task<byte[]> GetRawAsync(string refreshToken, string messageId, CancellationToken ct) => Task.FromResult(Inbox.Single(m => m.Id == messageId).Raw);
+        public Task<byte[]> GetRawAsync(string refreshToken, string messageId, CancellationToken ct) =>
+            Task.FromResult(Inbox.Concat(Archive.SelectMany(t => t.Messages)).First(m => m.Id == messageId).Raw);
+
+        /// <summary>Older threads of the mailbox (history before the Hub), read by the Tidio import.</summary>
+        public List<(string ThreadId, List<(string Id, byte[] Raw)> Messages)> Archive { get; } = [];
+        public string? LastThreadQuery { get; private set; }
+
+        public void Archived(string threadId, params string[] raws) =>
+            Archive.Add((threadId, raws.Select((r, i) => ($"{threadId}-m{i + 1}", System.Text.Encoding.UTF8.GetBytes(r.ReplaceLineEndings("\r\n")))).ToList()));
+
+        public Task<IReadOnlyList<string>> ListThreadIdsAsync(string refreshToken, string query, CancellationToken ct)
+        {
+            LastThreadQuery = query;
+            return Task.FromResult<IReadOnlyList<string>>(Archive.Select(t => t.ThreadId).ToList());
+        }
+
+        public Task<IReadOnlyList<string>> GetThreadMessageIdsAsync(string refreshToken, string threadId, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<string>>(Archive.Single(t => t.ThreadId == threadId).Messages.Select(m => m.Id).ToList());
         public Task<string> SendAsync(string refreshToken, byte[] raw, CancellationToken ct)
         {
             if (SendError is { } error) return Task.FromException<string>(error);
@@ -99,18 +123,30 @@ public sealed class HubApiFactory(bool supportEnabled = false) : WebApplicationF
         }
     }
 
+    public sealed class FakeTidioFiles : ITidioFileSource
+    {
+        public Dictionary<string, byte[]> Files { get; } = [];
+        public List<string> Requested { get; } = [];
+
+        public Task<Stream?> OpenAsync(string url, CancellationToken ct)
+        {
+            Requested.Add(url);
+            return Task.FromResult<Stream?>(Files.TryGetValue(url, out var bytes) ? new MemoryStream(bytes) : null);
+        }
+    }
+
     public sealed class TestScanner : IAttachmentScanner
     {
         public AttachmentScanStatus Result { get; set; } = AttachmentScanStatus.Clean;
         public Task<AttachmentScanStatus> ScanAsync(string fullPath, CancellationToken ct) => Task.FromResult(Result);
     }
 
-    public async Task<StaffUser> AddStaffAsync(string email, bool isSuperAdmin = false)
+    public async Task<StaffUser> AddStaffAsync(string email, bool isSuperAdmin = false, string displayName = "Mario Rossi")
     {
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<HubDbContext>();
         await db.Database.EnsureCreatedAsync(); // applies seed data (default role "Personale") as the migrations do
-        var staff = StaffUser.Create(email, "Mario Rossi", isSuperAdmin);
+        var staff = StaffUser.Create(email, displayName, isSuperAdmin);
         db.StaffUsers.Add(staff);
         await db.SaveChangesAsync();
         return staff;

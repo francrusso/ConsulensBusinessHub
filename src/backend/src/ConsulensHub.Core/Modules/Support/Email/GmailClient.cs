@@ -56,6 +56,10 @@ public interface IGmailClient
     /// <summary>Messages added to the inbox after the given history position. <see cref="GmailErrorKind.HistoryExpired"/> when too old.</summary>
     Task<GmailHistory> ListNewInboxMessagesAsync(string refreshToken, string startHistoryId, CancellationToken ct);
     Task<byte[]> GetRawAsync(string refreshToken, string messageId, CancellationToken ct);
+    /// <summary>Ids of the conversations (threads) matching a Gmail search, e.g. "before:1765756800". Used by the Tidio history import (D-112).</summary>
+    Task<IReadOnlyList<string>> ListThreadIdsAsync(string refreshToken, string query, CancellationToken ct);
+    /// <summary>Ids of the emails of a thread, oldest first.</summary>
+    Task<IReadOnlyList<string>> GetThreadMessageIdsAsync(string refreshToken, string threadId, CancellationToken ct);
     /// <summary>Sends a complete RFC 5322 message; returns the Gmail id.</summary>
     Task<string> SendAsync(string refreshToken, byte[] raw, CancellationToken ct);
     Task RevokeAsync(string refreshToken, CancellationToken ct);
@@ -132,6 +136,27 @@ public sealed class HttpGmailClient(SupportEmailOptions options, TimeProvider cl
     {
         var message = await GetJsonAsync<RawMessage>(refreshToken, $"{Api}/messages/{Uri.EscapeDataString(messageId)}?format=raw", ct);
         return Base64UrlDecode(message.Raw ?? "");
+    }
+
+    public async Task<IReadOnlyList<string>> ListThreadIdsAsync(string refreshToken, string query, CancellationToken ct)
+    {
+        var ids = new List<string>();
+        string? page = null;
+        do
+        {
+            var url = $"{Api}/threads?q={Uri.EscapeDataString(query)}&maxResults=500" + (page is null ? "" : $"&pageToken={Uri.EscapeDataString(page)}");
+            var response = await GetJsonAsync<ThreadList>(refreshToken, url, ct);
+            ids.AddRange((response.Threads ?? []).Select(t => t.Id).OfType<string>());
+            page = response.NextPageToken;
+        }
+        while (page is not null);
+        return ids;
+    }
+
+    public async Task<IReadOnlyList<string>> GetThreadMessageIdsAsync(string refreshToken, string threadId, CancellationToken ct)
+    {
+        var thread = await GetJsonAsync<ThreadDetail>(refreshToken, $"{Api}/threads/{Uri.EscapeDataString(threadId)}?format=minimal", ct);
+        return (thread.Messages ?? []).Select(m => m.Id).OfType<string>().ToList();
     }
 
     public async Task<string> SendAsync(string refreshToken, byte[] raw, CancellationToken ct)
@@ -270,4 +295,6 @@ public sealed class HttpGmailClient(SupportEmailOptions options, TimeProvider cl
     private sealed record MessageAdded(MessageRef? Message);
     private sealed record MessageRef(string? Id);
     private sealed record RawMessage(string? Id, string? Raw);
+    private sealed record ThreadList(List<MessageRef>? Threads, string? NextPageToken);
+    private sealed record ThreadDetail(List<MessageRef>? Messages);
 }

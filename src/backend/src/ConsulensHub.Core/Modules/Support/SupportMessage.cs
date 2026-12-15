@@ -46,6 +46,18 @@ public sealed class SupportMessage
         Source = SupportSource.Hub,
     };
 
+    /// <summary>A message of the Tidio history (D-112), with its original time. Too long texts are cut, never refused.</summary>
+    internal static SupportMessage Imported(long conversationId, SupportMessageKind kind, Guid? authorId, string body, DateTimeOffset at, string externalId)
+    {
+        var text = (body ?? "").Trim();
+        if (text.Length > MaxBodyLength) text = text[..(MaxBodyLength - 20)] + "\n[testo troncato]";
+        return new SupportMessage
+        {
+            ConversationId = conversationId, Kind = kind, AuthorStaffUserId = authorId, Body = text, CreatedAt = at,
+            Source = SupportSource.Tidio, ExternalId = externalId,
+        };
+    }
+
     internal void Mention(IEnumerable<Guid> staffIds)
     {
         foreach (var id in staffIds.Distinct()) _mentions.Add(new SupportMessageMention(Id, id));

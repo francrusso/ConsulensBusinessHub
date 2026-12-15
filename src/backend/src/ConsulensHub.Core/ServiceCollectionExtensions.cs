@@ -81,6 +81,9 @@ public static class ServiceCollectionExtensions
         AddWithDatabase<SupportService>(services);
         AddWithDatabase<InboundEmailService>(services);
         AddWithDatabase<WidgetService>(services);
+        services.AddOptions<Modules.Support.Import.TidioImportOptions>().Bind(configuration.GetSection(Modules.Support.Import.TidioImportOptions.SectionName));
+        services.TryAddSingleton<Modules.Support.Import.ITidioFileSource, Modules.Support.Import.HttpTidioFileSource>();
+        AddWithDatabase<Modules.Support.Import.TidioImportService>(services);
         AddWithPlatform<CustomerDirectory>(services);
         AddWithPlatform<NotesService>(services);
         AddWithPlatform<CustomerLinks>(services);

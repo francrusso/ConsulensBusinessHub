@@ -74,6 +74,37 @@ public sealed class SupportConversation : IVersioned
         Source = SupportSource.Hub,
     };
 
+    /// <summary>
+    /// A conversation of the Tidio history (D-112): already closed with its original dates, so it never enters the queue, the SLA
+    /// or the automatic closing; the statistics leave it out by <see cref="Source"/>.
+    /// </summary>
+    internal static SupportConversation Imported(string externalId, ConversationChannel channel, string requesterName, string? requesterEmail,
+        int? customerId, Guid? contactId, Guid? mailboxId, string? subject, DateTimeOffset createdAt, DateTimeOffset? firstResponseAt,
+        DateTimeOffset? lastCustomerMessageAt, DateTimeOffset? lastAgentMessageAt, DateTimeOffset closedAt)
+    {
+        var name = requesterName.Trim();
+        var text = subject?.Trim();
+        return new SupportConversation
+        {
+            Channel = channel,
+            Status = ConversationStatus.Closed,
+            RequesterName = name.Length > 200 ? name[..200] : name,
+            RequesterEmail = requesterEmail,
+            CustomerId = customerId,
+            ContactId = contactId,
+            MailboxId = mailboxId,
+            Subject = string.IsNullOrEmpty(text) ? null : text.Length > MaxSubjectLength ? text[..MaxSubjectLength] : text,
+            CreatedAt = createdAt,
+            FirstResponseAt = firstResponseAt,
+            LastCustomerMessageAt = lastCustomerMessageAt,
+            LastAgentMessageAt = lastAgentMessageAt,
+            ResolvedAt = closedAt,
+            ClosedAt = closedAt,
+            Source = SupportSource.Tidio,
+            ExternalId = externalId,
+        };
+    }
+
     public bool IsClosed => Status == ConversationStatus.Closed;
 
     /// <summary>A customer wrote: before the closing it reopens (D-096); a closed one cannot take messages.</summary>

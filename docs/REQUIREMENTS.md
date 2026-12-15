@@ -69,7 +69,7 @@ Criteri di accettazione (estratto):
 | REQ-SUP-010 | SLA misurati in orario lavorativo con avvisi (chat 5 min; ticket 4 h; fiscale 2 gg) | D-036 |
 | REQ-SUP-011 | Valutazione facoltativa da 1 a 5 (con commento) quando la conversazione è risolta; statistiche di assistenza | D-039, D-101 |
 | REQ-SUP-012 | Modulo disattivato di default; attivo solo con `Modules:Support:Enabled`; backend rifiuta istanze non Consulens | D-003, D-040, D-041 |
-| REQ-SUP-013 | ~~Import di tutto lo storico Tidio~~: non si importa, lo storico si legge da una pagina apposita | D-042, D-109 |
+| REQ-SUP-013 | Import di tutto lo storico Tidio come conversazioni del Hub (chiuse, idempotente, collegate ai clienti per email) | D-042, D-109, D-112 |
 | REQ-SUP-014 | Cliente non collegato: risposta anche via email da `assistenza@`; la risposta via email continua lo stesso ticket; storico completo delle proprie conversazioni nella chat della Piattaforma | D-093 |
 | REQ-SUP-015 | Allegati di qualsiasi tipo in chat e ticket, max 25 MB, con antivirus prima della disponibilità e download registrato | D-094 |
 | REQ-SUP-016 | Widget del sito pubblico: nome, email e consenso privacy prima del primo messaggio; contatto creato come lead; email di un cliente collegata alla scheda ma non considerata identità verificata; anti-spam senza CAPTCHA di terze parti | D-095 |

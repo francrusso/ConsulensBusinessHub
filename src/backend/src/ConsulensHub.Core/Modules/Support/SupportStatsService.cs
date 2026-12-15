@@ -49,7 +49,9 @@ public sealed class SupportStatsService(HubDbContext db, SupportSettingsService 
         var end = Utc(last.AddDays(1), zone);
 
         var config = await settings.ConfigAsync(ct);
-        var rows = await db.Set<SupportConversation>().AsNoTracking().Where(c => c.CreatedAt >= start && c.CreatedAt < end).ToListAsync(ct);
+        // The Tidio history (D-112) is left out: the statistics measure the work done in the Hub.
+        var rows = await db.Set<SupportConversation>().AsNoTracking()
+            .Where(c => c.Source == SupportSource.Hub && c.CreatedAt >= start && c.CreatedAt < end).ToListAsync(ct);
         var categories = await db.Set<SupportCategory>().AsNoTracking().ToDictionaryAsync(c => c.Id, ct);
         var openNow = await db.Set<SupportConversation>().CountAsync(c =>
             c.Status == ConversationStatus.New || c.Status == ConversationStatus.Assigned || c.Status == ConversationStatus.WaitingOnCustomer, ct);
