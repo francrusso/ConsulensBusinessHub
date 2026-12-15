@@ -4,6 +4,7 @@ using ConsulensHub.Api.Infrastructure;
 using ConsulensHub.Core.Common;
 using ConsulensHub.Core.Modules.Access;
 using ConsulensHub.Core.Modules.Support;
+using ConsulensHub.Core.Modules.Support.Email;
 
 namespace ConsulensHub.Api.Support;
 
@@ -66,6 +67,43 @@ public static class SupportEndpoints
         }).RequirePermission(Permissions.SupportReply).DisableAntiforgery().WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(AttachmentHttp.RequestLimit));
         support.MapGet("/attachments/{id:guid}", async (Guid id, bool? preview, AttachmentService service, ClaimsPrincipal user, HttpContext http,
             CancellationToken ct) => AttachmentHttp.Send(http, await service.OpenForStaffAsync(user.StaffId(), id, ct), preview == true));
+
+        // New ticket written by the staff, sent by email (REQ-SUP-001).
+        support.MapPost("/conversations", async (CreateEmailTicketRequest body, SupportService service, ClaimsPrincipal user, CancellationToken ct) =>
+            TypedResults.Ok(await service.CreateEmailTicketAsync(user.StaffId(), body.MailboxId, body.ToEmail, body.ToName, body.Subject, body.Body ?? "",
+                body.AttachmentIds, ct)))
+            .RequirePermission(Permissions.SupportReply).AddEndpointFilter<IdempotencyFilter>();
+
+        // Mailboxes (D-097, D-100, API_SPECIFICATION §6): everyone sees them, only a Super Administrator changes them (checked in the service).
+        support.MapGet("/mailboxes", async (MailboxService service, CancellationToken ct) =>
+            TypedResults.Ok(new MailboxList(service.IsConfigured, await service.ListAsync(ct))));
+        support.MapPost("/mailboxes", async (CreateMailboxRequest body, MailboxService service, ClaimsPrincipal user, CancellationToken ct) =>
+            TypedResults.Ok(await service.CreateAsync(user.StaffId(), body.Address, body.DisplayName, ct)));
+        support.MapPatch("/mailboxes/{id:guid}", async (Guid id, UpdateMailboxRequest body, MailboxService service, ClaimsPrincipal user, HttpContext http,
+            CancellationToken ct) =>
+        {
+            var mailbox = await service.UpdateAsync(user.StaffId(), id, http.Request.IfMatchVersion(), body.DisplayName, body.IsActive, body.IsDefault, ct);
+            http.Response.Headers.ETag = Versioning.ETagOf(mailbox.Version);
+            return TypedResults.Ok(mailbox);
+        });
+        support.MapPost("/mailboxes/{id:guid}/authorize", async (Guid id, MailboxService service, ClaimsPrincipal user, HttpContext http, CancellationToken ct) =>
+            TypedResults.Ok(new AuthorizeMailboxResponse(await service.AuthorizationUrlAsync(user.StaffId(), id, MailboxCallback(http), ct))));
+        support.MapPost("/mailboxes/{id:guid}/disconnect", async (Guid id, MailboxService service, ClaimsPrincipal user, CancellationToken ct) =>
+            TypedResults.Ok(await service.DisconnectAsync(user.StaffId(), id, ct)));
+        // Return from Google: a page, not JSON. The outcome is shown in the mailbox list (never in the address).
+        support.MapGet("/mailboxes/callback", async (string? state, string? code, string? error, MailboxService service, ClaimsPrincipal user,
+            HttpContext http, CancellationToken ct) =>
+        {
+            try
+            {
+                await service.CompleteAuthorizationAsync(user.StaffId(), state, code, error, MailboxCallback(http), ct);
+                return Results.Redirect("/amministrazione/assistenza?casella=autorizzata");
+            }
+            catch (HubException)
+            {
+                return Results.Redirect("/amministrazione/assistenza?casella=errore");
+            }
+        });
 
         support.MapPatch("/conversations/{id:long}", async (long id, UpdateConversationRequest body, SupportService service, ClaimsPrincipal user,
             HttpContext http, CancellationToken ct) =>
@@ -172,8 +210,21 @@ public static class SupportEndpoints
         Enum.TryParse<LinkTargetType>(value, ignoreCase: true, out var type) && Enum.IsDefined(type) && !int.TryParse(value, out _)
             ? type
             : throw HubException.Validation("Tipo di collegamento non valido.");
+
+    /// <summary>Address Google returns to: configured (Modules:Support:Email:RedirectUri) or this site's own; it must be among the client's redirect URIs.</summary>
+    private static string MailboxCallback(HttpContext http)
+    {
+        var configured = http.RequestServices.GetRequiredService<Microsoft.Extensions.Options.IOptions<SupportEmailOptions>>().Value.RedirectUri;
+        return string.IsNullOrWhiteSpace(configured) ? $"{http.Request.Scheme}://{http.Request.Host}/api/v1/support/mailboxes/callback" : configured;
+    }
 }
 
+public sealed record CreateEmailTicketRequest(Guid? MailboxId, string? ToEmail, string? ToName, string? Subject, string? Body,
+    IReadOnlyCollection<Guid>? AttachmentIds);
+public sealed record MailboxList(bool Configured, IReadOnlyList<MailboxView> Items);
+public sealed record CreateMailboxRequest(string? Address, string? DisplayName);
+public sealed record UpdateMailboxRequest(string? DisplayName, bool? IsActive, bool? IsDefault);
+public sealed record AuthorizeMailboxResponse(string Url);
 public sealed record PostSupportMessageRequest(string? Kind, string? Body, IReadOnlyCollection<Guid>? Mentions, IReadOnlyCollection<Guid>? AttachmentIds);
 public sealed record AssigneeRequest(Guid? StaffUserId, Guid? MicroTeamId);
 public sealed record ClassificationRequest(Guid? CategoryId, string? Subject);

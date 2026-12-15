@@ -127,7 +127,8 @@ Con il modulo spento tutti questi percorsi rispondono `404` (D-040). Permessi nu
 | `POST /api/v1/support/canned-responses/{id}/render?conversationId=` | Testo con le variabili sostituite e `missing[]` per le variabili senza dato | D-102 |
 | `GET/POST/PATCH /api/v1/support/categories`, `.../tags` | Configurazione (`support.configure`; un tag si crea anche lavorando, con `support.reply`); `GET .../tags?includeInactive=true` per la configurazione | REQ-SUP-007 |
 | `GET/PUT /api/v1/support/settings` | Orari, festività, chiusura automatica, SLA come un unico documento: `{ autoCloseDays, sla: { chatFirstResponseMinutes, ticketFirstResponseHours, fiscalResponseDays }, hours: [{ dayOfWeek, opensAt, closesAt }], holidays: [{ date, name }] }`; `GET` per tutti (con `hoursDescription` e `revision` = `ETag`), `PUT` solo Super Amministratore con `If-Match` | REQ-SUP-003, 010 |
-| `GET/POST/PATCH /api/v1/support/mailboxes`, `GET /api/v1/support/mailboxes/{id}/authorize` | Caselle collegate e autorizzazione Google della singola casella (Super Amministratore, §6) | D-097, D-100 |
+| `GET/POST/PATCH /api/v1/support/mailboxes`, `POST …/{id}/authorize` (restituisce l'indirizzo di Google), `POST …/{id}/disconnect`, `GET …/mailboxes/callback` (ritorno da Google, poi alla pagina delle caselle) | Caselle collegate e autorizzazione Google della singola casella: tutti le vedono, solo il Super Amministratore le cambia (§6, D-113) | D-097, D-100 |
+| `POST /api/support/v1/widget/conversations/{id}/read` | La chat aperta e visibile mostra i messaggi fino a `messageId`: quelle risposte non vanno per email (D-093) | REQ-SUP-014 |
 | `GET /api/v1/support/stats?from=&to=` | Giorni d'ufficio (Europe/Rome), predefinito gli ultimi 30, massimo 366: conversazioni nate nel periodo, risolte, aperte adesso, nuove al giorno, per canale e categoria; mediana e media in minuti lavorativi di prima risposta e risoluzione; prime risposte entro l'obiettivo per tipo (D-107); voti (media e distribuzione 1–5). `422` per periodi non validi | REQ-SUP-011 |
 | `GET /api/v1/customers/{id}/conversations` | Conversazioni del cliente nella scheda e nella cronologia | REQ-SUP-002 |
 
@@ -213,5 +214,6 @@ Da sviluppare nella Piattaforma insieme alle API di §2.
 | Contenuto | Il Hub conserva il testo dell'email (versione testo, o testo ricavato dall'HTML); l'originale completo è conservato come allegato scaricabile, controllato dall'antivirus come gli altri |
 | Esclusioni | Ignorate risposte automatiche (`Auto-Submitted`, "fuori sede", `mailer-daemon`) e email provenienti dalle caselle collegate stesse, per evitare cicli |
 | Invio | Dalla casella da cui è arrivato il ticket (o scelta dall'operatore), con oggetto `[#1234]` e intestazioni di risposta; coda `SupportOutboundEmails` con tentativi crescenti come §2; mai note interne |
+| Stato per il personale | Ogni risposta mostra lo stato della sua email (`email`: in coda, inviata, non inviata, non necessaria perché letta in chat) |
 | Cliente non collegato (D-093) | Se il messaggio non risulta letto nel widget entro **2 minuti**, parte l'email con la risposta e il collegamento alla Piattaforma (o alla chat del sito per i visitatori) |
 

@@ -163,6 +163,27 @@ public sealed class WidgetService(HubDbContext db, SupportSettingsService schedu
         return new WidgetPost(conversation.Id, ToWidget(message, empty, views), started);
     }
 
+    /// <summary>
+    /// The chat is open and shows the messages up to this one: a staff reply seen here does not go by email (D-093).
+    /// The widget calls it only while the chat is visible, not when it is loaded but closed.
+    /// </summary>
+    public async Task MarkReadAsync(SupportWidgetSession session, long conversationId, long messageId, CancellationToken ct)
+    {
+        var conversation = await Own(session).SingleOrDefaultAsync(c => c.Id == conversationId, ct) ?? throw HubException.NotFound("Conversazione");
+        var last = await db.Set<SupportMessage>().Where(m => m.ConversationId == conversationId && m.Id <= messageId
+            && m.Kind != SupportMessageKind.InternalNote && m.DeletedAt == null).MaxAsync(m => (long?)m.Id, ct);
+        if (last is not { } seen || conversation.CustomerReadMessageId >= seen) return;
+        conversation.CustomerRead(seen);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            // The conversation changed meanwhile: the widget sends the reading again with the next messages.
+        }
+    }
+
     public async Task RateAsync(SupportWidgetSession session, long conversationId, int score, string? comment, CancellationToken ct)
     {
         var conversation = await Own(session).SingleOrDefaultAsync(c => c.Id == conversationId, ct) ?? throw HubException.NotFound("Conversazione");

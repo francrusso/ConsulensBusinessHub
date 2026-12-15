@@ -50,6 +50,10 @@ public sealed class SupportConversation : IVersioned
     public DateTimeOffset? RatedAt { get; private set; }
     public SupportSource Source { get; private set; }
     public string? ExternalId { get; private set; }
+    /// <summary>The mailbox the ticket came from: replies go out from it (D-100).</summary>
+    public Guid? MailboxId { get; private set; }
+    /// <summary>Last message the customer saw in the widget: a chat reply not read within 2 minutes goes by email (D-093).</summary>
+    public long? CustomerReadMessageId { get; private set; }
     public int Version { get; private set; } = 1;
 
     private SupportConversation() { }
@@ -144,6 +148,14 @@ public sealed class SupportConversation : IVersioned
 
     internal void MarkOpenedOutOfHours() => OpenedOutOfHours = true;
 
+    internal void UseMailbox(Guid mailboxId) => MailboxId = mailboxId;
+
+    /// <summary>The widget showed the messages up to this one. Not a business change: the version does not move.</summary>
+    internal void CustomerRead(long messageId)
+    {
+        if (CustomerReadMessageId is null || messageId > CustomerReadMessageId) CustomerReadMessageId = messageId;
+    }
+
     internal void Assign(Guid? staffId, Guid? microTeamId)
     {
         EnsureOpen();
@@ -205,6 +217,7 @@ internal sealed class SupportConversationConfiguration : IEntityTypeConfiguratio
         builder.HasIndex(x => x.ContactId);
         builder.HasIndex(x => x.AutoCloseAt);
         builder.HasIndex(x => x.AwaitingReplySince);
+        builder.HasOne<Email.SupportMailbox>().WithMany().HasForeignKey(x => x.MailboxId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(x => new { x.Source, x.ExternalId }).IsUnique().HasFilter("[ExternalId] IS NOT NULL");
         builder.HasOne<SupportConversation>().WithMany().HasForeignKey(x => x.PreviousConversationId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<SupportContact>().WithMany().HasForeignKey(x => x.ContactId).OnDelete(DeleteBehavior.Restrict);

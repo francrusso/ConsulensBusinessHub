@@ -6,6 +6,7 @@ using ConsulensHub.Core.Modules.Notifications;
 using ConsulensHub.Core.Persistence;
 using Microsoft.EntityFrameworkCore;
 using ConsulensHub.Core.Modules.Organization;
+using ConsulensHub.Core.Modules.Support.Email;
 
 namespace ConsulensHub.Core.Modules.Support;
 
@@ -14,7 +15,7 @@ namespace ConsulensHub.Core.Modules.Support;
 /// Every change is audited and pushed in real time after saving.
 /// </summary>
 public sealed class SupportService(HubDbContext db, AuditTrail audit, NotificationService notifications, ISupportRealtime realtime,
-    SupportSettingsService settings, AttachmentService attachments, TimeProvider clock, PlatformDbContext? platform = null)
+    SupportSettingsService settings, AttachmentService attachments, OutboundEmailService emails, TimeProvider clock, PlatformDbContext? platform = null)
 {
     private const int PreviewLength = 140;
 
@@ -73,7 +74,8 @@ public sealed class SupportService(HubDbContext db, AuditTrail audit, Notificati
         var names = await NamesAsync(events.Select(e => e.StaffUserId), ct);
         return new ConversationDetail((await SummariesAsync([conversation], ct))[0], tags,
             events.Select(e => new ConversationEventView(e.At, e.Kind, e.FromValue, e.ToValue, e.StaffUserId is { } s ? names.GetValueOrDefault(s) : null)).ToList(),
-            conversation.PreviousConversationId, conversation.RatingComment, conversation.AutoCloseAt, await LinksAsync(id, ct));
+            conversation.PreviousConversationId, conversation.RatingComment, conversation.AutoCloseAt, await LinksAsync(id, ct),
+            conversation.MailboxId is { } mailboxId ? await db.Set<SupportMailbox>().Where(m => m.Id == mailboxId).Select(m => m.Address).SingleOrDefaultAsync(ct) : null);
     }
 
     // ---------- Links (REQ-SUP-008, D-110) ----------
@@ -180,7 +182,9 @@ public sealed class SupportService(HubDbContext db, AuditTrail audit, Notificati
         var page = rows.Take(take).OrderBy(m => m.Id).ToList();
         var names = await NamesAsync(page.Select(m => m.AuthorStaffUserId), ct);
         var files = await attachments.ForMessagesAsync(page.Select(m => m.Id).ToList(), ct);
-        return new MessagePage(page.Select(m => View(m, names, files[m.Id].ToList())).ToList(), rows.Count > take ? page[0].Id.ToString() : null);
+        var sent = await emails.StatesAsync(page.Select(m => m.Id).ToList(), ct);
+        return new MessagePage(page.Select(m => View(m, names, files[m.Id].ToList()) with { Email = sent.GetValueOrDefault(m.Id) }).ToList(),
+            rows.Count > take ? page[0].Id.ToString() : null);
     }
 
     public async Task<ConversationSummary> TakeAsync(Guid me, long id, bool force, CancellationToken ct)
@@ -229,6 +233,7 @@ public sealed class SupportService(HubDbContext db, AuditTrail audit, Notificati
         {
             conversation.AgentReplied(me, clock.GetUtcNow());
             if (statusBefore != conversation.Status) Event(conversation, ConversationEventKind.StatusChanged, statusBefore.ToString(), conversation.Status.ToString(), me);
+            await emails.QueueAsync(conversation, message, ct); // ticket: by email now; chat: by email if not read within 2 minutes (D-093)
         }
         audit.Record(me, isNote ? "support.note_added" : "support.replied", "SupportConversation", id);
 
@@ -241,10 +246,72 @@ public sealed class SupportService(HubDbContext db, AuditTrail audit, Notificati
         }
         await db.SaveChangesAsync(ct);
 
-        var view = View(message, await NamesAsync([me], ct), files.Select(AttachmentView.Of).ToList());
+        var view = View(message, await NamesAsync([me], ct), files.Select(AttachmentView.Of).ToList())
+            with { Email = (await emails.StatesAsync([message.Id], ct)).GetValueOrDefault(message.Id) };
         var summary = (await SummariesAsync([conversation], ct))[0];
         await realtime.MessageAddedAsync(summary, view, ct);
         return view;
+    }
+
+    /// <summary>
+    /// A ticket written by the staff to a customer or contact (REQ-SUP-001), sent at once by email from the chosen mailbox
+    /// (or the default one). The writer takes it; the customer's answers come back to the same ticket.
+    /// </summary>
+    public async Task<ConversationSummary> CreateEmailTicketAsync(Guid me, Guid? mailboxId, string? toEmail, string? toName, string? subject,
+        string body, IReadOnlyCollection<Guid>? attachmentIds, CancellationToken ct)
+    {
+        var mailbox = await db.Set<SupportMailbox>()
+            .Where(m => m.IsActive && m.RefreshTokenProtected != null && (mailboxId == null ? m.IsDefault : m.Id == mailboxId))
+            .SingleOrDefaultAsync(ct) ?? throw HubException.Validation("Nessuna casella email attiva e autorizzata da cui scrivere.");
+        var email = WidgetService.NormalizeEmail(toEmail) ?? throw HubException.Validation("Indirizzo email del destinatario non valido.");
+        var name = (toName ?? "").Trim();
+        if (name.Length > 200) throw HubException.Validation("Il nome supera i 200 caratteri.");
+        if (name.Length == 0) name = email.Split('@')[0];
+        var title = (subject ?? "").Trim();
+        if (title.Length == 0) throw HubException.Validation("Scrivi l'oggetto.");
+
+        var now = clock.GetUtcNow();
+        var customerId = await CustomerByEmailAsync(email, ct);
+        var contact = await db.Set<SupportContact>().SingleOrDefaultAsync(c => c.Email == email, ct);
+        if (contact is null)
+        {
+            contact = SupportContact.Create(email, name, ContactSource.Email, now);
+            db.Set<SupportContact>().Add(contact);
+        }
+        contact.Update(contact.Name.Length > 0 ? contact.Name : name, customerId ?? contact.CustomerId);
+        var files = await attachments.TakeForMessageAsync(me.ToString(), attachmentIds, ct);
+        SupportMessage.Validate(body, files.Count > 0);
+
+        var conversation = SupportConversation.Open(ConversationChannel.Email, name, email, customerId ?? contact.CustomerId, contact.Id, false, null, null, now);
+        conversation.UseMailbox(mailbox.Id);
+        conversation.Classify(null, title);
+        db.Set<SupportConversation>().Add(conversation);
+        await db.SaveChangesAsync(ct); // the id is needed by messages and events
+        Event(conversation, ConversationEventKind.Created, null, ConversationChannel.Email.ToString(), me);
+
+        var message = SupportMessage.Create(conversation.Id, SupportMessageKind.Agent, me, body, null, now, files.Count > 0);
+        db.Set<SupportMessage>().Add(message);
+        if (files.Count > 0)
+        {
+            await db.SaveChangesAsync(ct);
+            AttachmentService.Attach(files, message);
+        }
+        conversation.AgentReplied(me, now);
+        Event(conversation, ConversationEventKind.StatusChanged, ConversationStatus.New.ToString(), conversation.Status.ToString(), me);
+        await emails.QueueAsync(conversation, message, ct);
+        audit.Record(me, "support.ticket_created", "SupportConversation", conversation.Id, null, new { conversation.Channel, mailbox.Address });
+        await db.SaveChangesAsync(ct);
+
+        var summary = (await SummariesAsync([conversation], ct))[0];
+        await realtime.MessageAddedAsync(summary, View(message, await NamesAsync([me], ct), files.Select(AttachmentView.Of).ToList()), ct);
+        return summary;
+    }
+
+    private async Task<int?> CustomerByEmailAsync(string email, CancellationToken ct)
+    {
+        if (platform is null) return null;
+        var matches = await platform.Customers.Where(c => c.Email == email).Select(c => c.CustomerId).Take(2).ToListAsync(ct);
+        return matches.Count == 1 ? matches[0] : null;
     }
 
     public async Task<ConversationSummary> UpdateAsync(Guid me, long id, int? expectedVersion, ConversationChange change, CancellationToken ct)

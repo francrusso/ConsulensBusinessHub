@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace ConsulensHub.Core.Modules.Support;
 
-public enum AttachmentUploaderKind { Staff, Customer, Visitor }
+public enum AttachmentUploaderKind { Staff, Customer, Visitor, Email }
 public enum AttachmentScanStatus { Pending, Clean, Infected, Failed }
 
 /// <summary>

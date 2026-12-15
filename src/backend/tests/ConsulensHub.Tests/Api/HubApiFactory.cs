@@ -2,6 +2,7 @@ using ConsulensHub.Api.Auth;
 using ConsulensHub.Core.Modules.Customers;
 using ConsulensHub.Core.Modules.Organization;
 using ConsulensHub.Core.Modules.Support;
+using ConsulensHub.Core.Modules.Support.Email;
 using ConsulensHub.Core.Persistence;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
@@ -28,6 +29,9 @@ public sealed class HubApiFactory(bool supportEnabled = false) : WebApplicationF
     /// <summary>Antivirus answer for the next uploads (Defender cannot run in tests).</summary>
     public TestScanner Scanner { get; } = new();
 
+    /// <summary>Gmail of the tests: mailboxes, inbox and sent emails in memory (Google cannot be reached from tests).</summary>
+    public FakeGmail Gmail { get; } = new();
+
     /// <summary>Attachments folder of this test run, removed at the end.</summary>
     public string AttachmentsPath { get; } = Path.Combine(Path.GetTempPath(), "hub-tests-" + Guid.NewGuid().ToString("N"));
 
@@ -36,12 +40,17 @@ public sealed class HubApiFactory(bool supportEnabled = false) : WebApplicationF
         builder.UseEnvironment("Development");
         builder.UseSetting("Modules:Support:Enabled", supportEnabled ? "true" : "false");
         builder.UseSetting("Modules:Support:AttachmentsPath", AttachmentsPath);
+        builder.UseSetting("Modules:Support:Email:ClientId", "client-di-prova");
+        builder.UseSetting("Modules:Support:Email:ClientSecret", "segreto-di-prova");
+        builder.UseSetting("Modules:Support:Email:PlatformChatUrl", "https://piattaforma.esempio.it");
+        builder.UseSetting("Modules:Support:Email:WebsiteChatUrl", "https://sito.esempio.it");
         builder.ConfigureServices(services =>
         {
             services.AddDbContext<HubDbContext>(o => o.UseInMemoryDatabase(_databaseName));
             services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(_databaseName + "-platform"));
             services.AddSingleton<TimeProvider>(Clock);
             services.AddSingleton<IAttachmentScanner>(Scanner);
+            services.AddSingleton<IGmailClient>(Gmail);
             services.AddSingleton<IStartupFilter, TestSignInStartupFilter>();
         });
     }
@@ -50,6 +59,44 @@ public sealed class HubApiFactory(bool supportEnabled = false) : WebApplicationF
     {
         base.Dispose(disposing);
         if (disposing && Directory.Exists(AttachmentsPath)) Directory.Delete(AttachmentsPath, recursive: true);
+    }
+
+    public sealed class FakeGmail : IGmailClient
+    {
+        private int _history = 100;
+        public string AccountEmail { get; set; } = "assistenza@consulens.test";
+        public List<(string Id, byte[] Raw)> Inbox { get; } = [];
+        public List<byte[]> Sent { get; } = [];
+        public List<string> Revoked { get; } = [];
+        public GmailException? SendError { get; set; }
+        public GmailException? HistoryError { get; set; }
+
+        /// <summary>An email arrives in the inbox.</summary>
+        public void Deliver(string raw)
+        {
+            Inbox.Add(($"g{Inbox.Count + 1}", System.Text.Encoding.UTF8.GetBytes(raw.ReplaceLineEndings("\r\n"))));
+            _history++;
+        }
+
+        public string AuthorizationUrl(string redirectUri, string state, string loginHint) =>
+            $"https://accounts.google.test/auth?redirect_uri={Uri.EscapeDataString(redirectUri)}&login_hint={Uri.EscapeDataString(loginHint)}&state={Uri.EscapeDataString(state)}";
+        public Task<GmailAuthorization> ExchangeCodeAsync(string code, string redirectUri, CancellationToken ct) =>
+            Task.FromResult(new GmailAuthorization($"refresh-{code}", AccountEmail, _history.ToString()));
+        public Task<GmailProfile> GetProfileAsync(string refreshToken, CancellationToken ct) => Task.FromResult(new GmailProfile(AccountEmail, _history.ToString()));
+        public Task<GmailHistory> ListNewInboxMessagesAsync(string refreshToken, string startHistoryId, CancellationToken ct) =>
+            HistoryError is { } error ? Task.FromException<GmailHistory>(error) : Task.FromResult(new GmailHistory(Inbox.Select(m => m.Id).ToList(), _history.ToString()));
+        public Task<byte[]> GetRawAsync(string refreshToken, string messageId, CancellationToken ct) => Task.FromResult(Inbox.Single(m => m.Id == messageId).Raw);
+        public Task<string> SendAsync(string refreshToken, byte[] raw, CancellationToken ct)
+        {
+            if (SendError is { } error) return Task.FromException<string>(error);
+            Sent.Add(raw);
+            return Task.FromResult($"sent{Sent.Count}");
+        }
+        public Task RevokeAsync(string refreshToken, CancellationToken ct)
+        {
+            Revoked.Add(refreshToken);
+            return Task.CompletedTask;
+        }
     }
 
     public sealed class TestScanner : IAttachmentScanner

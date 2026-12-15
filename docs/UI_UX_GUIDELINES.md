@@ -63,3 +63,8 @@ Design system "Consulens" (artifact https://claude.ai/artifact/BBs2HjXDp3nzB1JJU
 - Nei messaggi i file sono pulsanti di download con nome e dimensione; le immagini verificate hanno una miniatura. Un file bloccato si vede come avviso rosso, senza download.
 - Nel widget: graffetta accanto al campo del messaggio, stesse etichette; si può inviare anche solo un file. Il cliente scarica i file con la sessione della chat.
 
+### Assistenza: email (D-113)
+- **Configurazione assistenza › Caselle email:** elenco con stato (Attiva, Da autorizzare, Errore, Disattivata, Predefinita), ultima lettura ed eventuale errore in rosso. Menu "⋯" solo per il Super Amministratore: autorizza con Google, rinomina, usa come predefinita, disattiva, scollega (con conferma).
+- Sotto ogni risposta del personale, una riga con lo stato dell'email: in invio, inviata, non inviata (in rosso, con il motivo), oppure "arriva anche via email se non la legge in chat entro 2 minuti".
+- Intestazione del ticket email: casella da cui è arrivato. Pulsante **Nuovo ticket email** nella pagina Assistenza, visibile solo se c'è una casella attiva e autorizzata.
+

@@ -7,6 +7,30 @@ import { WidgetAttach, WidgetDrafts, WidgetFiles } from './WidgetFiles'
 
 const uploadError = (e: unknown) => (e instanceof WidgetError ? e.message : 'File non caricato.')
 
+/**
+ * Whether the customer can see the chat now: the page that embeds it says when it is opened or closed (embed.js), and the tab
+ * must be in front. Only then the replies count as read; otherwise they also go by email after 2 minutes (D-093).
+ */
+function useChatVisible() {
+  const embedded = window.parent !== window
+  const [open, setOpen] = useState(!embedded)
+  const [front, setFront] = useState(document.visibilityState === 'visible')
+  useEffect(() => {
+    const onMessage = (e: MessageEvent) => {
+      if (e.source !== window.parent || typeof e.data !== 'object' || e.data === null || !('consulensChat' in e.data)) return
+      setOpen((e.data as { consulensChat: string }).consulensChat === 'open')
+    }
+    const onVisibility = () => setFront(document.visibilityState === 'visible')
+    window.addEventListener('message', onMessage)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('message', onMessage)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [])
+  return open && front
+}
+
 const params = new URLSearchParams(window.location.search)
 /** The privacy page of the site that embeds the widget (set by the embed script). */
 const privacyUrl = (() => {
@@ -111,6 +135,11 @@ function Chat({ conversation, status, onBack, onStarted, typing, refreshKey }: {
   const bottom = useRef<HTMLDivElement>(null)
   const id = conversation?.id
   const files = useAttachmentDrafts(uploadFile, uploadError)
+  const visible = useChatVisible()
+  const lastShown = messages.at(-1)?.id
+  useEffect(() => {
+    if (visible && id && lastShown) void call('POST', `/conversations/${id}/read`, { messageId: lastShown }).catch(() => undefined)
+  }, [visible, id, lastShown])
   const canSend = (!!text.trim() || files.ids.length > 0) && !files.uploading && !files.problems
 
   useEffect(() => {

@@ -14,6 +14,8 @@
 | Microsoft.Extensions.Hosting.WindowsServices | 10.0.15 | MIT | Worker come servizio Windows |
 | Microsoft.AspNetCore.Authentication.OpenIdConnect | 10.0.15 | MIT | Login con Google Workspace |
 | Microsoft.Extensions.Options.ConfigurationExtensions | 10.0.15 | MIT | Lettura della configurazione |
+| MimeKit.Core | 5.1.0 | MIT | Lettura e composizione delle email dei ticket (D-113) |
+| Microsoft.AspNetCore.DataProtection.Extensions | 10.0.15 | MIT | Chiavi condivise da API e Worker per cifrare i token delle caselle (D-113) |
 | dotnet-ef (strumento) | 10.0.15 | MIT | Migrazioni (solo sviluppo) |
 | xunit, xunit.runner.visualstudio | 2.9.3, 3.1.4 | Apache-2.0 | Test |
 | Microsoft.NET.Test.Sdk | 17.14.1 | MIT | Test |

@@ -163,7 +163,7 @@ public sealed class AttachmentService(HubDbContext db, IAttachmentScanner scanne
         return rows.Count;
     }
 
-    private AttachmentContent Open(SupportAttachment attachment)
+    internal AttachmentContent Open(SupportAttachment attachment)
     {
         switch (attachment.ScanStatus)
         {

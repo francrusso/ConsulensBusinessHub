@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router'
 import { RiAddLine, RiDeleteBinLine, RiMoreFill } from '@remixicon/react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -17,24 +18,35 @@ import { formatDateTime, useTeams } from '@/features/admin/api'
 import { useCan, useCurrentUser } from '@/features/auth/useCurrentUser'
 import { ApiError, apiDelete, apiPatch, apiPost, apiPut, errorMessage } from '@/lib/api'
 import {
-  cannedVariables, dayLabels, supportKeys, useCannedResponses, useCategories, useSupportSettings, useTags, variableLabels,
-  type CannedResponse, type Category, type DayOfWeek, type Holiday, type SupportSettings, type Tag,
+  cannedVariables, dayLabels, supportKeys, useCannedResponses, useCategories, useMailboxes, useSupportSettings, useTags, variableLabels,
+  type CannedResponse, type Category, type DayOfWeek, type Holiday, type Mailbox, type SupportSettings, type Tag,
 } from './api'
 
-type Section = 'canned' | 'categories' | 'hours'
+type Section = 'canned' | 'categories' | 'hours' | 'email'
 
 /** Configurazione assistenza (REQ-SUP-003, 007, 009, 010; D-038, D-102): canned responses, categories and tags, hours and SLA. */
 export function SupportSettingsPage() {
-  const [section, setSection] = useState<Section>('canned')
+  const [params, setParams] = useSearchParams()
+  const outcome = params.get('casella')
+  const [section, setSection] = useState<Section>(outcome ? 'email' : 'canned')
+  // Back from the Google consent: the outcome is in the mailbox list; the address only says how it went.
+  useEffect(() => {
+    if (!outcome) return
+    if (outcome === 'autorizzata') toast.success('Casella autorizzata: il Hub inizia a leggerla entro un minuto.')
+    else toast.error('Autorizzazione non riuscita: il motivo è indicato sotto la casella.')
+    setParams({}, { replace: true })
+  }, [outcome, setParams])
   return (
     <>
       <PageHeader title="Configurazione assistenza" />
       <FilterTabs label="Sezione" value={section} onChange={setSection} tabs={[
         { id: 'canned', label: 'Risposte predefinite' }, { id: 'categories', label: 'Categorie e tag' }, { id: 'hours', label: 'Orari e tempi di risposta' },
+        { id: 'email', label: 'Caselle email' },
       ]} />
       {section === 'canned' && <CannedSection />}
       {section === 'categories' && <CategoriesSection />}
       {section === 'hours' && <HoursSection />}
+      {section === 'email' && <MailboxesSection />}
     </>
   )
 }
@@ -422,3 +434,155 @@ function HoursForm({ settings }: { settings: SupportSettings }) {
     </form>
   )
 }
+
+// ---------- Mailboxes (D-097, D-100) ----------
+
+function MailboxesSection() {
+  const list = useMailboxes()
+  const isSuperAdmin = !!useCurrentUser().data?.isSuperAdmin
+  const [adding, setAdding] = useState(false)
+  const [renaming, setRenaming] = useState<Mailbox | null>(null)
+  const [disconnecting, setDisconnecting] = useState<Mailbox | null>(null)
+  const update = useSupportMutation((v: { m: Mailbox; change: Partial<Pick<Mailbox, 'isActive' | 'isDefault'>> }) =>
+    apiPatch(`/support/mailboxes/${v.m.id}`, v.change, v.m.version), 'Casella aggiornata.')
+  const disconnect = useSupportMutation((m: Mailbox) => apiPost(`/support/mailboxes/${m.id}/disconnect`, {}), 'Casella scollegata.',
+    () => setDisconnecting(null))
+  const authorize = useMutation({
+    mutationFn: (m: Mailbox) => apiPost<{ url: string }>(`/support/mailboxes/${m.id}/authorize`, {}),
+    onSuccess: ({ url }) => { window.location.assign(url) },
+    onError: (e) => toast.error(errorMessage(e)),
+  })
+
+  const columns: HubColumn<Mailbox>[] = [
+    {
+      id: 'address', header: 'Casella', accessorFn: (m) => m.address,
+      cell: ({ row }) => (
+        <div className="flex flex-col">
+          <span className="font-medium text-title">{row.original.displayName}</span>
+          <span className="text-muted-foreground">{row.original.address}</span>
+        </div>
+      ),
+    },
+    {
+      id: 'state', header: 'Stato', enableSorting: false,
+      cell: ({ row }) => {
+        const m = row.original
+        return (
+          <div className="flex flex-wrap items-center gap-1.5">
+            {!m.isActive ? <StatusChip>Disattivata</StatusChip>
+              : !m.isAuthorized ? <StatusChip tone="danger">Da autorizzare</StatusChip>
+                : m.lastError ? <StatusChip tone="danger">Errore</StatusChip>
+                  : <StatusChip tone="success">Attiva</StatusChip>}
+            {m.isDefault && <StatusChip tone="primary">Predefinita</StatusChip>}
+          </div>
+        )
+      },
+    },
+    {
+      id: 'sync', header: 'Ultima lettura', enableSorting: false,
+      cell: ({ row }) => {
+        const m = row.original
+        return (
+          <div className="flex max-w-md flex-col">
+            <span className="text-muted-foreground">{m.lastSyncAt ? formatDateTime(m.lastSyncAt) : m.isAuthorized ? 'Entro un minuto' : '—'}</span>
+            {m.lastError && <span className="text-[13px] text-danger-foreground">{m.lastError}</span>}
+            {m.isAuthorized && m.authorizedAt && (
+              <span className="text-[12px] text-muted-foreground">Autorizzata il {formatDateTime(m.authorizedAt)}{m.authorizedBy && ` da ${m.authorizedBy}`}</span>
+            )}
+          </div>
+        )
+      },
+    },
+    {
+      id: 'actions', header: () => <span className="sr-only">Azioni</span>, enableSorting: false,
+      cell: ({ row }) => {
+        const m = row.original
+        if (!isSuperAdmin) return null
+        return (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={`Azioni per ${m.address}`}><RiMoreFill /></Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem onSelect={() => authorize.mutate(m)}>{m.isAuthorized ? 'Autorizza di nuovo' : 'Autorizza con Google'}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setRenaming(m)}>Rinomina</DropdownMenuItem>
+              {!m.isDefault && <DropdownMenuItem onSelect={() => update.mutate({ m, change: { isDefault: true } })}>Usa come predefinita</DropdownMenuItem>}
+              <DropdownMenuItem onSelect={() => update.mutate({ m, change: { isActive: !m.isActive } })}>{m.isActive ? 'Disattiva' : 'Riattiva'}</DropdownMenuItem>
+              {m.isAuthorized && <DropdownMenuItem onSelect={() => setDisconnecting(m)}>Scollega</DropdownMenuItem>}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )
+      },
+    },
+  ]
+
+  return (
+    <>
+      <div className="flex flex-col gap-2 px-5 pt-4 text-[14px] text-muted-foreground">
+        <p>
+          Il Hub legge ogni minuto le caselle attive: ogni email nuova diventa un ticket, le risposte tornano al ticket da cui partono.
+          La casella <strong className="font-medium text-title">predefinita</strong> invia anche le risposte della chat che il cliente non ha letto entro 2 minuti.
+        </p>
+        <p>Ogni casella si autorizza una volta, accedendo a Google con l'account della casella stessa: l'accesso vale solo per quella casella.</p>
+        {list.data && !list.data.configured && (
+          <p role="status" className="rounded-md border border-[#f5c6cc] bg-[#fdf2f2] px-3 py-2 text-danger-foreground">
+            Il client Google per le caselle non è ancora configurato sul server: le caselle si possono aggiungere ma non autorizzare.
+          </p>
+        )}
+      </div>
+      {isSuperAdmin && (
+        <div className="flex justify-end px-5 py-4">
+          <TintedButton onClick={() => setAdding(true)}><RiAddLine aria-hidden /> Collega casella</TintedButton>
+        </div>
+      )}
+      {list.isPending ? <ListMessage>Caricamento…</ListMessage>
+        : list.isError ? <ListMessage error>{errorMessage(list.error)}</ListMessage>
+          : <DataTable label="Caselle email" data={list.data.items} columns={columns}
+              empty={isSuperAdmin ? 'Nessuna casella collegata: collega assistenza@ per ricevere i ticket via email.' : 'Nessuna casella collegata.'} />}
+      {adding && <MailboxDialog onClose={() => setAdding(false)} />}
+      {renaming && <MailboxDialog mailbox={renaming} onClose={() => setRenaming(null)} />}
+      <ConfirmDialog open={!!disconnecting} onOpenChange={(o) => !o && setDisconnecting(null)} title="Scollegare la casella?"
+        description={`Il Hub smette di leggere ${disconnecting?.address} e di inviare da lì; l'autorizzazione viene revocata anche su Google. I ticket già arrivati restano.`}
+        confirmLabel="Scollega" pending={disconnect.isPending} onConfirm={() => disconnecting && disconnect.mutate(disconnecting)} />
+    </>
+  )
+}
+
+function MailboxDialog({ mailbox, onClose }: { mailbox?: Mailbox; onClose: () => void }) {
+  const [address, setAddress] = useState(mailbox?.address ?? '')
+  const [name, setName] = useState(mailbox?.displayName ?? '')
+  const save = useSupportMutation(
+    () => mailbox
+      ? apiPatch(`/support/mailboxes/${mailbox.id}`, { displayName: name }, mailbox.version)
+      : apiPost('/support/mailboxes', { address, displayName: name }),
+    mailbox ? 'Casella rinominata.' : 'Casella aggiunta: ora autorizzala con Google.', onClose, true)
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent>
+        <form onSubmit={(e) => { e.preventDefault(); save.mutate(undefined) }} className="flex flex-col gap-4">
+          <DialogHeader>
+            <DialogTitle>{mailbox ? 'Rinomina casella' : 'Collega una casella'}</DialogTitle>
+            <DialogDescription>
+              {mailbox ? 'Il nome compare come mittente nelle email ai clienti.' : 'Una casella Google Workspace dell\'azienda. Dopo averla aggiunta, autorizzala con il suo account.'}
+            </DialogDescription>
+          </DialogHeader>
+          {!mailbox && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="mailbox-address">Indirizzo</Label>
+              <Input id="mailbox-address" type="email" required maxLength={320} placeholder="assistenza@consulens.online" value={address}
+                onChange={(e) => setAddress(e.target.value)} />
+            </div>
+          )}
+          <div className="grid gap-1.5">
+            <Label htmlFor="mailbox-name">Nome del mittente</Label>
+            <Input id="mailbox-name" maxLength={100} placeholder="Assistenza Consulens" value={name} onChange={(e) => setName(e.target.value)} />
+          </div>
+          <FormError error={save.error} />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>Annulla</Button>
+            <Button type="submit" disabled={save.isPending}>{mailbox ? 'Salva' : 'Aggiungi'}</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+

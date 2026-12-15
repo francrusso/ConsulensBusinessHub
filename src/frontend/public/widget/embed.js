@@ -36,6 +36,8 @@
       frame.style.display = open ? 'block' : 'none';
       button.setAttribute('aria-expanded', String(open));
       button.setAttribute('aria-label', open ? 'Chiudi la chat di assistenza' : 'Apri la chat di assistenza');
+      // The chat counts a reply as read only while it is open (D-093): otherwise the reply also goes by email.
+      if (frame.contentWindow) frame.contentWindow.postMessage({ consulensChat: open ? 'open' : 'closed' }, origin);
     });
 
     document.body.appendChild(frame);

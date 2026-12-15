@@ -20,6 +20,7 @@ export type ConversationDetail = {
   conversation: ConversationSummary; tags: { id: string; name: string }[]
   events: { at: string; kind: string; fromValue: string | null; toValue: string | null; staffName: string | null }[]
   previousConversationId: number | null; ratingComment: string | null; autoCloseAt: string | null; links: ConversationLink[]
+  mailboxAddress: string | null
 }
 /** REQ-SUP-008, D-110: today only delegations; subscription and order after D-081. */
 export type LinkTargetType = 'Subscription' | 'Order' | 'Delegation' | 'Invoice' | 'F24' | 'TaxReturn' | 'Case' | 'Opportunity' | 'Task'
@@ -29,10 +30,21 @@ export type MessageKind = 'Customer' | 'Agent' | 'InternalNote' | 'System'
 import type { Attachment } from './attachmentDrafts'
 export { fileSize, maxAttachmentBytes, maxAttachmentsPerMessage, type Attachment, type ScanStatus } from './attachmentDrafts'
 
+export type EmailStatus = 'Pending' | 'Sent' | 'Failed' | 'Cancelled'
+/** Email state of a staff reply (API_SPECIFICATION §6, D-093). */
+export type EmailDelivery = { status: EmailStatus; reason: 'Reply' | 'UnreadChat'; toAddress: string; sentAt: string | null; error: string | null }
+
 export type SupportMessage = {
   id: number; conversationId: number; kind: MessageKind; authorStaffUserId: string | null; authorName: string | null
-  body: string; createdAt: string; mentions: string[]; attachments: Attachment[]
+  body: string; createdAt: string; mentions: string[]; attachments: Attachment[]; email?: EmailDelivery | null
 }
+
+/** A mailbox used for tickets (D-097, D-100). */
+export type Mailbox = {
+  id: string; address: string; displayName: string; isActive: boolean; isDefault: boolean; isAuthorized: boolean
+  authorizedAt: string | null; authorizedBy: string | null; lastSyncAt: string | null; lastError: string | null; version: number
+}
+export type MailboxList = { configured: boolean; items: Mailbox[] }
 
 export type Category = {
   id: string; name: string; routeToCustomerMicroTeam: boolean; defaultTeamId: string | null; sortOrder: number; isActive: boolean; version: number
@@ -83,6 +95,7 @@ export const supportKeys = {
   tags: ['support', 'tags'] as const,
   canned: ['support', 'canned'] as const,
   settings: ['support', 'settings'] as const,
+  mailboxes: ['support', 'mailboxes'] as const,
 }
 
 export function useConversations(view: View, q: string) {
@@ -117,6 +130,9 @@ export const useTags = () =>
 
 export const useCannedResponses = () =>
   useQuery({ queryKey: supportKeys.canned, queryFn: ({ signal }) => apiGet<CannedResponse[]>('/support/canned-responses', signal), staleTime: 60_000 })
+
+export const useMailboxes = () =>
+  useQuery({ queryKey: supportKeys.mailboxes, queryFn: ({ signal }) => apiGet<MailboxList>('/support/mailboxes', signal) })
 
 export const useSupportSettings = () =>
   useQuery({ queryKey: supportKeys.settings, queryFn: ({ signal }) => apiGet<SupportSettings>('/support/settings', signal) })

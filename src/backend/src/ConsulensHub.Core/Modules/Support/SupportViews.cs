@@ -15,7 +15,7 @@ public sealed record ConversationEventView(DateTimeOffset At, ConversationEventK
 public sealed record TagView(Guid Id, string Name, bool IsActive);
 
 public sealed record ConversationDetail(ConversationSummary Conversation, IReadOnlyList<TagView> Tags, IReadOnlyList<ConversationEventView> Events,
-    long? PreviousConversationId, string? RatingComment, DateTimeOffset? AutoCloseAt, IReadOnlyList<LinkView> Links);
+    long? PreviousConversationId, string? RatingComment, DateTimeOffset? AutoCloseAt, IReadOnlyList<LinkView> Links, string? MailboxAddress = null);
 
 public sealed record LinkView(Guid Id, LinkTargetType TargetType, string TargetId, string Label, DateTimeOffset CreatedAt, string? CreatedBy);
 
@@ -23,7 +23,7 @@ public sealed record LinkView(Guid Id, LinkTargetType TargetType, string TargetI
 public sealed record LinkOption(LinkTargetType TargetType, string TargetId, string Label, bool IsActive, bool Linked);
 
 public sealed record SupportMessageView(long Id, long ConversationId, SupportMessageKind Kind, Guid? AuthorStaffUserId, string? AuthorName,
-    string Body, DateTimeOffset CreatedAt, IReadOnlyList<Guid> Mentions, IReadOnlyList<AttachmentView> Attachments);
+    string Body, DateTimeOffset CreatedAt, IReadOnlyList<Guid> Mentions, IReadOnlyList<AttachmentView> Attachments, Email.EmailDeliveryView? Email = null);
 
 public sealed record MessagePage(IReadOnlyList<SupportMessageView> Items, string? NextCursor);
 

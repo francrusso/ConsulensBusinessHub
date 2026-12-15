@@ -2,14 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import {
   RiArrowLeftLine, RiCheckLine, RiCloseLine, RiLink, RiErrorWarningLine, RiFileTextLine, RiNotification3Line, RiSendPlane2Line, RiSettings3Line, RiTimerLine,
-  RiUserReceived2Line,
+  RiUserReceived2Line, RiMailAddLine, RiMailCheckLine, RiMailLine,
 } from '@remixicon/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { FilterTabs, ListMessage, PageHeader, StatusChip } from '@/components/common/PageHeader'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { FormError } from '@/features/admin/FormError'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { formatDateTime, useStaff } from '@/features/admin/api'
 import { useCurrentUser } from '@/features/auth/useCurrentUser'
@@ -18,8 +21,8 @@ import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiUpload, errorMessage
 import { cn } from '@/lib/utils'
 import {
   channelLabels, slaKindLabels, statusLabels, supportKeys, unfilledVariables, useCannedResponses, useCategories, useConversation,
-  useConversations, useMessages, variableLabels, waited, workingTime,
-  type Attachment, type ConversationDetail, type ConversationSummary, type LinkOption, type RenderedCannedResponse, type Sla, type Status, type SupportMessage, type View,
+  useConversations, useMailboxes, useMessages, variableLabels, waited, workingTime,
+  type Attachment, type ConversationSummary as Summary, type EmailDelivery, type ConversationDetail, type ConversationSummary, type LinkOption, type RenderedCannedResponse, type Sla, type Status, type SupportMessage, type View,
 } from './api'
 import { AttachButton, AttachmentList, DraftChips } from './Attachments'
 import { useAttachmentDrafts } from './attachmentDrafts'
@@ -87,8 +90,25 @@ function MessageBubble({ m, names }: { m: SupportMessage; names: Map<string, str
         {m.body}
       </div>
       <AttachmentList files={m.attachments ?? []} alignEnd={!fromCustomer} />
+      {m.email && <EmailState email={m.email} />}
       {m.mentions.length > 0 && <span className="text-[12px] text-[#4b72ab]">{m.mentions.map((id) => `@${names.get(id) ?? '…'}`).join(' ')}</span>}
     </li>
+  )
+}
+
+/** What happened to the email of a staff reply (API_SPECIFICATION §6, D-093). */
+function EmailState({ email }: { email: EmailDelivery }) {
+  const text = {
+    Pending: email.reason === 'UnreadChat' ? 'Arriva anche via email se il cliente non la legge in chat entro 2 minuti' : `Email in invio a ${email.toAddress}`,
+    Sent: `Inviata via email a ${email.toAddress}${email.sentAt ? ` · ${formatDateTime(email.sentAt)}` : ''}`,
+    Failed: `Email non inviata${email.error ? `: ${email.error}` : ''}`,
+    Cancelled: email.reason === 'UnreadChat' ? 'Letta in chat: email non necessaria' : 'Email annullata',
+  }[email.status]
+  const Icon = email.status === 'Failed' ? RiErrorWarningLine : email.status === 'Sent' ? RiMailCheckLine : RiMailLine
+  return (
+    <span className={cn('inline-flex items-center gap-1 text-[12px]', email.status === 'Failed' ? 'text-danger-foreground' : 'text-muted-foreground')}>
+      <Icon size={14} aria-hidden /> {text}
+    </span>
   )
 }
 
@@ -247,7 +267,9 @@ function ConversationPanel({ id, typingName, onTyping }: { id: number; typingNam
           <Link to="/assistenza" className="text-muted-foreground lg:hidden" aria-label="Torna alla coda"><RiArrowLeftLine /></Link>
           <h2 className="text-[18px] font-medium text-title">{c.requesterName}</h2>
           <StatusChip tone={statusTone[c.status]}>{statusLabels[c.status]}</StatusChip>
-          <span className="text-[13px] text-muted-foreground">#{c.id} · {channelLabels[c.channel]}{c.requesterEmail && ` · ${c.requesterEmail}`}</span>
+          <span className="text-[13px] text-muted-foreground">
+            #{c.id} · {channelLabels[c.channel]}{c.requesterEmail && ` · ${c.requesterEmail}`}{detail.data.mailboxAddress && ` · casella ${detail.data.mailboxAddress}`}
+          </span>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-[13px]">
           {c.customerId
@@ -381,6 +403,86 @@ function LinkDelegationDialog({ conversationId, onClose, onLinked }: { conversat
 }
 
 /** Assistenza (Fase 2, REQ-SUP-002…005, 017, 018): shared queue on the left, the conversation on the right. */
+/** New ticket written by the staff and sent by email (REQ-SUP-001): only when a mailbox can send. */
+function NewTicketButton({ onCreated }: { onCreated: (id: number) => void }) {
+  const mailboxes = useMailboxes()
+  const [open, setOpen] = useState(false)
+  const usable = (mailboxes.data?.items ?? []).filter((m) => m.isActive && m.isAuthorized)
+  if (usable.length === 0) return null
+  return (
+    <>
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)}><RiMailAddLine aria-hidden /> Nuovo ticket email</Button>
+      {open && <NewTicketDialog mailboxes={usable} onClose={() => setOpen(false)} onCreated={onCreated} />}
+    </>
+  )
+}
+
+function NewTicketDialog({ mailboxes, onClose, onCreated }: {
+  mailboxes: { id: string; address: string; displayName: string; isDefault: boolean }[]; onClose: () => void; onCreated: (id: number) => void
+}) {
+  const [mailboxId, setMailboxId] = useState((mailboxes.find((m) => m.isDefault) ?? mailboxes[0]).id)
+  const [toEmail, setToEmail] = useState('')
+  const [toName, setToName] = useState('')
+  const [subject, setSubject] = useState('')
+  const [body, setBody] = useState('')
+  const [key] = useState(() => crypto.randomUUID())
+  const queryClient = useQueryClient()
+  const create = useMutation({
+    mutationFn: () => apiPost<Summary>('/support/conversations', { mailboxId, toEmail, toName, subject, body }, { idempotencyKey: key }),
+    onSuccess: async (c) => {
+      await queryClient.invalidateQueries({ queryKey: supportKeys.all })
+      toast.success(`Ticket #${c.id} creato: l'email parte tra pochi secondi.`)
+      onClose()
+      onCreated(c.id)
+    },
+  })
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="sm:max-w-xl">
+        <form onSubmit={(e) => { e.preventDefault(); create.mutate() }} className="flex flex-col gap-4">
+          <DialogHeader>
+            <DialogTitle>Nuovo ticket email</DialogTitle>
+            <DialogDescription>Scrivi a un cliente o a un contatto: la sua risposta torna in questo ticket.</DialogDescription>
+          </DialogHeader>
+          {mailboxes.length > 1 && (
+            <div className="grid gap-1.5">
+              <Label htmlFor="ticket-from">Da</Label>
+              <Select value={mailboxId} onValueChange={setMailboxId}>
+                <SelectTrigger id="ticket-from"><SelectValue /></SelectTrigger>
+                <SelectContent>{mailboxes.map((m) => <SelectItem key={m.id} value={m.id}>{m.displayName} · {m.address}</SelectItem>)}</SelectContent>
+              </Select>
+            </div>
+          )}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor="ticket-to">Email del destinatario</Label>
+              <Input id="ticket-to" type="email" required maxLength={320} value={toEmail} onChange={(e) => setToEmail(e.target.value)} />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="ticket-name">Nome (facoltativo)</Label>
+              <Input id="ticket-name" maxLength={200} value={toName} onChange={(e) => setToName(e.target.value)} />
+            </div>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="ticket-subject">Oggetto</Label>
+            <Input id="ticket-subject" required maxLength={200} value={subject} onChange={(e) => setSubject(e.target.value)} />
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="ticket-body">Messaggio</Label>
+            <textarea id="ticket-body" required rows={7} maxLength={20000} value={body} onChange={(e) => setBody(e.target.value)}
+              className="w-full resize-y rounded-md border bg-white px-3 py-2 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+          </div>
+          <FormError error={create.error} />
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>Annulla</Button>
+            <Button type="submit" disabled={create.isPending}><RiSendPlane2Line aria-hidden /> Invia</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 export function SupportPage() {
   const { conversationId } = useParams()
   const selected = conversationId ? Number(conversationId) : null
@@ -406,6 +508,7 @@ export function SupportPage() {
             <RiNotification3Line aria-hidden /> Attiva avvisi
           </Button>
         )}
+        <NewTicketButton onCreated={(id) => navigate(`/assistenza/${id}`)} />
         <Button variant="ghost" size="sm" asChild>
           <Link to="/amministrazione/assistenza"><RiSettings3Line aria-hidden /> Configurazione</Link>
         </Button>

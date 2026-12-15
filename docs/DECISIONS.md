@@ -940,3 +940,14 @@ Vedi `OPEN_ISSUES.md` (OI-01 … OI-16).
 - Ogni download del personale va nel **registro accessi** (sezione `Attachment`, con l'identificativo del file); per questo `AccessLog.CustomerId` diventa facoltativo (conversazioni di visitatori non clienti) e si aggiunge `ResourceId`.
 - Sviluppo: su un computer senza Defender si può impostare `Modules:Support:Antivirus = None`; l'API si rifiuta di partire con questo valore fuori dall'ambiente di sviluppo.
 
+### D-113 — Canale email: come funziona
+- Stato: **CONFERMATO** (attua API §6, D-093, D-097, D-100 nel perimetro approvato da D-104–D-106; l'utente ha chiesto di scriverlo ora)
+- Data: 2026-12-15
+- **Caselle:** le aggiunge e le autorizza solo un Super Amministratore, accedendo a Google con l'account della casella stessa (permessi `gmail.modify` e `gmail.send`). Se si accede con un altro account l'autorizzazione è rifiutata e revocata subito. L'esito si legge nell'elenco delle caselle, mai nell'indirizzo della pagina. Una casella è la **predefinita**: invia le email delle chat e si propone per i nuovi ticket. Dopo l'autorizzazione il Hub legge solo le email nuove, non lo storico.
+- **Client Google:** si usa quello dell'accesso del personale (`Authentication:Google`), salvo uno dedicato in `Modules:Support:Email`; va aggiunto l'indirizzo di ritorno `…/api/v1/support/mailboxes/callback`.
+- **Lettura:** ogni 60 secondi, solo la posta in arrivo. Ogni email diventa un ticket o un messaggio del ticket a cui risponde: prima per le intestazioni di risposta, poi per `[#1234]` nell'oggetto, ma in questo caso **solo se il mittente è quello del ticket** (chiunque può scrivere un numero nell'oggetto). Su un ticket chiuso si apre un nuovo ticket collegato (D-096). Il testo è ripulito della cronologia citata; l'email originale (`email-originale.eml`) e gli allegati vanno nel ticket, controllati dall'antivirus (al massimo 10 file). Ignorate: risposte automatiche, rimbalzi, mittenti `noreply` e email delle caselle del Hub.
+- **Invio:** solo risposte del personale, mai note interne. Ticket email: subito, dalla casella del ticket, oggetto `[#1234]` e intestazioni di risposta. Chat: via email dalla casella predefinita se il cliente non l'ha letta entro 2 minuti (D-093). "Letta" vale solo mentre la chat è aperta e visibile: la pagina che incorpora il widget gli dice quando si apre. Al massimo 20 email l'ora allo stesso destinatario; tentativi crescenti come §2, poi notifica a chi ha il ticket (o ai Super Amministratori).
+- **Nuovo ticket email** scritto dal personale (REQ-SUP-001), dalla pagina Assistenza.
+- **Chiavi:** cookie di accesso e token delle caselle sono cifrati con chiavi condivise da API e Worker in `DataProtection:KeysPath`, protette con DPAPI della macchina.
+- Libreria: MimeKit.Core (MIT) per leggere e comporre le email.
+

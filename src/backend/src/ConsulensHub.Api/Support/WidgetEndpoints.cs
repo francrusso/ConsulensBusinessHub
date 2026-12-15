@@ -76,6 +76,13 @@ public static class WidgetEndpoints
             await service.RateAsync(Session(http), id, body.Score, body.Comment, ct);
             return TypedResults.NoContent();
         });
+
+        // The chat is open and shows these messages (D-093): sent only while the chat is visible.
+        own.MapPost("/conversations/{id:long}/read", async (long id, ReadRequest body, HttpContext http, WidgetService service, CancellationToken ct) =>
+        {
+            await service.MarkReadAsync(Session(http), id, body.MessageId, ct);
+            return TypedResults.NoContent();
+        });
     }
 
     private static SupportWidgetSession Session(HttpContext http) =>
@@ -87,3 +94,4 @@ public static class WidgetEndpoints
 public sealed record VisitorSessionRequest(string? Name, string? Email, bool Consent, string? ConsentTextVersion, string? Website);
 public sealed record WidgetMessageRequest(string? Body, string? ClientMessageId, IReadOnlyCollection<Guid>? AttachmentIds);
 public sealed record RatingRequest(int Score, string? Comment);
+public sealed record ReadRequest(long MessageId);

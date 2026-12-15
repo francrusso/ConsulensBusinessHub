@@ -52,7 +52,7 @@ public sealed class SupportMessage
     }
 
     /// <summary>A message may be only files (D-094): then the text can be empty.</summary>
-    private static string Validate(string body, bool hasAttachments)
+    internal static string Validate(string body, bool hasAttachments)
     {
         var text = (body ?? "").Trim();
         if (text.Length == 0 && !hasAttachments) throw HubException.Validation("Il messaggio è vuoto.");

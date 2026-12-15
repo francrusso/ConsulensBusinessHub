@@ -114,10 +114,12 @@ Mitigazioni minime per la Fase 1:
 - Autorizzazione per singola casella con l'account della casella; nessuna delega a livello di dominio.
 - Token di aggiornamento cifrato con ASP.NET Data Protection (chiavi protette da DPAPI della macchina e dell'identità del servizio); revocabile dalla console Google o scollegando la casella nel Hub.
 - Collegare, scollegare o riautorizzare una casella: solo Super Amministratore, con audit.
+- Chiavi di Data Protection in `DataProtection:KeysPath`: cartella leggibile solo dalle identità di API e Worker, chiavi protette con DPAPI della macchina (D-113). Senza, le chiavi non sono condivise e il Worker non può leggere i token.
+- Autorizzazione con un account diverso dalla casella: rifiutata e revocata subito; lo stato dell'autorizzazione firmato, legato a chi l'ha chiesta e valido 10 minuti.
 
 ### 11.7 GDPR
 - Base giuridica: esecuzione del contratto per i clienti; per i visitatori del sito, risposta alla richiesta e consenso privacy raccolto prima del primo messaggio, con versione del testo (D-095).
-- Conservazione di conversazioni, allegati e contatti secondo la politica esistente (D-069), compreso lo storico importato da Tidio (D-042).
-- Fornitori esterni nuovi: nessuno. Google (Gmail API) è già fornitore; Tidio resta fino alla dismissione e per l'import dello storico (un mese di piano Plus, D-028).
+- Conservazione di conversazioni, allegati e contatti secondo la politica esistente (D-069), compreso lo storico importato da Tidio (D-042, D-112).
+- Fornitori esterni nuovi: nessuno. Google (Gmail API) è già fornitore; Tidio resta fino alla dismissione; lo storico si importa da CSV esportati dall'interfaccia e dalla casella `assistenza@` (D-112). I CSV contengono dati personali: restano sul computer di chi importa solo il tempo necessario e non entrano nel repository.
 - Registro dei trattamenti da aggiornare con l'assistenza nel Hub (a cura del titolare).
 

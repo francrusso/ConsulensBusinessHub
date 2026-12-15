@@ -7,6 +7,8 @@ using ConsulensHub.Core.Modules.Notes;
 using ConsulensHub.Core.Modules.Notifications;
 using ConsulensHub.Core.Modules.Search;
 using ConsulensHub.Core.Modules.Support;
+using ConsulensHub.Core.Modules.Support.Email;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using ConsulensHub.Core.Modules.Organization;
 using ConsulensHub.Core.Modules.PlatformSync;
@@ -48,6 +50,15 @@ public static class ServiceCollectionExtensions
         services.AddOptions<SupportOptions>().Bind(configuration.GetSection(SupportOptions.SectionName))
             .Validate(o => o.AutoCloseDays is >= 1 and <= 90, "Modules:Support:AutoCloseDays deve essere tra 1 e 90.");
         services.TryAddSingleton<ISupportRealtime, NoSupportRealtime>();
+        // Mailboxes (D-097, D-100): the Google client of the staff sign-in unless a dedicated one is configured.
+        services.AddOptions<SupportEmailOptions>().Bind(configuration.GetSection(SupportEmailOptions.SectionName)).PostConfigure(o =>
+        {
+            if (string.IsNullOrWhiteSpace(o.ClientId)) o.ClientId = configuration["Authentication:Google:ClientId"];
+            if (string.IsNullOrWhiteSpace(o.ClientSecret)) o.ClientSecret = configuration["Authentication:Google:ClientSecret"];
+        });
+        services.TryAddSingleton<IGmailClient>(sp =>
+            new HttpGmailClient(sp.GetRequiredService<IOptions<SupportEmailOptions>>().Value, sp.GetRequiredService<TimeProvider>()));
+        AddHubDataProtection(services, configuration);
         services.AddSingleton<DefenderAttachmentScanner>();
         services.TryAddSingleton<IAttachmentScanner>(sp =>
             string.Equals(sp.GetRequiredService<IOptions<SupportOptions>>().Value.Antivirus, "None", StringComparison.OrdinalIgnoreCase)
@@ -65,13 +76,29 @@ public static class ServiceCollectionExtensions
         AddWithDatabase<CannedResponseService>(services);
         AddWithDatabase<SupportStatsService>(services);
         AddWithDatabase<AttachmentService>(services);
+        AddWithDatabase<MailboxService>(services);
+        AddWithDatabase<OutboundEmailService>(services);
         AddWithDatabase<SupportService>(services);
+        AddWithDatabase<InboundEmailService>(services);
         AddWithDatabase<WidgetService>(services);
         AddWithPlatform<CustomerDirectory>(services);
         AddWithPlatform<NotesService>(services);
         AddWithPlatform<CustomerLinks>(services);
 
         return services;
+    }
+
+    /// <summary>
+    /// Keys that encrypt the sign-in cookies and the mailbox tokens (SECURITY §11.6). API and Worker must share them: on the server
+    /// "DataProtection:KeysPath" is a folder readable only by their two identities, the keys protected with DPAPI of the machine.
+    /// </summary>
+    private static void AddHubDataProtection(IServiceCollection services, IConfiguration configuration)
+    {
+        var protection = services.AddDataProtection().SetApplicationName("ConsulensHub");
+        var keys = configuration["DataProtection:KeysPath"];
+        if (string.IsNullOrWhiteSpace(keys)) return;
+        protection.PersistKeysToFileSystem(new DirectoryInfo(keys));
+        if (OperatingSystem.IsWindows()) protection.ProtectKeysWithDpapi(protectToLocalMachine: true);
     }
 
     private static void AddWithDatabase<T>(IServiceCollection services) where T : class =>

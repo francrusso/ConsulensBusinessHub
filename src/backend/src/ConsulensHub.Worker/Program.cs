@@ -11,6 +11,7 @@ builder.Services.AddHostedService<SearchIndexRefresher>();
 builder.Services.AddHostedService<PlatformSyncWorker>();
 builder.Services.AddHostedService<SupportAutoCloser>();
 builder.Services.AddHostedService<SupportSlaMonitor>();
+builder.Services.AddHostedService<SupportEmailWorker>();
 
 var host = builder.Build();
 host.Run();
