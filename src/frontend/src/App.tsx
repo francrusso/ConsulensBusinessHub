@@ -13,6 +13,12 @@ import { TeamsPage } from '@/features/admin/TeamsPage'
 import { CustomerPage } from '@/features/customers/CustomerPage'
 import { CustomersPage } from '@/features/customers/CustomersPage'
 import { LoginPage } from '@/features/auth/LoginPage'
+import { CasePage } from '@/features/cases/CasePage'
+import { CaseSettingsPage } from '@/features/cases/CaseSettingsPage'
+import { CasesPage } from '@/features/cases/CasesPage'
+import { TaskPage } from '@/features/tasks/TaskPage'
+import { TasksPage } from '@/features/tasks/TasksPage'
+import { WorkTodayPage } from '@/features/tasks/WorkTodayPage'
 import { useCurrentUser } from '@/features/auth/useCurrentUser'
 
 export default function App() {
@@ -26,11 +32,15 @@ export default function App() {
     <>
       <Routes>
         <Route element={<AppShell user={me.data} />}>
-          <Route index element={<Navigate to="/clienti" replace />} />
+          <Route index element={<Navigate to="/dashboard" replace />} />
           <Route path="login" element={<Navigate to="/" replace />} />
-          <Route path="dashboard" element={<ComingSoon title="Dashboard" text="La dashboard arriva quando il Hub leggerà i dati dei clienti dalla Piattaforma." />} />
+          <Route path="dashboard" element={<WorkTodayPage />} />
           <Route path="clienti" element={<CustomersPage />} />
           <Route path="clienti/:customerId" element={<CustomerPage />} />
+          <Route path="pratiche" element={<CasesPage />} />
+          <Route path="pratiche/:caseId" element={<CasePage />} />
+          <Route path="attivita" element={<TasksPage />} />
+          <Route path="attivita/:taskId" element={<TaskPage />} />
           {me.data.modules.support && <Route path="assistenza" element={<SupportPage />} />}
           {me.data.modules.support && <Route path="assistenza/:conversationId" element={<SupportPage />} />}
           <Route path="statistiche" element={me.data.modules.support ? <SupportStatsPage />
@@ -42,6 +52,7 @@ export default function App() {
             <Route path="micro-team" element={<MicroTeamsPage />} />
             <Route path="ruoli" element={<RolesPage />} />
             <Route path="registro" element={<AuditPage />} />
+            <Route path="pratiche" element={<CaseSettingsPage />} />
             {me.data.modules.support && <Route path="assistenza" element={<SupportSettingsPage />} />}
           </Route>
           <Route path="*" element={<ComingSoon title="Pagina non trovata" text="L'indirizzo non corrisponde a nessuna pagina del Business Hub." />} />

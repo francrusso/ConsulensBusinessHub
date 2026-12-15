@@ -3,7 +3,7 @@ import { NavLink, Outlet } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   RiArrowDownSLine, RiArrowUpSLine, RiBarChartBoxLine, RiChat3Line, RiChatSettingsLine, RiDashboardLine, RiFilter3Line, RiFlowChart,
-  RiFolderLine, RiGroupLine, RiLogoutBoxRLine, RiMailLine, RiMenuLine, RiMore2Fill, RiSearchLine, RiTaskLine,
+  RiFolderLine, RiFolderSettingsLine, RiGroupLine, RiLogoutBoxRLine, RiMailLine, RiMenuLine, RiMore2Fill, RiSearchLine, RiTaskLine,
   RiHistoryLine, RiShieldUserLine, RiTeamLine, RiUserSettingsLine, RiUserStarLine, type RemixiconComponentType,
 } from '@remixicon/react'
 import {
@@ -120,15 +120,18 @@ function Sidebar({ user, onNavigate, onLogout, loggingOut, onSearch }: {
           <NavItem to="/clienti" icon={RiTeamLine} onNavigate={onNavigate}>Clienti</NavItem>
           {user.modules.support && <NavItem to="/assistenza" icon={RiChat3Line} onNavigate={onNavigate}>Assistenza</NavItem>}
         </Section>
+        <Section title="Operatività">
+          <NavItem to="/pratiche" icon={RiFolderLine} onNavigate={onNavigate}>Pratiche</NavItem>
+          <NavItem to="/attivita" icon={RiTaskLine} onNavigate={onNavigate}>Attività</NavItem>
+        </Section>
         <Section title="Analisi">
           <NavItem to="/statistiche" icon={RiBarChartBoxLine} onNavigate={onNavigate}>Statistiche</NavItem>
         </Section>
         <Section title="Prossime fasi" defaultOpen={false}>
           {!user.modules.support && <LaterItem icon={RiChat3Line} label="Assistenza" phase={2} />}
-          <LaterItem icon={RiFolderLine} label="Pratiche" phase={3} />
           <LaterItem icon={RiFilter3Line} label="CRM e pipeline" phase={4} />
           <LaterItem icon={RiFlowChart} label="Automazioni" phase={4} />
-          <LaterItem icon={RiTaskLine} label="Attività e progetti" phase={5} />
+          <LaterItem icon={RiTaskLine} label="Progetti" phase={5} />
           <LaterItem icon={RiMailLine} label="Email" phase={6} />
         </Section>
         <Section title="Amministrazione">
@@ -137,6 +140,7 @@ function Sidebar({ user, onNavigate, onLogout, loggingOut, onSearch }: {
           <NavItem to="/amministrazione/micro-team" icon={RiUserStarLine} onNavigate={onNavigate}>Micro team</NavItem>
           <NavItem to="/amministrazione/ruoli" icon={RiShieldUserLine} onNavigate={onNavigate}>Ruoli e permessi</NavItem>
           {user.modules.support && <NavItem to="/amministrazione/assistenza" icon={RiChatSettingsLine} onNavigate={onNavigate}>Assistenza</NavItem>}
+          {user.isSuperAdmin && <NavItem to="/amministrazione/pratiche" icon={RiFolderSettingsLine} onNavigate={onNavigate}>Pratiche</NavItem>}
           {canReadAudit && <NavItem to="/amministrazione/registro" icon={RiHistoryLine} onNavigate={onNavigate}>Registro modifiche</NavItem>}
         </Section>
       </nav>

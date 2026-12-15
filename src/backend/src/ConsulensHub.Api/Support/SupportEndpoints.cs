@@ -124,14 +124,22 @@ public static class SupportEndpoints
             return TypedResults.Ok(conversation);
         }).RequirePermission(Permissions.SupportReply);
 
-        // Links (REQ-SUP-008, D-110): today only delegations of the linked customer. Choosing one shows tax data, so it also
-        // needs customers.taxProfile; removing a link only support.reply.
+        // Links (REQ-SUP-008, D-110; cases REQ-PRA-010). A delegation shows tax data, so it also needs customers.taxProfile; a case
+        // needs cases.read. Removing a link only support.reply.
         support.MapGet("/conversations/{id:long}/link-options", async (long id, string? type, SupportService service, ClaimsPrincipal user,
-            CancellationToken ct) => TypedResults.Ok(await service.LinkOptionsAsync(user.StaffId(), id, ParseLinkType(type ?? "Delegation"), ct)))
-            .RequirePermission(Permissions.SupportReply).RequirePermission(Permissions.CustomersTaxProfile);
+            HttpContext http, CancellationToken ct) =>
+        {
+            var linkType = ParseLinkType(type ?? "Delegation");
+            await RequireLinkPermissionAsync(http, user, linkType);
+            return TypedResults.Ok(await service.LinkOptionsAsync(user.StaffId(), id, linkType, ct));
+        }).RequirePermission(Permissions.SupportReply);
         support.MapPost("/conversations/{id:long}/links", async (long id, AddLinkRequest body, SupportService service, ClaimsPrincipal user,
-            CancellationToken ct) => TypedResults.Ok(await service.AddLinkAsync(user.StaffId(), id, ParseLinkType(body.TargetType), body.TargetId, ct)))
-            .RequirePermission(Permissions.SupportReply).RequirePermission(Permissions.CustomersTaxProfile).AddEndpointFilter<IdempotencyFilter>();
+            HttpContext http, CancellationToken ct) =>
+        {
+            var linkType = ParseLinkType(body.TargetType);
+            await RequireLinkPermissionAsync(http, user, linkType);
+            return TypedResults.Ok(await service.AddLinkAsync(user.StaffId(), id, linkType, body.TargetId, ct));
+        }).RequirePermission(Permissions.SupportReply).AddEndpointFilter<IdempotencyFilter>();
         support.MapDelete("/conversations/{id:long}/links/{linkId:guid}", async (long id, Guid linkId, SupportService service, ClaimsPrincipal user,
             CancellationToken ct) =>
         {
@@ -204,6 +212,13 @@ public static class SupportEndpoints
 
         api.MapGet("/customers/{customerId:int}/conversations", async (int customerId, SupportService service, CancellationToken ct) =>
             TypedResults.Ok(await service.ListForCustomerAsync(customerId, ct))).RequirePermission(Permissions.SupportRead);
+    }
+
+    private static async Task RequireLinkPermissionAsync(HttpContext http, ClaimsPrincipal user, LinkTargetType type)
+    {
+        var needed = type == LinkTargetType.Case ? Permissions.CasesRead : Permissions.CustomersTaxProfile;
+        if (!(await PermissionFilter.GetPermissionsAsync(http, user.StaffId())).Contains(needed))
+            throw HubException.Forbidden($"Non hai il permesso di {Permissions.All.Single(p => p.Code == needed).Label.ToLowerInvariant()}.");
     }
 
     private static LinkTargetType ParseLinkType(string? value) =>

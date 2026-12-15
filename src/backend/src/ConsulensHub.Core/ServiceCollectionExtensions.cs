@@ -47,6 +47,7 @@ public static class ServiceCollectionExtensions
         services.Configure<StaffAccessOptions>(configuration.GetSection(StaffAccessOptions.SectionName));
         services.Configure<CustomerLinksOptions>(configuration.GetSection(CustomerLinksOptions.SectionName));
         services.Configure<PlatformApiOptions>(configuration.GetSection(PlatformApiOptions.SectionName));
+        services.Configure<Modules.Cases.PlatformInboundOptions>(configuration.GetSection(Modules.Cases.PlatformInboundOptions.SectionName));
         services.AddOptions<SupportOptions>().Bind(configuration.GetSection(SupportOptions.SectionName))
             .Validate(o => o.AutoCloseDays is >= 1 and <= 90, "Modules:Support:AutoCloseDays deve essere tra 1 e 90.");
         services.TryAddSingleton<ISupportRealtime, NoSupportRealtime>();
@@ -81,12 +82,16 @@ public static class ServiceCollectionExtensions
         AddWithDatabase<SupportService>(services);
         AddWithDatabase<InboundEmailService>(services);
         AddWithDatabase<WidgetService>(services);
+        AddWithDatabase<SupportLinkReader>(services);
         services.AddOptions<Modules.Support.Import.TidioImportOptions>().Bind(configuration.GetSection(Modules.Support.Import.TidioImportOptions.SectionName));
         services.TryAddSingleton<Modules.Support.Import.ITidioFileSource, Modules.Support.Import.HttpTidioFileSource>();
         AddWithDatabase<Modules.Support.Import.TidioImportService>(services);
         AddWithPlatform<CustomerDirectory>(services);
         AddWithPlatform<NotesService>(services);
         AddWithPlatform<CustomerLinks>(services);
+        AddWithPlatform<Modules.Cases.CaseService>(services);
+        AddWithPlatform<Modules.Cases.CaseOrderImporter>(services);
+        AddWithPlatform<Modules.Tasks.WorkTaskService>(services);
 
         return services;
     }

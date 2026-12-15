@@ -1,0 +1,414 @@
+using System.Globalization;
+using ConsulensHub.Core.Common;
+using ConsulensHub.Core.Modules.Audit;
+using ConsulensHub.Core.Modules.Cases;
+using ConsulensHub.Core.Modules.Customers;
+using ConsulensHub.Core.Modules.Notifications;
+using ConsulensHub.Core.Modules.Support;
+using ConsulensHub.Core.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+
+namespace ConsulensHub.Core.Modules.Tasks;
+
+public sealed record TaskPerson(Guid StaffUserId, string Name);
+
+public sealed record TaskSummary(long Id, string Title, WorkTaskStatus Status, DateOnly? DueDate, TimeOnly? DueTime, TaskPerson? Assignee,
+    MicroTeamRefView? AssigneeMicroTeam, CustomerRefView? Customer, long? CaseId, string? CaseNumber, long? ConversationId, int ChecklistDone,
+    int ChecklistTotal, bool Overdue, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt, int Version);
+
+public sealed record ChecklistItemView(Guid Id, string Text, bool IsDone, int SortOrder, DateTimeOffset? DoneAt);
+
+public sealed record TaskDetail(TaskSummary Task, string? Description, IReadOnlyList<ChecklistItemView> Checklist, TaskPerson? CreatedBy,
+    TaskPerson? CompletedBy);
+
+public sealed record TaskCommentView(Guid Id, string Body, TaskPerson? Author, IReadOnlyList<TaskPerson> Mentions, DateTimeOffset CreatedAt,
+    DateTimeOffset? EditedAt, int Version);
+
+public sealed record TaskPage(IReadOnlyList<TaskSummary> Items, string? NextCursor);
+
+public sealed record WorkToday(IReadOnlyList<TaskSummary> Tasks, IReadOnlyList<CaseSummary> LateCases, int? AssignedConversations);
+
+public enum TaskAssigneeFilter { MeAndMyMicroTeams, Me, MyMicroTeams, Person, Anyone }
+
+public sealed record TaskQuery(TaskAssigneeFilter Assignee = TaskAssigneeFilter.MeAndMyMicroTeams, Guid? PersonId = null, Guid? MicroTeamId = null,
+    int? CustomerId = null, long? CaseId = null, long? ConversationId = null, IReadOnlySet<WorkTaskStatus>? Statuses = null, DateOnly? DueFrom = null,
+    DateOnly? DueTo = null);
+
+public sealed record NewTask(string Title, string? Description, DateOnly? DueDate, TimeOnly? DueTime, Guid? AssigneeStaffUserId, Guid? AssigneeMicroTeamId,
+    int? CustomerId, long? CaseId, long? ConversationId, IReadOnlyList<string>? Checklist);
+
+public sealed record TaskChange(string? Title, string? Description, bool ClearDescription, DateOnly? DueDate, TimeOnly? DueTime, bool ClearDue,
+    Guid? AssigneeStaffUserId, Guid? AssigneeMicroTeamId, bool ChangeAssignee, int? CustomerId, bool ClearCustomer, WorkTaskStatus? Status);
+
+/// <summary>
+/// Operational tasks (REQ-ATT-001…007, B.11): structured customer inherited from the case or ticket they come from (D-047), checklist,
+/// comments with mentions, reminders, and the "my work today" box of the dashboard. Every change is audited in the same transaction.
+/// </summary>
+public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform, AuditTrail audit, NotificationService notifications, CaseService cases,
+    SupportLinkReader supportLinks, SupportSettingsService calendarSource, IOptions<SupportOptions> supportOptions, TimeProvider clock)
+{
+    public const string EntityType = "WorkTask";
+    /// <summary>Reminder of the tasks due today (B.11): from 8:30 office time.</summary>
+    public static readonly TimeOnly ReminderTime = new(8, 30);
+
+    public async Task<TaskPage> ListAsync(Guid me, TaskQuery f, string? cursor, int limit, CancellationToken ct)
+    {
+        var take = Math.Clamp(limit, 1, 500);
+        var q = db.Set<WorkTask>().AsNoTracking().Include(t => t.Checklist).Where(t => t.DeletedAt == null);
+        var myTeams = await cases.MyMicroTeamsAsync(me, ct);
+        q = f.Assignee switch
+        {
+            TaskAssigneeFilter.Me => q.Where(t => t.AssigneeStaffUserId == me),
+            TaskAssigneeFilter.MyMicroTeams => q.Where(t => t.AssigneeMicroTeamId != null && myTeams.Contains(t.AssigneeMicroTeamId.Value)),
+            TaskAssigneeFilter.Person => q.Where(t => t.AssigneeStaffUserId == f.PersonId),
+            TaskAssigneeFilter.Anyone => q,
+            _ => q.Where(t => t.AssigneeStaffUserId == me || (t.AssigneeStaffUserId == null && t.AssigneeMicroTeamId != null && myTeams.Contains(t.AssigneeMicroTeamId.Value))),
+        };
+        if (f.MicroTeamId is { } team) q = q.Where(t => t.AssigneeMicroTeamId == team);
+        if (f.CustomerId is { } customer) q = q.Where(t => t.CustomerId == customer);
+        if (f.CaseId is { } caseId) q = q.Where(t => t.CaseId == caseId);
+        if (f.ConversationId is { } conversation) q = q.Where(t => t.ConversationId == conversation);
+        var statuses = f.Statuses is { Count: > 0 } s ? s : new HashSet<WorkTaskStatus> { WorkTaskStatus.Todo, WorkTaskStatus.InProgress };
+        q = q.Where(t => statuses.Contains(t.Status));
+        if (f.DueFrom is { } from) q = q.Where(t => t.DueDate >= from);
+        if (f.DueTo is { } to) q = q.Where(t => t.DueDate <= to);
+        var offset = int.TryParse(cursor, NumberStyles.None, CultureInfo.InvariantCulture, out var o) ? o : 0;
+        // No due date last; then by due date and time, then the newest.
+        var rows = await q.OrderBy(t => t.DueDate == null).ThenBy(t => t.DueDate).ThenBy(t => t.DueTime).ThenByDescending(t => t.Id)
+            .Skip(offset).Take(take + 1).ToListAsync(ct);
+        var items = await SummariesAsync(rows.Take(take).ToList(), ct);
+        return new TaskPage(items, rows.Count > take ? (offset + take).ToString(CultureInfo.InvariantCulture) : null);
+    }
+
+    public async Task<TaskDetail> GetAsync(long id, CancellationToken ct)
+    {
+        var task = await db.Set<WorkTask>().AsNoTracking().Include(t => t.Checklist).SingleOrDefaultAsync(t => t.Id == id && t.DeletedAt == null, ct)
+                   ?? throw HubException.NotFound("Attività");
+        return await DetailAsync(task, ct);
+    }
+
+    public async Task<TaskDetail> CreateAsync(Guid me, NewTask input, CancellationToken ct)
+    {
+        var customerId = await ResolveCustomerAsync(input.CustomerId, input.CaseId, input.ConversationId, ct);
+        await ValidateAssigneeAsync(input.AssigneeStaffUserId, input.AssigneeMicroTeamId, ct);
+        var now = clock.GetUtcNow();
+        var task = WorkTask.Create(input.Title, input.Description, input.DueDate, input.DueTime, input.AssigneeStaffUserId, input.AssigneeMicroTeamId,
+            customerId, input.CaseId, input.ConversationId, me, now);
+        foreach (var text in input.Checklist ?? []) task.AddItem(text);
+        db.Set<WorkTask>().Add(task);
+        audit.Record(me, "task.created", EntityType, $"{me}:{now.UtcTicks}", after: task.AuditView());
+        await db.SaveChangesAsync(ct);
+        if (await NotifyAssignedAsync(me, task, ct)) await db.SaveChangesAsync(ct);
+        return await DetailAsync(task, ct);
+    }
+
+    public async Task<TaskDetail> UpdateAsync(Guid me, long id, int? expectedVersion, TaskChange change, CancellationToken ct)
+    {
+        var task = await LoadAsync(id, ct);
+        VersionCheck.Ensure(task, expectedVersion);
+        var before = task.AuditView();
+        var previousAssignee = (task.AssigneeStaffUserId, task.AssigneeMicroTeamId);
+        if (change.Title is not null || change.Description is not null || change.ClearDescription || change.DueDate is not null || change.ClearDue)
+        {
+            task.SetFields(change.Title ?? task.Title,
+                change.ClearDescription ? null : change.Description ?? task.Description,
+                change.ClearDue ? null : change.DueDate ?? task.DueDate,
+                change.ClearDue ? null : change.DueDate is not null ? change.DueTime : task.DueTime);
+        }
+        if (change.ChangeAssignee)
+        {
+            await ValidateAssigneeAsync(change.AssigneeStaffUserId, change.AssigneeMicroTeamId, ct);
+            task.SetAssignee(change.AssigneeStaffUserId, change.AssigneeMicroTeamId);
+        }
+        if (change.ClearCustomer || change.CustomerId is not null)
+        {
+            if (task.CaseId is not null || task.ConversationId is not null)
+                throw HubException.Validation("Il cliente di un'attività nata da una pratica o da un ticket è quello della pratica o del ticket.");
+            if (change.CustomerId is { } c) await RequireCustomerAsync(c, ct);
+            task.SetCustomer(change.ClearCustomer ? null : change.CustomerId);
+        }
+        if (change.Status is { } status) task.SetStatus(status, me, clock.GetUtcNow());
+        audit.Record(me, "task.updated", EntityType, task.Id, before, task.AuditView());
+        if ((task.AssigneeStaffUserId, task.AssigneeMicroTeamId) != previousAssignee) await NotifyAssignedAsync(me, task, ct);
+        await db.SaveChangesAsync(ct);
+        return await DetailAsync(task, ct);
+    }
+
+    /// <summary>Logical deletion (REQ-ATT-001): the author, the assignee or a Super Administrator.</summary>
+    public async Task DeleteAsync(Guid me, long id, int? expectedVersion, CancellationToken ct)
+    {
+        var task = await LoadAsync(id, ct);
+        VersionCheck.Ensure(task, expectedVersion);
+        if (task.CreatedByStaffUserId != me && task.AssigneeStaffUserId != me && !await IsSuperAdminAsync(me, ct))
+            throw HubException.Forbidden("Solo chi ha creato l'attività, chi la deve fare o un Super Amministratore può cancellarla.");
+        var before = task.AuditView();
+        task.Delete(clock.GetUtcNow());
+        audit.Record(me, "task.deleted", EntityType, task.Id, before, task.AuditView());
+        await db.SaveChangesAsync(ct);
+    }
+
+    // ---------------------------------------------------------------- checklist
+
+    public async Task<TaskDetail> AddChecklistItemAsync(Guid me, long id, string text, CancellationToken ct)
+    {
+        var task = await LoadAsync(id, ct);
+        var item = task.AddItem(text);
+        audit.Record(me, "task.checklist_added", EntityType, task.Id, after: new { item.Text });
+        await db.SaveChangesAsync(ct);
+        return await DetailAsync(task, ct);
+    }
+
+    public async Task<TaskDetail> UpdateChecklistItemAsync(Guid me, long id, Guid itemId, string? text, bool? isDone, CancellationToken ct)
+    {
+        var task = await LoadAsync(id, ct);
+        var item = task.Checklist.SingleOrDefault(i => i.Id == itemId) ?? throw HubException.NotFound("Voce della checklist");
+        var before = new { item.Text, item.IsDone };
+        item.Update(text, isDone, me, clock.GetUtcNow());
+        task.Touch();
+        audit.Record(me, "task.checklist_updated", EntityType, task.Id, before, new { item.Text, item.IsDone });
+        await db.SaveChangesAsync(ct);
+        return await DetailAsync(task, ct);
+    }
+
+    public async Task<TaskDetail> RemoveChecklistItemAsync(Guid me, long id, Guid itemId, CancellationToken ct)
+    {
+        var task = await LoadAsync(id, ct);
+        var item = task.Checklist.SingleOrDefault(i => i.Id == itemId) ?? throw HubException.NotFound("Voce della checklist");
+        task.RemoveItem(item);
+        db.Set<WorkTaskChecklistItem>().Remove(item);
+        audit.Record(me, "task.checklist_removed", EntityType, task.Id, new { item.Text });
+        await db.SaveChangesAsync(ct);
+        return await DetailAsync(task, ct);
+    }
+
+    // ---------------------------------------------------------------- comments
+
+    public async Task<IReadOnlyList<TaskCommentView>> CommentsAsync(long id, CancellationToken ct)
+    {
+        await LoadAsync(id, ct);
+        var comments = await db.Set<WorkTaskComment>().AsNoTracking().Include(c => c.Mentions).Where(c => c.TaskId == id && c.DeletedAt == null)
+            .OrderBy(c => c.CreatedAt).Take(500).ToListAsync(ct);
+        var people = await PeopleAsync(comments.Select(c => c.AuthorStaffUserId).Concat(comments.SelectMany(c => c.Mentions.Select(m => m.StaffUserId))), ct);
+        return comments.Select(c => CommentView(c, people)).ToList();
+    }
+
+    public async Task<TaskCommentView> AddCommentAsync(Guid me, long id, string body, IReadOnlyCollection<Guid>? mentions, CancellationToken ct)
+    {
+        var task = await LoadAsync(id, ct);
+        var comment = WorkTaskComment.Create(task.Id, me, body, clock.GetUtcNow());
+        db.Set<WorkTaskComment>().Add(comment);
+        var added = comment.SetMentions(await ValidMentionsAsync(me, mentions, ct));
+        audit.Record(me, "task.comment_added", "WorkTaskComment", comment.Id, after: comment.AuditView());
+        await NotifyMentionedAsync(me, task, comment, added, ct);
+        await db.SaveChangesAsync(ct);
+        return CommentView(comment, await PeopleAsync(comment.Mentions.Select(m => m.StaffUserId).Append(me), ct));
+    }
+
+    public async Task<TaskCommentView> EditCommentAsync(Guid me, long id, Guid commentId, int? expectedVersion, string body, IReadOnlyCollection<Guid>? mentions,
+        CancellationToken ct)
+    {
+        var task = await LoadAsync(id, ct);
+        var comment = await LoadCommentAsync(id, commentId, ct);
+        VersionCheck.Ensure(comment, expectedVersion);
+        if (comment.AuthorStaffUserId != me && !await IsSuperAdminAsync(me, ct))
+            throw HubException.Forbidden("Solo l'autore o un Super Amministratore può modificare il commento.");
+        var before = comment.AuditView();
+        comment.Edit(body, clock.GetUtcNow());
+        var added = mentions is null ? [] : comment.SetMentions(await ValidMentionsAsync(me, mentions, ct));
+        audit.Record(me, "task.comment_edited", "WorkTaskComment", comment.Id, before, comment.AuditView());
+        await NotifyMentionedAsync(me, task, comment, added, ct);
+        await db.SaveChangesAsync(ct);
+        return CommentView(comment, await PeopleAsync(comment.Mentions.Select(m => m.StaffUserId).Append(comment.AuthorStaffUserId), ct));
+    }
+
+    public async Task DeleteCommentAsync(Guid me, long id, Guid commentId, int? expectedVersion, CancellationToken ct)
+    {
+        var comment = await LoadCommentAsync(id, commentId, ct);
+        VersionCheck.Ensure(comment, expectedVersion);
+        if (comment.AuthorStaffUserId != me && !await IsSuperAdminAsync(me, ct))
+            throw HubException.Forbidden("Solo l'autore o un Super Amministratore può cancellare il commento.");
+        var before = comment.AuditView();
+        comment.Delete(clock.GetUtcNow());
+        audit.Record(me, "task.comment_deleted", "WorkTaskComment", comment.Id, before, comment.AuditView());
+        await db.SaveChangesAsync(ct);
+    }
+
+    // ---------------------------------------------------------------- dashboard and reminders
+
+    /// <summary>REQ-ATT-007: my tasks due today or late, the late cases of my micro teams, the conversations assigned to me (support on).</summary>
+    public async Task<WorkToday> WorkTodayAsync(Guid me, CancellationToken ct)
+    {
+        var today = Today();
+        var tasks = await ListAsync(me, new TaskQuery(DueTo: today), null, 100, ct);
+        var late = await cases.ListAsync(me, new CaseQuery(Mine: true, LateOnly: true), null, 50, ct);
+        int? conversations = null;
+        if (supportOptions.Value.Enabled)
+            conversations = await db.Set<SupportConversation>().CountAsync(c => c.AssigneeStaffUserId == me
+                && (c.Status == ConversationStatus.New || c.Status == ConversationStatus.Assigned), ct);
+        return new WorkToday(tasks.Items, late.Items, conversations);
+    }
+
+    /// <summary>
+    /// From 8:30 office time: "due today" to the assignees of the tasks due today, "overdue" for those due before today. One each (DedupKey).
+    /// Returns how many notifications were sent.
+    /// </summary>
+    public async Task<int> SendRemindersAsync(CancellationToken ct)
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(supportOptions.Value.TimeZone);
+        var local = TimeZoneInfo.ConvertTime(clock.GetUtcNow(), zone);
+        if (TimeOnly.FromDateTime(local.DateTime) < ReminderTime) return 0;
+        var today = DateOnly.FromDateTime(local.DateTime);
+        var calendar = (await calendarSource.ConfigAsync(ct)).Calendar;
+        if (!calendar.IsWorkingDay(today)) return 0;
+        var due = await db.Set<WorkTask>().AsNoTracking()
+            .Where(t => t.DeletedAt == null && t.Status != WorkTaskStatus.Done && t.DueDate != null && t.DueDate <= today).ToListAsync(ct);
+        var teams = await db.MicroTeams.AsNoTracking().Include(t => t.Members).ToDictionaryAsync(t => t.Id, ct);
+        var sent = 0;
+        foreach (var task in due)
+        {
+            var overdue = task.DueDate < today;
+            IEnumerable<Guid> recipients = task.AssigneeStaffUserId is { } s ? [s]
+                : task.AssigneeMicroTeamId is { } m && teams.TryGetValue(m, out var team) ? team.CurrentTaxAnalystIds.Append(team.AdvisorStaffUserId) : [];
+            foreach (var person in recipients.Distinct())
+            {
+                var (kind, key, title) = overdue
+                    ? (NotificationKind.TaskOverdue, $"task-overdue:{task.Id}:{task.DueDate:yyyyMMdd}:{person}", $"Attività in ritardo: {task.Title}")
+                    : (NotificationKind.TaskDueToday, $"task-due:{task.Id}:{task.DueDate:yyyyMMdd}:{person}", $"Attività in scadenza oggi: {task.Title}");
+                if (await notifications.NotifyAsync(person, kind, title, null, $"/attivita/{task.Id}", task.CustomerId, null, key, ct)) sent++;
+            }
+        }
+        if (sent > 0) await db.SaveChangesAsync(ct);
+        return sent;
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    /// <summary>
+    /// From a case or a ticket the customer is theirs (D-047, REQ-SUP-006); a different customer is refused. Otherwise the customer given, if any.
+    /// </summary>
+    private async Task<int?> ResolveCustomerAsync(int? customerId, long? caseId, long? conversationId, CancellationToken ct)
+    {
+        int? inherited = null;
+        if (caseId is { } c)
+            inherited = await cases.CustomerOfAsync(c, ct) ?? throw HubException.Validation("La pratica non esiste.");
+        if (conversationId is { } conv)
+        {
+            var (exists, convCustomer) = await supportLinks.CustomerOfConversationAsync(conv, ct);
+            if (!exists) throw HubException.Validation("Il ticket non esiste.");
+            if (inherited is not null && convCustomer is not null && convCustomer != inherited)
+                throw HubException.Validation("La pratica e il ticket sono di clienti diversi.");
+            inherited ??= convCustomer;
+        }
+        if (inherited is not null)
+        {
+            if (customerId is not null && customerId != inherited)
+                throw HubException.Validation("Il cliente è diverso da quello della pratica o del ticket da cui nasce l'attività.");
+            return inherited;
+        }
+        if (customerId is { } given) await RequireCustomerAsync(given, ct);
+        return customerId;
+    }
+
+    private async Task ValidateAssigneeAsync(Guid? staffId, Guid? teamId, CancellationToken ct)
+    {
+        if (staffId is null && teamId is null) throw HubException.Validation("Assegna l'attività a una persona o a un micro team.");
+        if (staffId is { } s && !await db.StaffUsers.AnyAsync(x => x.Id == s && x.IsActive, ct))
+            throw HubException.Validation("L'assegnatario deve essere una persona attiva del personale.");
+        if (teamId is { } t && !await db.MicroTeams.AnyAsync(x => x.Id == t && x.IsActive, ct))
+            throw HubException.Validation("Il micro team non esiste o non è attivo.");
+    }
+
+    private async Task RequireCustomerAsync(int customerId, CancellationToken ct)
+    {
+        if (!await platform.Customers.AnyAsync(c => c.CustomerId == customerId, ct)) throw HubException.Validation("Cliente non trovato.");
+    }
+
+    private async Task<bool> NotifyAssignedAsync(Guid me, WorkTask task, CancellationToken ct)
+    {
+        if (task.AssigneeStaffUserId is not { } person || person == me) return false;
+        var author = await db.StaffUsers.Where(s => s.Id == me).Select(s => s.DisplayName).SingleOrDefaultAsync(ct) ?? "Una persona del personale";
+        return await notifications.NotifyAsync(person, NotificationKind.TaskAssigned, $"{author} ti ha assegnato un'attività", task.Title,
+            $"/attivita/{task.Id}", task.CustomerId, me, $"task-assigned:{task.Id}:{person}:{task.Version}", ct);
+    }
+
+    private async Task NotifyMentionedAsync(Guid me, WorkTask task, WorkTaskComment comment, IReadOnlyList<Guid> mentioned, CancellationToken ct)
+    {
+        if (mentioned.Count == 0) return;
+        var author = await db.StaffUsers.Where(s => s.Id == me).Select(s => s.DisplayName).SingleOrDefaultAsync(ct) ?? "Una persona del personale";
+        foreach (var person in mentioned)
+            await notifications.NotifyAsync(person, NotificationKind.Mention, $"{author} ti ha menzionato nell'attività \"{task.Title}\"", comment.Body,
+                $"/attivita/{task.Id}", task.CustomerId, me, $"task-mention:{comment.Id}:{person}", ct);
+    }
+
+    private async Task<IReadOnlySet<Guid>> ValidMentionsAsync(Guid me, IReadOnlyCollection<Guid>? mentions, CancellationToken ct)
+    {
+        var ids = (mentions ?? []).Where(id => id != me).ToHashSet();
+        if (ids.Count == 0) return ids;
+        if (ids.Count > 20) throw HubException.Validation("Si possono menzionare al massimo 20 persone in un commento.");
+        var active = await db.StaffUsers.Where(s => ids.Contains(s.Id) && s.IsActive).Select(s => s.Id).ToListAsync(ct);
+        if (active.Count != ids.Count) throw HubException.Validation("Si possono menzionare solo persone attive del personale.");
+        return ids;
+    }
+
+    private DateOnly Today()
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(supportOptions.Value.TimeZone);
+        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), zone).DateTime);
+    }
+
+    private async Task<TaskDetail> DetailAsync(WorkTask task, CancellationToken ct)
+    {
+        var summary = (await SummariesAsync([task], ct))[0];
+        var people = await PeopleAsync(new[] { (Guid?)task.CreatedByStaffUserId, task.CompletedByStaffUserId }.Where(x => x is not null).Select(x => x!.Value), ct);
+        return new TaskDetail(summary, task.Description,
+            task.Checklist.OrderBy(i => i.SortOrder).Select(i => new ChecklistItemView(i.Id, i.Text, i.IsDone, i.SortOrder, i.DoneAt)).ToList(),
+            people.GetValueOrDefault(task.CreatedByStaffUserId), task.CompletedByStaffUserId is { } d ? people.GetValueOrDefault(d) : null);
+    }
+
+    private async Task<List<TaskSummary>> SummariesAsync(IReadOnlyList<WorkTask> tasks, CancellationToken ct)
+    {
+        if (tasks.Count == 0) return [];
+        var people = await PeopleAsync(tasks.Where(t => t.AssigneeStaffUserId is not null).Select(t => t.AssigneeStaffUserId!.Value), ct);
+        var teamIds = tasks.Where(t => t.AssigneeMicroTeamId is not null).Select(t => t.AssigneeMicroTeamId!.Value).Distinct().ToList();
+        var teams = await db.MicroTeams.AsNoTracking().Where(t => teamIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Name, ct);
+        var customerIds = tasks.Where(t => t.CustomerId is not null).Select(t => t.CustomerId!.Value).Distinct().ToList();
+        var customers = customerIds.Count == 0 ? [] : await platform.Customers.Where(c => customerIds.Contains(c.CustomerId)).ToDictionaryAsync(c => c.CustomerId, ct);
+        var today = Today();
+        return tasks.Select(t =>
+        {
+            CustomerRefView? customer = null;
+            if (t.CustomerId is { } cid)
+            {
+                var c = customers.GetValueOrDefault(cid);
+                customer = new CustomerRefView(cid, c is null ? $"Cliente {cid}"
+                    : !string.IsNullOrWhiteSpace(c.BusinessName) ? c.BusinessName! : $"{c.FirstName} {c.LastName}".Trim(), c?.Email);
+            }
+            return new TaskSummary(t.Id, t.Title, t.Status, t.DueDate, t.DueTime, t.AssigneeStaffUserId is { } a ? people.GetValueOrDefault(a) : null,
+                t.AssigneeMicroTeamId is { } m ? new MicroTeamRefView(m, teams.GetValueOrDefault(m, "—")) : null, customer, t.CaseId,
+                t.CaseId is { } caseId ? $"{Case.NumberPrefix}{caseId}" : null, t.ConversationId, t.Checklist.Count(i => i.IsDone), t.Checklist.Count,
+                t.Status != WorkTaskStatus.Done && t.DueDate is { } due && due < today, t.CreatedAt, t.CompletedAt, t.Version);
+        }).ToList();
+    }
+
+    private async Task<Dictionary<Guid, TaskPerson>> PeopleAsync(IEnumerable<Guid> ids, CancellationToken ct)
+    {
+        var list = ids.Distinct().ToList();
+        if (list.Count == 0) return [];
+        return await db.StaffUsers.AsNoTracking().Where(s => list.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => new TaskPerson(s.Id, s.DisplayName), ct);
+    }
+
+    private static TaskCommentView CommentView(WorkTaskComment c, IReadOnlyDictionary<Guid, TaskPerson> people) =>
+        new(c.Id, c.Body, people.GetValueOrDefault(c.AuthorStaffUserId),
+            c.Mentions.Select(m => people.GetValueOrDefault(m.StaffUserId)).Where(p => p is not null).Select(p => p!).OrderBy(p => p.Name).ToList(),
+            c.CreatedAt, c.EditedAt, c.Version);
+
+    private async Task<WorkTask> LoadAsync(long id, CancellationToken ct) =>
+        await db.Set<WorkTask>().Include(t => t.Checklist).SingleOrDefaultAsync(t => t.Id == id && t.DeletedAt == null, ct) ?? throw HubException.NotFound("Attività");
+
+    private async Task<WorkTaskComment> LoadCommentAsync(long taskId, Guid commentId, CancellationToken ct) =>
+        await db.Set<WorkTaskComment>().Include(c => c.Mentions).SingleOrDefaultAsync(c => c.Id == commentId && c.TaskId == taskId && c.DeletedAt == null, ct)
+        ?? throw HubException.NotFound("Commento");
+
+    private Task<bool> IsSuperAdminAsync(Guid me, CancellationToken ct) => db.StaffUsers.AnyAsync(s => s.Id == me && s.IsActive && s.IsSuperAdmin, ct);
+}

@@ -25,22 +25,22 @@ Riepilogo: Migra 66, Archivia 55, Da chiarire 4
 | 1264 | 2022-12-02 | Iscrizione FORM Articoli Partita IVA Professioni | **Migra** |  |
 | 1224 | 2023-11-08 | PRENOTAZIONE CALL DELEGHE | **Migra** |  |
 | 1145 | 2025-11-30 | CAMPAGNA EVERGREEN DA OTTOBRE 2025 | **Migra** |  |
-| 1061 | 2025-09-18 | DICHIARAZIONE DEI REDDITI | AGGIUNTA TAG | **Migra** |  |
+| 1061 | 2025-09-18 | DICHIARAZIONE DEI REDDITI | AGGIUNTA TAG | **Da ridisegnare** | Processo rifatto nella Piattaforma (D-116) |
 | 917 | 2024-01-09 | CONSULENZA APERTURA PARTITA IVA / CAMBIO COMMERCIALISTA | **Migra** |  |
 | 915 | 2025-11-06 | Seguito della campagna 1545 | **Da chiarire** | Nome non descrittivo |
-| 886 | 2026-03-26 | QUESTIONARIO FIRMATO | **Migra** |  |
-| 883 | 2026-03-26 | ASSEGNAZIONE DICHIARAZIONE 2026 | **Migra** |  |
+| 886 | 2026-03-26 | QUESTIONARIO FIRMATO | **Da ridisegnare** | Processo rifatto nella Piattaforma (D-116) |
+| 883 | 2026-03-26 | ASSEGNAZIONE DICHIARAZIONE 2026 | **Da ridisegnare** | Processo rifatto nella Piattaforma (D-116) |
 | 876 | 2024-12-18 | ➔ CAMBIO COMMERCIALISTA IN CORSO | FORFETTARIO | **Migra** |  |
-| 829 | 2026-03-26 | DELEGA FIRMATA | **Migra** |  |
+| 829 | 2026-03-26 | DELEGA FIRMATA | **Da ridisegnare** | Processo rifatto nella Piattaforma (D-116) |
 | 797 | 2025-04-18 | ✔ CAMBIO COMMERCIALISTA EFFETTUATO | FORFETTARIO | **Migra** |  |
 | 785 | 2024-01-31 | AFFIDAMENTO FORFETTARIO | **Migra** |  |
 | 762 | 2025-03-20 | ➔ PARTITA IVA APERTA [DELEGHE] | FORFETTARIO | **Migra** |  |
-| 759 | 2026-04-03 | DICHIARAZIONE EVASA | **Migra** |  |
+| 759 | 2026-04-03 | DICHIARAZIONE EVASA | **Da ridisegnare** | Processo rifatto nella Piattaforma (D-116) |
 | 757 | 2025-01-03 | ➔ APERTURA PARTITA IVA IN CORSO | FORFETTARIO | **Migra** |  |
 | 738 | 2023-11-09 | PRENOTAZIONE CALL PRE APERTURA PARTITA IVA | **Migra** |  |
 | 687 | 2023-11-24 | LEAD PAGINA CONTATTI SITO | **Migra** |  |
 | 638 | 2026-06-12 | ✔ PARTITA IVA APERTA [OPERATIVA] | FORFETTARIO | **Migra** |  |
-| 619 | 2026-04-03 | DICHIARAZIONE IN LAVORAZIONE | **Migra** |  |
+| 619 | 2026-04-03 | DICHIARAZIONE IN LAVORAZIONE | **Da ridisegnare** | Processo rifatto nella Piattaforma (D-116) |
 | 608 | 2025-03-28 | LETTERA INCARICO FIRMATA - TASK | **Migra** |  |
 | 572 | 2026-08-20 | Automazione 158 | **Da chiarire** | Nome non descrittivo |
 | 556 | 2026-04-13 | AGGIUNTA TAG E CONSULENTE [persona] | **Migra** |  |
@@ -69,7 +69,7 @@ Riepilogo: Migra 66, Archivia 55, Da chiarire 4
 | 66 | 2022-09-15 | Webinar Bonus Sud REGISTRATO | **Archivia** | Webinar concluso |
 | 64 | 2024-12-11 | MODULO FB TENUTA CONTABILE | **Migra** |  |
 | 59 | 2026-07-09 | LEAD ENPAM | **Migra** |  |
-| 52 | 2023-06-30 | Richiesta Consulenza Credito di imposta Mezzogiorno 2023 (ARTICOLO BLOG) | **Migra** |  |
+| 52 | 2023-06-30 | Richiesta Consulenza Credito di imposta Mezzogiorno 2023 (ARTICOLO BLOG) | **Archivia** | Linea credito d'imposta dismessa (D-114) |
 | 52 | 2024-03-20 | Iscrizione FORM Articolo REGIME FO | **Migra** |  |
 | 48 | 2024-01-31 | ➔ CAMBIO COMMERCIALISTA IN CORSO | FORFETTARIO [persona] | **Archivia** | Pipeline per micro team (assegnazione derivata, D-020) |
 | 45 | 2023-02-16 | Iscrizione Newsletter DoubleOptin PROVVISORIA (copia) | **Archivia** | Test o copia |

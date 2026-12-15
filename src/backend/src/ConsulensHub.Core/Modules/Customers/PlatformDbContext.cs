@@ -14,6 +14,9 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public IQueryable<PlatformCustomerAdvisor> CustomerAdvisors => Set<PlatformCustomerAdvisor>().AsNoTracking();
     public IQueryable<PlatformAdvisor> Advisors => Set<PlatformAdvisor>().AsNoTracking();
     public IQueryable<PlatformCustomerSearch> CustomerSearch => Set<PlatformCustomerSearch>().AsNoTracking();
+    /// <summary>A.6, available after D-081 (order Status in the Platform): until then reading them fails and the cases from orders wait.</summary>
+    public IQueryable<PlatformOrder> Orders => Set<PlatformOrder>().AsNoTracking();
+    public IQueryable<PlatformOrderLine> OrderLines => Set<PlatformOrderLine>().AsNoTracking();
 
     protected override void OnModelCreating(ModelBuilder b)
     {
@@ -23,6 +26,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
         b.Entity<PlatformCustomerAdvisor>(e => { e.ToView("CustomerAdvisors", "hub"); e.HasKey(x => x.CustomerId); });
         b.Entity<PlatformAdvisor>(e => { e.ToView("Advisors", "hub"); e.HasKey(x => x.AdvisorId); });
         b.Entity<PlatformCustomerSearch>(e => { e.ToView("CustomerSearch", "hub"); e.HasKey(x => x.CustomerId); });
+        b.Entity<PlatformOrder>(e => { e.ToView("Orders", "hub"); e.HasKey(x => x.OrderId); e.Property(x => x.Total).HasPrecision(18, 2); });
+        b.Entity<PlatformOrderLine>(e => { e.ToView("OrderLines", "hub"); e.HasKey(x => x.OrderLineId); e.Property(x => x.Total).HasPrecision(18, 2); });
     }
 
     /// <summary>The views are read-only: a write would be a bug.</summary>
@@ -101,4 +106,31 @@ public sealed class PlatformCustomerSearch
     public string? Phone { get; set; }
     public string? TaxCode { get; set; }
     public string? VatNumber { get; set; }
+}
+
+public sealed class PlatformOrder
+{
+    public int OrderId { get; set; }
+    public int? WooOrderId { get; set; }
+    public string? Number { get; set; }
+    public int? CustomerId { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime? PaidAt { get; set; }
+    public decimal Total { get; set; }
+    public int? SubscriptionId { get; set; }
+    /// <summary>WooCommerce status: processing and completed are paid (D-081).</summary>
+    public string? Status { get; set; }
+    public string? PaymentMethod { get; set; }
+    public string? PaymentMethodTitle { get; set; }
+}
+
+public sealed class PlatformOrderLine
+{
+    public int OrderLineId { get; set; }
+    public int OrderId { get; set; }
+    public int ProductId { get; set; }
+    public int? VariationId { get; set; }
+    public string Name { get; set; } = "";
+    public int Quantity { get; set; }
+    public decimal Total { get; set; }
 }

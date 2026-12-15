@@ -15,6 +15,11 @@ public static class Permissions
     public const string SupportRead = "support.read";
     public const string SupportReply = "support.reply";
     public const string SupportConfigure = "support.configure";
+    public const string CasesRead = "cases.read";
+    public const string CasesWrite = "cases.write";
+    public const string CasesConfigure = "cases.configure";
+    public const string TasksRead = "tasks.read";
+    public const string TasksWrite = "tasks.write";
 
     public sealed record Definition(string Code, string Group, string Label);
 
@@ -28,6 +33,11 @@ public static class Permissions
         new(SupportRead, "Assistenza", "Vedere coda e conversazioni di assistenza"),
         new(SupportReply, "Assistenza", "Rispondere ai clienti, scrivere note, prendere in carico e chiudere"),
         new(SupportConfigure, "Assistenza", "Configurare categorie, tag, orari e risposte predefinite"),
+        new(CasesRead, "Pratiche", "Vedere bacheca, elenco e dettaglio delle pratiche"),
+        new(CasesWrite, "Pratiche", "Creare pratiche, cambiarne fase, responsabile e micro team, scrivere note"),
+        new(CasesConfigure, "Pratiche", "Configurare tipi di pratica, fasi e prodotti abbinati"),
+        new(TasksRead, "Attività", "Vedere le attività"),
+        new(TasksWrite, "Attività", "Creare, modificare e completare attività; commentare"),
     ];
 
     public static readonly IReadOnlySet<string> Codes = All.Select(p => p.Code).ToHashSet();

@@ -1,6 +1,6 @@
 # DATABASE_SCHEMA
 
-> Stato: **Fase 1 APPROVATA (D-082)** · **Fase 2 (B.9) APPROVATA (D-104)**, con le colonne SLA e `AppSettings` di D-107. Deriva da D-079 (viste + API), D-080 (requisiti Fase 1).
+> Stato: **Fase 1 APPROVATA (D-082)** · **Fase 2 (B.9) APPROVATA (D-104)**, con le colonne SLA e `AppSettings` di D-107 · **Fase 3 (B.10–B.12) APPROVATA (D-118)**. Deriva da D-079 (viste + API), D-080 (requisiti Fase 1).
 > Identificatori in inglese (D-007). Fonte delle tabelle della Piattaforma: `ConsulensNew/Consulens/docs/db-schema/Consulens.md`.
 
 Il modello ha due parti:
@@ -124,7 +124,7 @@ Convenzioni: chiavi `uniqueidentifier` (sequenziali), `CreatedAt`/`UpdatedAt` UT
 | `CustomerContactLogs` | Id, CustomerId, StaffUserId, Reason (`FailedRenewal`, `Other`), Channel, Outcome, Notes, CreatedAt | "Registra contatto" (REQ-CLI-008) |
 
 ### B.4 Cronologia
-La cronologia della scheda è **composta in lettura** (nessuna tabella dedicata): note e contatti (B.3) + ordini e abbonamenti (A.5, A.6) + cambi commercialista (`AuditLog`) + pratiche (Fase 3) + conversazioni di assistenza (Fase 2, B.9). Ordinamento per data, filtri per tipo.
+La cronologia della scheda è **composta in lettura** (nessuna tabella dedicata): note e contatti (B.3) + ordini e abbonamenti (A.5, A.6) + cambi commercialista (`AuditLog`) + pratiche ed eventi delle pratiche (Fase 3, B.10) + conversazioni di assistenza (Fase 2, B.9). Ordinamento per data, filtri per tipo.
 
 ### B.5 Notifiche (D-072)
 | Tabella | Colonne principali | Note |
@@ -195,6 +195,44 @@ Le tabelle sono create dalle migrazioni in ogni deploy, ma vengono lette e scrit
 | `AppSettings` (B.8) | `Support:AutoCloseDays` = 7, `Support:Sla:ChatFirstResponseMinutes` = 5, `Support:Sla:TicketFirstResponseHours` = 4, `Support:Sla:FiscalResponseDays` = 2 (D-036), `Support:Revision` (versione dell'insieme di orari, festività e SLA, usata come ETag) | la versione del testo privacy resta nella configurazione del deploy (`Modules:Support:ConsentTextVersion`) |
 
 Le statistiche (D-039, REQ-SUP-011) si calcolano in lettura da conversazioni ed eventi (tempi in orario di apertura, prima risposta confrontata con l'obiettivo del suo tipo, D-107): nessuna tabella di riepilogo finché i volumi lo permettono (D-098).
+
+### B.10 Pratiche (Fase 3, REQ-PRA-001…011)
+
+**Configurazione**
+| Tabella | Colonne principali | Note |
+|---|---|---|
+| `CaseTypes` | Id, Code (unique: `ServicePlus`, `TaxReturn`), Name, IsActive, Version | i due tipi di D-114 creati dalla migrazione; altri tipi si aggiungono da configurazione (Super Amministratore) |
+| `CaseStages` | Id, CaseTypeId, Name, SortOrder, IsFinal, WaitingOnCustomer, PlatformStep (null), IsActive | fasi ordinate (D-013, D-116); `IsFinal` = "Evasa" (chiude la pratica); `WaitingOnCustomer` sospende l'avviso di pratica ferma (REQ-PRA-002); `PlatformStep` = evento della Piattaforma che porta in questa fase (`QuestionnaireSigned`, `DelegationSigned`, …) |
+| `CaseProducts` | Id, WooProductId, WooVariationId (null), CaseTypeId, ServiceName, IsActive | abbinamento prodotto WooCommerce → tipo e servizio (REQ-PRA-001); unico (WooProductId, WooVariationId). Anche il prodotto "dichiarazione acquistata a parte" punta a `TaxReturn` |
+
+**Pratiche**
+| Tabella | Colonne principali | Note |
+|---|---|---|
+| `Cases` | Id (bigint, identità da 1000: mostrato come `PR-1000`), CaseTypeId, StageId, ServiceName, CustomerId, MicroTeamId (null se il cliente non ha commercialista), ResponsibleStaffUserId (null), TaxYear (null), Source (`Order`, `Platform`, `Manual`, `ActiveCampaign`), SourceKey (null), OrderId (null), OrderLineId (null), OpenedAt, StageEnteredAt, StartedAt (null: uscita dalla prima fase), ClosedAt (null: ingresso nella fase finale), CreatedByStaffUserId (null), Version | `SourceKey` unico se presente: `order-line:{OrderLineId}`, `ac-deal:{id}`; per la dichiarazione unico (CustomerId, CaseTypeId, TaxYear): una pratica per cliente e anno, qualunque evento arrivi per primo (idempotenza, criteri di accettazione di D-117) |
+| `CaseEvents` | Id (bigint), CaseId, At, Kind (`Created`, `StageChanged`, `Reassigned`, `PlatformEvent`, `Linked`, `Unlinked`), FromValue, ToValue, StaffUserId (null = sistema o Piattaforma), Detail | storico della pratica (REQ-PRA-008) e base del calcolo degli SLA |
+| `CaseNotes` | Id, CaseId, AuthorStaffUserId, Body (testo semplice, max 10.000), Source (`Hub`, `ActiveCampaign`), CreatedAt, EditedAt, DeletedAt, Version | come le note del cliente (B.3); le note delle offerte AC importate con `Source = ActiveCampaign` |
+| `CaseNoteMentions` | NoteId, StaffUserId | genera notifica |
+| `PlatformInboundEvents` | EventId (uuid, chiave, dato dalla Piattaforma), Kind, CustomerId, TaxYear, OccurredAt, PayloadJson (max 16 KB), ReceivedAt, Outcome (`Applied`, `Ignored`, `Rejected`), CaseId (null), Detail | ogni evento applicato una volta sola; la stessa `EventId` restituisce lo stesso esito (API §7) |
+
+Collegamento ticket ↔ pratica: riga di `SupportConversationLinks` con `TargetType = Case` (REQ-PRA-010), già previsto in B.9.
+Stato verso la Piattaforma: `PlatformSyncOutbox` con il nuovo `Kind = CaseStatusChanged` (solo dichiarazione), stessa consegna di API §2.
+SLA: nessuna tabella; il Worker calcola ogni 15 minuti da `StartedAt`, `StageEnteredAt` e dalle fasi `WaitingOnCustomer`, in orario lavorativo (`BusinessHours`, `Holidays` di B.9, usati anche con il modulo assistenza spento). Avvisi con `Notifications.DedupKey` = `case-start:{id}` e `case-stuck:{id}:{StageEnteredAt}`: un solo avviso per attesa. Soglie in `AppSettings`: `Cases:Sla:StartDays` = 2, `Cases:Sla:StuckDays` = 10 (D-036).
+Ricerca: le pratiche entrano in `SearchIndex` (`EntityType = Case`, titolo = servizio, sottotitolo = cliente e fase).
+
+### B.11 Attività (Fase 3, REQ-ATT-001…007)
+| Tabella | Colonne principali | Note |
+|---|---|---|
+| `WorkTasks` | Id (bigint), Title (max 300), Description (max 10.000), Status (`Todo`, `InProgress`, `Done`), DueDate (null), DueTime (null), AssigneeStaffUserId (null), AssigneeMicroTeamId (null), CustomerId (null), CaseId (null), ConversationId (null), CreatedByStaffUserId, CreatedAt, CompletedAt, CompletedByStaffUserId, DeletedAt, Version | "Task" è un nome riservato in .NET, da qui `WorkTask`; almeno un assegnatario (persona o micro team); creata da pratica o ticket eredita `CustomerId` (D-047) |
+| `WorkTaskChecklistItems` | Id, TaskId, Text (max 500), IsDone, SortOrder, DoneAt, DoneByStaffUserId | |
+| `WorkTaskComments` | Id, TaskId, AuthorStaffUserId, Body (max 10.000), CreatedAt, EditedAt, DeletedAt | |
+| `WorkTaskCommentMentions` | CommentId, StaffUserId | |
+
+Notifiche nuove (D-072): `TaskAssigned`, `TaskDueToday` (alle 8:30 del giorno di scadenza), `TaskOverdue` (il giorno lavorativo dopo), `CaseStartLate`, `CaseStuck`, `CasesReassigned` (D-017, una notifica con l'elenco); `DedupKey` per non ripeterle.
+
+### B.12 Allegati di pratiche e attività
+| Tabella | Colonne principali | Note |
+|---|---|---|
+| `WorkAttachments` | Id (uuid), OwnerType (`Case`, `WorkTask`), OwnerId (null finché non collegato), UploadedByStaffUserId, FileName, DeclaredContentType, SizeBytes, Sha256, StoragePath, ScanStatus, ScannedAt, ImageType, UploadedAt, DeletedAt | stesse regole e stesso servizio antivirus degli allegati dell'assistenza (D-094, D-111): 25 MB, Defender, solo download, cartella separata; non collegati cancellati dopo 24 ore |
 
 ---
 

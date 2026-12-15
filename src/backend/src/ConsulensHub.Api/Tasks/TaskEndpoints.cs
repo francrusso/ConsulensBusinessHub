@@ -1,0 +1,105 @@
+using System.Security.Claims;
+using ConsulensHub.Api.Auth;
+using ConsulensHub.Api.Infrastructure;
+using ConsulensHub.Core.Common;
+using ConsulensHub.Core.Modules.Access;
+using ConsulensHub.Core.Modules.Tasks;
+
+namespace ConsulensHub.Api.Tasks;
+
+/// <summary>Operational tasks (API_SPECIFICATION §1 Attività, REQ-ATT-001…007).</summary>
+public static class TaskEndpoints
+{
+    public static void MapTaskEndpoints(this RouteGroupBuilder api)
+    {
+        var tasks = api.MapGroup("/tasks").RequirePermission(Permissions.TasksRead);
+
+        tasks.MapGet("", async (string? assignee, Guid? microTeamId, int? customerId, long? caseId, long? conversationId, string? status,
+            DateOnly? dueFrom, DateOnly? dueTo, string? cursor, int? limit, WorkTaskService service, ClaimsPrincipal user, CancellationToken ct) =>
+        {
+            var (filter, person) = assignee?.ToLowerInvariant() switch
+            {
+                null or "" => (caseId is not null || conversationId is not null || customerId is not null ? TaskAssigneeFilter.Anyone : TaskAssigneeFilter.MeAndMyMicroTeams, (Guid?)null),
+                "me" => (TaskAssigneeFilter.Me, null),
+                "mymicroteams" => (TaskAssigneeFilter.MyMicroTeams, null),
+                "anyone" => (TaskAssigneeFilter.Anyone, null),
+                _ when Guid.TryParse(assignee, out var id) => (TaskAssigneeFilter.Person, id),
+                _ => throw HubException.Validation("Assegnatario non valido: usa me, myMicroTeams, anyone o l'id di una persona."),
+            };
+            var statuses = status?.ToLowerInvariant() switch
+            {
+                null or "" or "open" => null,
+                "done" => new HashSet<WorkTaskStatus> { WorkTaskStatus.Done },
+                "all" => new HashSet<WorkTaskStatus> { WorkTaskStatus.Todo, WorkTaskStatus.InProgress, WorkTaskStatus.Done },
+                _ => throw HubException.Validation("Stato non valido: usa open, done o all."),
+            };
+            return TypedResults.Ok(await service.ListAsync(user.StaffId(),
+                new TaskQuery(filter, person, microTeamId, customerId, caseId, conversationId, statuses, dueFrom, dueTo), cursor, limit ?? 100, ct));
+        });
+
+        tasks.MapGet("/{id:long}", async (long id, WorkTaskService service, HttpContext http, CancellationToken ct) =>
+            Versioned(http, await service.GetAsync(id, ct)));
+
+        tasks.MapPost("", async (CreateTaskRequest body, WorkTaskService service, ClaimsPrincipal user, CancellationToken ct) =>
+            TypedResults.Ok(await service.CreateAsync(user.StaffId(), new NewTask(body.Title ?? "", body.Description, body.DueDate, body.DueTime,
+                body.AssigneeStaffUserId, body.AssigneeMicroTeamId, body.CustomerId, body.CaseId, body.ConversationId, body.Checklist), ct)))
+            .RequirePermission(Permissions.TasksWrite).AddEndpointFilter<IdempotencyFilter>();
+
+        tasks.MapPatch("/{id:long}", async (long id, UpdateTaskRequest body, WorkTaskService service, ClaimsPrincipal user, HttpContext http,
+            CancellationToken ct) =>
+            Versioned(http, await service.UpdateAsync(user.StaffId(), id, http.Request.IfMatchVersion(), new TaskChange(body.Title, body.Description,
+                body.ClearDescription == true, body.DueDate, body.DueTime, body.ClearDue == true, body.AssigneeStaffUserId, body.AssigneeMicroTeamId,
+                body.ChangeAssignee == true, body.CustomerId, body.ClearCustomer == true, body.Status), ct)))
+            .RequirePermission(Permissions.TasksWrite);
+
+        tasks.MapDelete("/{id:long}", async (long id, WorkTaskService service, ClaimsPrincipal user, HttpContext http, CancellationToken ct) =>
+        {
+            await service.DeleteAsync(user.StaffId(), id, http.Request.IfMatchVersion(), ct);
+            return TypedResults.NoContent();
+        }).RequirePermission(Permissions.TasksWrite);
+
+        tasks.MapPost("/{id:long}/checklist", async (long id, ChecklistRequest body, WorkTaskService service, ClaimsPrincipal user, HttpContext http,
+            CancellationToken ct) => Versioned(http, await service.AddChecklistItemAsync(user.StaffId(), id, body.Text ?? "", ct)))
+            .RequirePermission(Permissions.TasksWrite);
+        tasks.MapPatch("/{id:long}/checklist/{itemId:guid}", async (long id, Guid itemId, ChecklistRequest body, WorkTaskService service, ClaimsPrincipal user,
+            HttpContext http, CancellationToken ct) => Versioned(http, await service.UpdateChecklistItemAsync(user.StaffId(), id, itemId, body.Text, body.IsDone, ct)))
+            .RequirePermission(Permissions.TasksWrite);
+        tasks.MapDelete("/{id:long}/checklist/{itemId:guid}", async (long id, Guid itemId, WorkTaskService service, ClaimsPrincipal user, HttpContext http,
+            CancellationToken ct) => Versioned(http, await service.RemoveChecklistItemAsync(user.StaffId(), id, itemId, ct)))
+            .RequirePermission(Permissions.TasksWrite);
+
+        tasks.MapGet("/{id:long}/comments", async (long id, WorkTaskService service, CancellationToken ct) => TypedResults.Ok(await service.CommentsAsync(id, ct)));
+        tasks.MapPost("/{id:long}/comments", async (long id, TaskCommentRequest body, WorkTaskService service, ClaimsPrincipal user, CancellationToken ct) =>
+            TypedResults.Ok(await service.AddCommentAsync(user.StaffId(), id, body.Body ?? "", body.Mentions, ct)))
+            .RequirePermission(Permissions.TasksWrite).AddEndpointFilter<IdempotencyFilter>();
+        tasks.MapPatch("/{id:long}/comments/{commentId:guid}", async (long id, Guid commentId, TaskCommentRequest body, WorkTaskService service,
+            ClaimsPrincipal user, HttpContext http, CancellationToken ct) =>
+        {
+            var comment = await service.EditCommentAsync(user.StaffId(), id, commentId, http.Request.IfMatchVersion(), body.Body ?? "", body.Mentions, ct);
+            http.Response.Headers.ETag = Versioning.ETagOf(comment.Version);
+            return TypedResults.Ok(comment);
+        }).RequirePermission(Permissions.TasksWrite);
+        tasks.MapDelete("/{id:long}/comments/{commentId:guid}", async (long id, Guid commentId, WorkTaskService service, ClaimsPrincipal user,
+            HttpContext http, CancellationToken ct) =>
+        {
+            await service.DeleteCommentAsync(user.StaffId(), id, commentId, http.Request.IfMatchVersion(), ct);
+            return TypedResults.NoContent();
+        }).RequirePermission(Permissions.TasksWrite);
+
+        api.MapGet("/me/work-today", async (WorkTaskService service, ClaimsPrincipal user, CancellationToken ct) =>
+            TypedResults.Ok(await service.WorkTodayAsync(user.StaffId(), ct))).RequirePermission(Permissions.TasksRead);
+    }
+
+    private static TaskDetail Versioned(HttpContext http, TaskDetail detail)
+    {
+        http.Response.Headers.ETag = Versioning.ETagOf(detail.Task.Version);
+        return detail;
+    }
+}
+
+public sealed record CreateTaskRequest(string? Title, string? Description, DateOnly? DueDate, TimeOnly? DueTime, Guid? AssigneeStaffUserId,
+    Guid? AssigneeMicroTeamId, int? CustomerId, long? CaseId, long? ConversationId, IReadOnlyList<string>? Checklist);
+public sealed record UpdateTaskRequest(string? Title, string? Description, bool? ClearDescription, DateOnly? DueDate, TimeOnly? DueTime, bool? ClearDue,
+    Guid? AssigneeStaffUserId, Guid? AssigneeMicroTeamId, bool? ChangeAssignee, int? CustomerId, bool? ClearCustomer, WorkTaskStatus? Status);
+public sealed record ChecklistRequest(string? Text, bool? IsDone);
+public sealed record TaskCommentRequest(string? Body, IReadOnlyCollection<Guid>? Mentions);

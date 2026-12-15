@@ -466,6 +466,7 @@
   1. **Vendita** (CRM): lead → in contatto → … → **acquisto = opportunità vinta** (chiusa). Il regime è un campo dell'opportunità; viste filtrate per regime invece di una pipeline per regime. Fonte/campagna in campi strutturati.
   2. **Attivazione cliente (onboarding)**: parte con l'acquisto; fasi affidamento → cambio commercialista *oppure* apertura P.IVA → deleghe → operativo. Termina quando il cliente è operativo: lo **stato del cliente** si legge nella scheda, non come offerta aperta per sempre.
   3. **Pratiche di erogazione** con **tipi di pratica configurabili**, ognuno con le proprie fasi: Servizio plus (3 fasi, D-013), Dichiarazione dei redditi (6 fasi), Credito d'imposta, ecc.
+     (2026-12-15: il credito d'imposta è escluso, D-114.)
 - Conseguenze: D-013 resta valida per i servizi plus; le fasi diventano configurabili per tipo di pratica. Le pipeline per micro team non servono più (assegnazione derivata, D-020).
 - Migrazione: si portano solo pipeline e automazioni in uso, il resto viene archiviato (esportato) senza ricostruirlo.
 
@@ -473,6 +474,7 @@
 - Stato: CONFERMATO
 - Data: 2026-12-03
 - Decisione: **tutte e sei** le linee sono attive e vanno gestite nel Hub: (1) vendita e attivazione per regime; (2) servizi plus e dichiarazione dei redditi; (3) credito d'imposta "Investimenti Mezzogiorno" con intermediari; (4) consulenza/report risparmio fiscale; (5) partnership (influencer, affiliati, ordini professionali, agenzie); (6) prove prodotto (plugin WooCommerce, Revolut).
+- 2026-12-15: la linea (3) credito d'imposta **non serve più** e non entra nel Hub (D-114).
 
 ### D-055 — Criterio di migrazione delle automazioni AC
 - Stato: CONFERMATO
@@ -979,4 +981,50 @@ Vedi `OPEN_ISSUES.md` (OI-01 … OI-16).
 - **Nuovo ticket email** scritto dal personale (REQ-SUP-001), dalla pagina Assistenza.
 - **Chiavi:** cookie di accesso e token delle caselle sono cifrati con chiavi condivise da API e Worker in `DataProtection:KeysPath`, protette con DPAPI della macchina.
 - Libreria: MimeKit.Core (MIT) per leggere e comporre le email.
+
+### D-114 — Fase 3: tipi di pratica e fine del credito d'imposta
+- Stato: **CONFERMATO**
+- Data: 2026-12-15
+- Decisione (dell'utente): nella Fase 3 entrano due tipi di pratica, **Servizio plus** (3 fasi, D-013) e **Dichiarazione dei redditi** (fasi da definire partendo dalla pipeline AC "DICHIARAZIONE DEI REDDITI 2026"). Con loro finiscono tutte le pipeline di erogazione in ActiveCampaign.
+- Decisione (dell'utente): la linea **credito d'imposta** ("Investimenti Mezzogiorno", intermediari, CIM, Industria 4.0) **non serve più**. Non entra nel Hub in nessuna fase. Le sue pipeline e automazioni AC si archiviano (esportate) senza ricostruirle. Modifica D-054 (le linee attive passano da sei a cinque) e D-053 punto 3.
+- Conseguenze: aggiornati `REQUIREMENTS.md` (PRA) e `AC_AUTOMATIONS_MIGRATION.md` (automazione 52 archiviata). Restano gli altri tipi di pratica come possibilità futura, aggiungibili da configurazione.
+
+### D-115 — Dichiarazione dei redditi: da dove nasce (as-is)
+- Stato: CONFERMATO (as-is, parziale)
+- Data: 2026-12-15
+- Fatto (dell'utente): la dichiarazione dei redditi è **compresa in alcuni abbonamenti** e si può anche **acquistare a parte** su WooCommerce.
+- Fatto (dell'utente): per i clienti con abbonamento l'offerta AC si apre **alla firma del questionario** da parte del cliente, non per tutti a inizio campagna.
+- Fatto (dal codice, 2026-12-15): nel codice della Piattaforma (`ConsulensNew`) non c'è un questionario della dichiarazione: la firma avviene fuori dalla Piattaforma.
+- Da chiarire: dove firma il cliente e come lo viene a sapere AC; quali abbonamenti comprendono la dichiarazione.
+
+### D-116 — Dichiarazione dei redditi ridisegnata nella Piattaforma
+- Stato: **CONFERMATO** (decisione dell'utente, ripartizione confermata il 2026-12-15)
+- Data: 2026-12-15
+- Decisione (dell'utente): il processo della dichiarazione dei redditi **va ridisegnato** e si farà **tutto nella Piattaforma** (`ConsulensNew`): non si ricostruisce nel Hub il flusso attuale (questionario esterno, pipeline e automazioni AC).
+- Conseguenze: le automazioni AC "Questionario firmato", "Delega firmata", "Assegnazione dichiarazione 2026", "Dichiarazione in lavorazione/evasa" e "Dichiarazione dei redditi | aggiunta tag" non si migrano così come sono; il loro destino dipende dal nuovo disegno. Le fasi attuali della pipeline AC non sono più il riferimento (D-114).
+- Decisione (dell'utente, opzione A): la dichiarazione è una **pratica del Hub** (tipo "Dichiarazione dei redditi"), assegnata al micro team del cliente con fasi, SLA e note come le altre pratiche; la **Piattaforma** gestisce la parte del cliente (questionario, firma, documenti) e **avvisa il Hub**. Alternativa scartata: tutto in Piattaforma con il Hub in sola visualizzazione.
+- Proposta (PROPOSTA AI): la Piattaforma è fonte di ciò che fa il cliente (questionario firmato, delega, documenti caricati) e lo comunica al Hub con eventi idempotenti tramite un'API del Hub (stesso schema delle credenziali di servizio di D-083, in senso inverso); il Hub è fonte dello stato di lavorazione interno e lo espone alla Piattaforma, che lo mostra al cliente. Le fasi del tipo di pratica si configurano nel Hub quando il nuovo processo sarà disegnato.
+- Decisione (dell'utente): il nuovo processo (Piattaforma + pratica nel Hub) deve essere **pronto per la campagna dichiarativa 2027**; non si resta in ActiveCampaign per il 2027.
+- Rischio (PROPOSTA AI): circa quattro mesi per l'analisi e lo sviluppo del nuovo processo in Piattaforma, della pratica nel Hub e degli eventi tra i due, con una sola persona (OI-32). Mitigazione proposta: la pratica di dichiarazione e gli eventi della Piattaforma hanno la priorità nella Fase 3, prima delle attività operative; la data di avvio della campagna 2027 va fissata per pianificare a ritroso.
+- Decisione (dell'utente): il nuovo processo è **online entro fine marzo 2027** (come la campagna 2026, partita a fine marzo). Collaudo da completare prima di quella data.
+- Decisione (dell'utente, 2026-12-15): la pratica di dichiarazione nel Hub usa **le stesse fasi della pipeline AC attuale**: Questionario firmato → Delega firmata → Precompilata richiesta → Precompilata scaricata → Dichiarazione in lavorazione → Evasa. Il dettaglio del nuovo processo (lato cliente in Piattaforma) si analizza più avanti.
+
+### D-117 — Approvazione dei requisiti della Fase 3 (Pratiche e attività)
+- Stato: **CONFERMATO**
+- Data: 2026-12-15
+- Decisione (dell'utente): approvati i requisiti della Fase 3 in `REQUIREMENTS.md`: **REQ-PRA-001…011** (pratiche Servizio plus e Dichiarazione dei redditi) e **REQ-ATT-001…007** (attività operative), comprese le proposte AI indicate nelle tabelle (fase "in attesa del cliente", creazione manuale, import delle offerte aperte di SERVIZI PLUS, viste e notifiche delle attività, riquadro "Il mio lavoro di oggi").
+- Conseguenze: prossimi documenti da approvare insieme: modello dati, API e sicurezza della Fase 3. Il codice della Fase 3 parte dopo quella approvazione, cominciando dalla pratica di dichiarazione (scadenza fine marzo 2027, D-116).
+- Prototipo navigabile (non approvato, materiale di discussione): https://claude.ai/artifact/UeyM6KFy3dd6HaYgAGWpSA.
+
+### D-118 — Approvazione di modello dati, API e sicurezza della Fase 3
+- Stato: **CONFERMATO**
+- Data: 2026-12-15
+- Decisione (dell'utente): approvati `DATABASE_SCHEMA.md` B.10–B.12 (pratiche, attività, allegati di lavoro), `API_SPECIFICATION.md` §1 Pratiche e Attività, §2 stato della dichiarazione, §7 eventi dalla Piattaforma, `SECURITY.md` §12.
+- Conseguenze: sviluppo della Fase 3 sbloccato. Dipendenze dalla Piattaforma: stato degli ordini in `hub.Orders` (D-081) per la creazione automatica dei servizi plus; eventi della dichiarazione con il nuovo processo (D-116). Fino ad allora le pratiche si creano anche a mano (REQ-PRA-007).
+
+### D-119 — Niente fork open source: tutto nel Hub
+- Stato: **CONFERMATO**
+- Data: 2026-12-15
+- Decisione (dell'utente): ActiveCampaign, Tidio e ClickUp si sostituiscono **ricostruendo le funzioni nel Hub**, non integrando fork di prodotti open source (es. Mautic, Chatwoot, Plane/OpenProject). Riconferma D-045 (opzione C scartata) e il monolite di D-060.
+- Precisazione dell'utente: i "fork" sono **moduli interni del Hub** che riprendono le funzioni dei tre strumenti — CRM e automazioni (ActiveCampaign → Fasi 3–4, 6), assistenza (Tidio/Zendesk → Fase 2, fatto), attività e progetti (ClickUp → Fasi 3 e 5) — nello stesso monolite, database e interfaccia.
 
