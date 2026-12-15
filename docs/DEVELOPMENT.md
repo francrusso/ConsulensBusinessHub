@@ -179,7 +179,8 @@ coda (`PlatformSyncOutbox`) il messaggio per la Piattaforma, inviato dal Worker 
   }
   ```
 - Il frontend ha due pagine: `index.html` (Hub) e `widget.html` (widget); `npm run build` le produce entrambe.
-- Il Worker, con il modulo acceso, chiude le conversazioni risolte (ogni 5 minuti) e controlla ogni minuto i tempi di risposta superati, notificando Supporto o micro team (D-107).
+- Allegati (D-094, D-111): cartella in `Modules:Support:AttachmentsPath`, fuori dal sito (es. `D:\ConsulensHub\allegati`), leggibile e scrivibile solo dalle identità dei servizi API e Worker; se vuota si usa una cartella nei dati locali dell'utente. Controllo con Microsoft Defender (`Modules:Support:Antivirus = Defender`, predefinito; `MpCmdRunPath` per un percorso diverso). Su un Mac o un computer senza Defender, solo in sviluppo: `Modules:Support:Antivirus = None` (fuori dallo sviluppo l'API non parte). Su IIS il limite di `maxAllowedContentLength` deve restare almeno 30 MB (il valore predefinito).
+- Il Worker, con il modulo acceso, chiude le conversazioni risolte e cancella gli allegati mai inviati da più di 24 ore (ogni 5 minuti) e controlla ogni minuto i tempi di risposta superati, notificando Supporto o micro team (D-107).
 - Orari, festività, chiusura automatica e obiettivi SLA si cambiano dalla pagina **Amministrazione › Assistenza** (Super Amministratore) e sono salvati in `AppSettings`, `BusinessHours`, `Holidays`; `Modules:Support:AutoCloseDays` della configurazione vale solo finché il Super Amministratore non salva un valore.
 
 ## Regole di lavoro

@@ -35,12 +35,12 @@ public sealed class SupportMessage
     public static bool IsVisibleToCustomer(SupportMessageKind kind) => kind != SupportMessageKind.InternalNote;
 
     internal static SupportMessage Create(long conversationId, SupportMessageKind kind, Guid? authorId, string body, string? clientMessageId,
-        DateTimeOffset now) => new()
+        DateTimeOffset now, bool hasAttachments = false) => new()
     {
         ConversationId = conversationId,
         Kind = kind,
         AuthorStaffUserId = authorId,
-        Body = Validate(body),
+        Body = Validate(body, hasAttachments),
         ClientMessageId = string.IsNullOrWhiteSpace(clientMessageId) ? null : clientMessageId.Trim()[..Math.Min(64, clientMessageId.Trim().Length)],
         CreatedAt = now,
         Source = SupportSource.Hub,
@@ -51,10 +51,11 @@ public sealed class SupportMessage
         foreach (var id in staffIds.Distinct()) _mentions.Add(new SupportMessageMention(Id, id));
     }
 
-    private static string Validate(string body)
+    /// <summary>A message may be only files (D-094): then the text can be empty.</summary>
+    private static string Validate(string body, bool hasAttachments)
     {
         var text = (body ?? "").Trim();
-        if (text.Length == 0) throw HubException.Validation("Il messaggio è vuoto.");
+        if (text.Length == 0 && !hasAttachments) throw HubException.Validation("Il messaggio è vuoto.");
         if (text.Length > MaxBodyLength) throw HubException.Validation($"Il messaggio supera i {MaxBodyLength} caratteri.");
         return text;
     }

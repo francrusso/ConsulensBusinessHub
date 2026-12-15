@@ -14,13 +14,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { formatDateTime, useStaff } from '@/features/admin/api'
 import { useCurrentUser } from '@/features/auth/useCurrentUser'
 import { MentionPicker } from '@/features/customers/Timeline'
-import { ApiError, apiDelete, apiGet, apiPatch, apiPost, errorMessage } from '@/lib/api'
+import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiUpload, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/utils'
 import {
   channelLabels, slaKindLabels, statusLabels, supportKeys, unfilledVariables, useCannedResponses, useCategories, useConversation,
   useConversations, useMessages, variableLabels, waited, workingTime,
-  type ConversationDetail, type ConversationSummary, type LinkOption, type RenderedCannedResponse, type Sla, type Status, type SupportMessage, type View,
+  type Attachment, type ConversationDetail, type ConversationSummary, type LinkOption, type RenderedCannedResponse, type Sla, type Status, type SupportMessage, type View,
 } from './api'
+import { AttachButton, AttachmentList, DraftChips } from './Attachments'
+import { useAttachmentDrafts } from './attachmentDrafts'
 import { useSupportRealtime } from './useSupportRealtime'
 
 const statusTone: Record<Status, 'neutral' | 'success' | 'danger' | 'primary'> = {
@@ -67,6 +69,8 @@ function ConversationRow({ c, active }: { c: ConversationSummary; active: boolea
   )
 }
 
+const uploadAttachment = (file: File) => apiUpload<Attachment>('/support/attachments', file)
+
 function MessageBubble({ m, names }: { m: SupportMessage; names: Map<string, string> }) {
   if (m.kind === 'System')
     return <li className="mx-auto max-w-[80%] rounded-md bg-[#f4f7fb] px-3 py-2 text-center text-[13px] text-muted-foreground">{m.body}</li>
@@ -77,11 +81,12 @@ function MessageBubble({ m, names }: { m: SupportMessage; names: Map<string, str
       <span className="text-[12px] text-muted-foreground">
         {fromCustomer ? 'Cliente' : m.authorName ?? 'Personale'}{note && ' · nota interna, il cliente non la vede'} · {formatDateTime(m.createdAt)}
       </span>
-      <div className={cn('rounded-lg px-3.5 py-2.5 text-[15px] whitespace-pre-wrap break-words',
+      <div className={cn('rounded-lg px-3.5 py-2.5 text-[15px] whitespace-pre-wrap break-words', !m.body && 'hidden',
         fromCustomer && 'bg-[#f4f7fb] text-title', m.kind === 'Agent' && 'bg-primary text-primary-foreground',
         note && 'border border-[#f5d48a] bg-[#fff8e6] text-title')}>
         {m.body}
       </div>
+      <AttachmentList files={m.attachments ?? []} alignEnd={!fromCustomer} />
       {m.mentions.length > 0 && <span className="text-[12px] text-[#4b72ab]">{m.mentions.map((id) => `@${names.get(id) ?? '…'}`).join(' ')}</span>}
     </li>
   )
@@ -135,11 +140,12 @@ function Composer({ conversationId, closed, onTyping }: { conversationId: number
   const [mentions, setMentions] = useState<string[]>([])
   const [key, setKey] = useState(() => crypto.randomUUID())
   const queryClient = useQueryClient()
+  const files = useAttachmentDrafts(uploadAttachment, errorMessage)
   const send = useMutation({
     mutationFn: () => apiPost(`/support/conversations/${conversationId}/messages`,
-      { kind: mode, body: text, mentions: mode === 'note' ? mentions : [] }, { idempotencyKey: key }),
+      { kind: mode, body: text, mentions: mode === 'note' ? mentions : [], attachmentIds: files.ids }, { idempotencyKey: key }),
     onSuccess: () => {
-      setText(''); setMentions([]); setKey(crypto.randomUUID())
+      setText(''); setMentions([]); setKey(crypto.randomUUID()); files.clear()
       void queryClient.invalidateQueries({ queryKey: supportKeys.messages(conversationId) })
       void queryClient.invalidateQueries({ queryKey: supportKeys.detail(conversationId) })
       void queryClient.invalidateQueries({ queryKey: ['support', 'list'] })
@@ -150,8 +156,9 @@ function Composer({ conversationId, closed, onTyping }: { conversationId: number
   const note = mode === 'note'
   const unfilled = note ? [] : unfilledVariables(text)
   // D-102: with variables still unfilled the operator is warned and confirms before the customer receives the text.
+  const canSend = (!!text.trim() || files.ids.length > 0) && !files.uploading && !files.problems
   const submit = () => {
-    if (!text.trim() || send.isPending) return
+    if (!canSend || send.isPending) return
     if (unfilled.length > 0) setConfirmUnfilled(true)
     else send.mutate()
   }
@@ -176,12 +183,15 @@ function Composer({ conversationId, closed, onTyping }: { conversationId: number
           Nel testo restano {unfilled.map((v) => `{${v}}`).join(', ')}: il dato non è disponibile, scrivilo tu prima di inviare.
         </p>
       )}
+      <DraftChips drafts={files.drafts} onRemove={files.remove} />
+      {files.problems && <p role="status" className="text-[13px] text-[#b42318]">Togli i file segnati in rosso per poter inviare.</p>}
       <div className="flex flex-wrap items-center gap-2">
+        <AttachButton onFiles={files.add} />
         <Button type="button" variant="outline" size="sm" onClick={() => setPicking(true)}>
           <RiFileTextLine aria-hidden /> Risposte predefinite
         </Button>
         {note && <MentionPicker selected={mentions} onChange={setMentions} />}
-        <Button type="submit" className="ml-auto" disabled={!text.trim() || send.isPending}>
+        <Button type="submit" className="ml-auto" disabled={!canSend || send.isPending}>
           <RiSendPlane2Line aria-hidden /> {note ? 'Aggiungi nota' : 'Invia'}
         </Button>
       </div>

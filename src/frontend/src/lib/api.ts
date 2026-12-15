@@ -69,6 +69,21 @@ export const apiPatch = <T,>(path: string, body: unknown, version: number) => re
 export const apiDelete = (path: string, version: number) => request<void>('DELETE', path, undefined, { version })
 export const apiPut = <T,>(path: string, body: unknown, version: number) => request<T>('PUT', path, body, { version })
 
+/** Uploads one file as multipart/form-data (field "file"), with the anti-CSRF token like any other change. */
+export async function apiUpload<T>(path: string, file: File, signal?: AbortSignal): Promise<T> {
+  const form = new FormData()
+  form.append('file', file)
+  const headers: Record<string, string> = { Accept: 'application/json' }
+  const token = readCookie('XSRF-TOKEN')
+  if (token) headers['X-XSRF-TOKEN'] = decodeURIComponent(token)
+  const response = await fetch(`/api/v1${path}`, { method: 'POST', credentials: 'same-origin', headers, body: form, signal })
+  if (!response.ok) {
+    const problem: ProblemDetails = await response.json().catch(() => ({}))
+    throw new ApiError(problem, response.status)
+  }
+  return (await response.json()) as T
+}
+
 /** Message to show the user: the API detail is already in Italian. */
 export function errorMessage(error: unknown): string {
   if (error instanceof ApiError) {

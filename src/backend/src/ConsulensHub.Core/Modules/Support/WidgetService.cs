@@ -14,7 +14,7 @@ public sealed record WidgetSessionStarted(string Token, DateTimeOffset ExpiresAt
 public sealed record WidgetStatus(bool Open, string? ClosedMessage, string ConsentTextVersion, string HoursDescription);
 
 /// <summary>What the customer sees: never internal notes, never staff surnames or ids.</summary>
-public sealed record WidgetMessage(long Id, string Kind, string? AuthorName, string Body, DateTimeOffset CreatedAt);
+public sealed record WidgetMessage(long Id, string Kind, string? AuthorName, string Body, DateTimeOffset CreatedAt, IReadOnlyList<AttachmentView> Attachments);
 
 public sealed record WidgetConversation(long Id, ConversationStatus Status, DateTimeOffset CreatedAt, DateTimeOffset LastActivityAt,
     string? LastMessagePreview, bool CanRate, int? Rating);
@@ -26,7 +26,7 @@ public sealed record WidgetPost(long ConversationId, WidgetMessage Message, bool
 /// A widget session only ever reaches its own conversations.
 /// </summary>
 public sealed class WidgetService(HubDbContext db, SupportSettingsService schedule, SupportService support, ISupportRealtime realtime,
-    IOptions<SupportOptions> options, TimeProvider clock, PlatformDbContext? platform = null)
+    AttachmentService attachments, IOptions<SupportOptions> options, TimeProvider clock, PlatformDbContext? platform = null)
 {
     public async Task<WidgetStatus> StatusAsync(CancellationToken ct)
     {
@@ -98,11 +98,13 @@ public sealed class WidgetService(HubDbContext db, SupportSettingsService schedu
             .Where(m => m.ConversationId == conversationId && m.Kind != SupportMessageKind.InternalNote && m.DeletedAt == null)
             .OrderBy(m => m.Id).Take(500).ToListAsync(ct);
         var names = await FirstNamesAsync(rows.Select(m => m.AuthorStaffUserId), ct);
-        return rows.Select(m => ToWidget(m, names)).ToList();
+        var files = await attachments.ForMessagesAsync(rows.Select(m => m.Id).ToList(), ct);
+        return rows.Select(m => ToWidget(m, names, files[m.Id].ToList())).ToList();
     }
 
     /// <summary>A message from the customer. A new conversation if none is given or the given one is closed (D-096).</summary>
-    public async Task<WidgetPost> PostAsync(SupportWidgetSession session, long? conversationId, string body, string? clientMessageId, CancellationToken ct)
+    public async Task<WidgetPost> PostAsync(SupportWidgetSession session, long? conversationId, string body, string? clientMessageId,
+        IReadOnlyCollection<Guid>? attachmentIds, CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         SupportConversation? conversation = null;
@@ -111,9 +113,11 @@ public sealed class WidgetService(HubDbContext db, SupportSettingsService schedu
             conversation = await Own(session).SingleOrDefaultAsync(c => c.Id == id, ct) ?? throw HubException.NotFound("Conversazione");
             if (clientMessageId is not null && await db.Set<SupportMessage>()
                     .SingleOrDefaultAsync(m => m.ConversationId == id && m.ClientMessageId == clientMessageId, ct) is { } repeated)
-                return new WidgetPost(id, ToWidget(repeated, new Dictionary<Guid, string>()), false); // same send repeated
+                return new WidgetPost(id, ToWidget(repeated, new Dictionary<Guid, string>(),
+                    (await attachments.ForMessagesAsync([repeated.Id], ct))[repeated.Id].ToList()), false); // same send repeated
         }
 
+        var files = await attachments.TakeForMessageAsync(session.Id.ToString(), attachmentIds, ct);
         var started = conversation is null || conversation.IsClosed;
         if (started)
         {
@@ -128,8 +132,13 @@ public sealed class WidgetService(HubDbContext db, SupportSettingsService schedu
                 channel.ToString(), null, now));
         }
 
-        var message = SupportMessage.Create(conversation!.Id, SupportMessageKind.Customer, null, body, clientMessageId, now);
+        var message = SupportMessage.Create(conversation!.Id, SupportMessageKind.Customer, null, body, clientMessageId, now, files.Count > 0);
         db.Set<SupportMessage>().Add(message);
+        if (files.Count > 0)
+        {
+            await db.SaveChangesAsync(ct); // the message id is needed to tie the files
+            AttachmentService.Attach(files, message);
+        }
         var statusBefore = conversation.Status;
         conversation.CustomerWrote(now);
         if (statusBefore != conversation.Status)
@@ -148,9 +157,10 @@ public sealed class WidgetService(HubDbContext db, SupportSettingsService schedu
 
         var summary = (await support.SummariesAsync([conversation], ct))[0];
         var empty = new Dictionary<Guid, string>();
-        await realtime.MessageAddedAsync(summary, StaffView(message), ct);
-        if (closedNotice is not null) await realtime.MessageAddedAsync(summary, StaffView(closedNotice), ct);
-        return new WidgetPost(conversation.Id, ToWidget(message, empty), started);
+        var views = files.Select(AttachmentView.Of).ToList();
+        await realtime.MessageAddedAsync(summary, StaffView(message, views), ct);
+        if (closedNotice is not null) await realtime.MessageAddedAsync(summary, StaffView(closedNotice, []), ct);
+        return new WidgetPost(conversation.Id, ToWidget(message, empty, views), started);
     }
 
     public async Task RateAsync(SupportWidgetSession session, long conversationId, int score, string? comment, CancellationToken ct)
@@ -181,12 +191,22 @@ public sealed class WidgetService(HubDbContext db, SupportSettingsService schedu
         return names.ToDictionary(n => n.Key, n => n.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "Consulens");
     }
 
-    private static WidgetMessage ToWidget(SupportMessage m, IReadOnlyDictionary<Guid, string> firstNames) => new(m.Id,
+    /// <summary>Uploads a file of the customer or visitor (REQ-SUP-015): sent later with a message.</summary>
+    public Task<AttachmentView> UploadAsync(SupportWidgetSession session, string? fileName, string? contentType, Stream content, CancellationToken ct) =>
+        attachments.UploadAsync(session.Kind == WidgetSessionKind.Customer ? AttachmentUploaderKind.Customer : AttachmentUploaderKind.Visitor,
+            session.Id.ToString(), fileName, contentType, content, ct);
+
+    /// <summary>Download of a file the session may see: never one of an internal note.</summary>
+    public Task<AttachmentContent> OpenAttachmentAsync(SupportWidgetSession session, Guid id, CancellationToken ct) =>
+        attachments.OpenForWidgetAsync(Own(session), session.Id.ToString(), id, ct);
+
+    private static WidgetMessage ToWidget(SupportMessage m, IReadOnlyDictionary<Guid, string> firstNames, IReadOnlyList<AttachmentView> files) => new(m.Id,
         m.Kind switch { SupportMessageKind.Customer => "customer", SupportMessageKind.Agent => "agent", _ => "system" },
         m.Kind == SupportMessageKind.Agent ? (m.AuthorStaffUserId is { } a ? firstNames.GetValueOrDefault(a) : null) ?? "Consulens" : null,
-        m.Body, m.CreatedAt);
+        m.Body, m.CreatedAt, files);
 
-    private static SupportMessageView StaffView(SupportMessage m) => new(m.Id, m.ConversationId, m.Kind, null, null, m.Body, m.CreatedAt, []);
+    private static SupportMessageView StaffView(SupportMessage m, IReadOnlyList<AttachmentView> files) =>
+        new(m.Id, m.ConversationId, m.Kind, null, null, m.Body, m.CreatedAt, [], files);
 
     internal static string? NormalizeEmail(string? email)
     {

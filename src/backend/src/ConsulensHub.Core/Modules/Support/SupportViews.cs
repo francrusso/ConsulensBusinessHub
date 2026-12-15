@@ -23,7 +23,7 @@ public sealed record LinkView(Guid Id, LinkTargetType TargetType, string TargetI
 public sealed record LinkOption(LinkTargetType TargetType, string TargetId, string Label, bool IsActive, bool Linked);
 
 public sealed record SupportMessageView(long Id, long ConversationId, SupportMessageKind Kind, Guid? AuthorStaffUserId, string? AuthorName,
-    string Body, DateTimeOffset CreatedAt, IReadOnlyList<Guid> Mentions);
+    string Body, DateTimeOffset CreatedAt, IReadOnlyList<Guid> Mentions, IReadOnlyList<AttachmentView> Attachments);
 
 public sealed record MessagePage(IReadOnlyList<SupportMessageView> Items, string? NextCursor);
 

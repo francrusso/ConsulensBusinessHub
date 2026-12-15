@@ -122,7 +122,7 @@ Con il modulo spento tutti questi percorsi rispondono `404` (D-040). Permessi nu
 | `POST /api/v1/support/conversations/{id}/links` | `{ targetType, targetId }`: oggi solo `Delegation` (D-110); abbonamento e ordine dopo D-081; fattura, F24, dichiarazione richiedono nuove viste `hub.*` (da definire con il DBA); pratica, opportunità e attività con le fasi 3–4. Altri tipi `422`, delega già collegata `409`, delega di un altro cliente `422`. Richiede anche `customers.taxProfile`; accetta `Idempotency-Key` | REQ-SUP-008 |
 | `DELETE /api/v1/support/conversations/{id}/links/{linkId}` | Scollega (`204`) | REQ-SUP-008 |
 | SignalR `/hubs/support` | `conversationCreated`, `messageAdded`, `conversationUpdated`, `agentTyping` ("sta rispondendo", D-092) | REQ-SUP-018 |
-| `POST /api/v1/support/attachments` (multipart), `GET /api/v1/support/attachments/{id}` | Caricamento (max 25 MB) e download; il download è registrato nel registro accessi; `409` finché il controllo antivirus non è concluso, `410` se infetto | REQ-SUP-015 |
+| `POST /api/v1/support/attachments` (multipart, campo `file`), `GET /api/v1/support/attachments/{id}[?preview=true]` | Caricamento (max 25 MB, `422` se vuoto o troppo grande) con controllo antivirus immediato: la risposta dice `scanStatus`; poi l'`id` va in `attachmentIds` del messaggio (max 10). Download sempre come file; `preview=true` mostra solo immagini verificate. Ogni download è registrato nel registro accessi; `409` se il controllo è ancora in corso, `410` se bloccato (D-111) | REQ-SUP-015 |
 | `GET/POST/PATCH/DELETE /api/v1/support/canned-responses` | Risposte predefinite (tutti, D-102), con audit; `PATCH` e `DELETE` con `If-Match`; variabili non previste → `422` | REQ-SUP-009 |
 | `POST /api/v1/support/canned-responses/{id}/render?conversationId=` | Testo con le variabili sostituite e `missing[]` per le variabili senza dato | D-102 |
 | `GET/POST/PATCH /api/v1/support/categories`, `.../tags` | Configurazione (`support.configure`; un tag si crea anche lavorando, con `support.reply`); `GET .../tags?includeInactive=true` per la configurazione | REQ-SUP-007 |
@@ -188,7 +188,7 @@ Usate dal widget (pagina del Hub caricata in un **iframe** nella Piattaforma e n
 | `GET /api/support/v1/widget/conversations/{id}/messages?before=` | Messaggi visibili al cliente | REQ-SUP-014 |
 | `POST /api/support/v1/widget/conversations` | Nuova conversazione: `{ body, attachmentIds[], clientMessageId }`; fuori orario diventa ticket con risposta automatica (D-035) | REQ-SUP-003 |
 | `POST /api/support/v1/widget/conversations/{id}/messages` | `{ body, attachmentIds[], clientMessageId }`; su una conversazione chiusa crea un nuovo ticket collegato (D-096) | REQ-SUP-017 |
-| `POST /api/support/v1/widget/attachments`, `GET .../attachments/{id}` | Allegati del cliente (max 25 MB) e download dei propri | REQ-SUP-015 |
+| `POST /api/support/v1/widget/attachments`, `GET .../attachments/{id}[?preview=true]` | Allegati del cliente (max 25 MB, 20 caricamenti ogni 10 minuti per IP) e download dei file dei messaggi che può vedere, mai delle note interne (D-111) | REQ-SUP-015 |
 | `POST /api/support/v1/widget/conversations/{id}/rating` | `{ score: 1..5, comment }`, una volta sola, solo se "Risolta" | REQ-SUP-011 |
 | SignalR `/hubs/widget` | `messageAdded`, `agentTyping`, `conversationUpdated` | REQ-SUP-002 |
 

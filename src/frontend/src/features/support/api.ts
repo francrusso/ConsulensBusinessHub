@@ -26,10 +26,14 @@ export type LinkTargetType = 'Subscription' | 'Order' | 'Delegation' | 'Invoice'
 export type ConversationLink = { id: string; targetType: LinkTargetType; targetId: string; label: string; createdAt: string; createdBy: string | null }
 export type LinkOption = { targetType: LinkTargetType; targetId: string; label: string; isActive: boolean; linked: boolean }
 export type MessageKind = 'Customer' | 'Agent' | 'InternalNote' | 'System'
+import type { Attachment } from './attachmentDrafts'
+export { fileSize, maxAttachmentBytes, maxAttachmentsPerMessage, type Attachment, type ScanStatus } from './attachmentDrafts'
+
 export type SupportMessage = {
   id: number; conversationId: number; kind: MessageKind; authorStaffUserId: string | null; authorName: string | null
-  body: string; createdAt: string; mentions: string[]
+  body: string; createdAt: string; mentions: string[]; attachments: Attachment[]
 }
+
 export type Category = {
   id: string; name: string; routeToCustomerMicroTeam: boolean; defaultTeamId: string | null; sortOrder: number; isActive: boolean; version: number
 }

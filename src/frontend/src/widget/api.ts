@@ -1,5 +1,9 @@
 /** Client of the widget API (API_SPECIFICATION §4): its own bearer token, never the staff cookie. */
-export type WidgetMessage = { id: number; kind: 'customer' | 'agent' | 'system'; authorName: string | null; body: string; createdAt: string }
+import type { Attachment } from '../features/support/attachmentDrafts'
+
+export type WidgetMessage = {
+  id: number; kind: 'customer' | 'agent' | 'system'; authorName: string | null; body: string; createdAt: string; attachments: Attachment[]
+}
 export type WidgetConversation = {
   id: number; status: 'New' | 'Assigned' | 'WaitingOnCustomer' | 'Resolved' | 'Closed'; createdAt: string; lastActivityAt: string
   lastMessagePreview: string | null; canRate: boolean; rating: number | null
@@ -42,3 +46,41 @@ export async function call<T>(method: string, path: string, body?: unknown, toke
   }
   return response.status === 204 ? (undefined as T) : ((await response.json()) as T)
 }
+
+/** Uploads a file of the customer (REQ-SUP-015): it is sent later with the message. */
+export async function uploadFile(file: File): Promise<Attachment> {
+  const form = new FormData()
+  form.append('file', file)
+  const token = session.get()
+  let response: Response
+  try {
+    response = await fetch('/api/support/v1/widget/attachments', {
+      method: 'POST', body: form, credentials: 'omit', headers: token ? { Authorization: `Bearer ${token}` } : {},
+    })
+  } catch {
+    throw new WidgetError('Connessione non riuscita. Riprova tra poco.', 0)
+  }
+  if (!response.ok) {
+    const problem = await response.json().catch(() => ({})) as { title?: string; detail?: string }
+    throw new WidgetError(response.status === 429 ? 'Troppi file in poco tempo: riprova tra qualche minuto.'
+      : response.status === 413 ? 'Il file supera i 25 MB.' : problem.detail ?? problem.title ?? 'File non caricato.', response.status)
+  }
+  return (await response.json()) as Attachment
+}
+
+/**
+ * A file the customer may see, as a temporary local address. The chat session is a token, not a cookie,
+ * so the file is fetched with it and handed to the browser as a download (or shown, for a verified image).
+ */
+export async function fileUrl(id: string, preview = false): Promise<string> {
+  const token = session.get()
+  const response = await fetch(`/api/support/v1/widget/attachments/${id}${preview ? '?preview=true' : ''}`, {
+    credentials: 'omit', headers: token ? { Authorization: `Bearer ${token}` } : {},
+  })
+  if (!response.ok) {
+    const problem = await response.json().catch(() => ({})) as { title?: string; detail?: string }
+    throw new WidgetError(problem.detail ?? problem.title ?? 'File non disponibile.', response.status)
+  }
+  return URL.createObjectURL(await response.blob())
+}
+

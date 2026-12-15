@@ -31,6 +31,11 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 
 var app = builder.Build();
 
+// Attachments are never downloadable without the antivirus check (D-094): "None" only on a developer machine.
+if (!app.Environment.IsDevelopment() && app.Configuration.GetValue<bool>($"{SupportOptions.SectionName}:Enabled")
+    && string.Equals(app.Configuration[$"{SupportOptions.SectionName}:Antivirus"], "None", StringComparison.OrdinalIgnoreCase))
+    throw new InvalidOperationException("Modules:Support:Antivirus = None è ammesso solo in sviluppo: gli allegati vanno controllati con Microsoft Defender.");
+
 app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages();

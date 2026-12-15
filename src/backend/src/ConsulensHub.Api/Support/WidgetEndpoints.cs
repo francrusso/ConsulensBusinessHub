@@ -13,6 +13,7 @@ public static class WidgetEndpoints
 {
     public const string SessionLimit = "widget-sessions";
     public const string MessageLimit = "widget-messages";
+    public const string UploadLimit = "widget-uploads";
     private const string SessionItem = "widget-session";
 
     public static IServiceCollection AddWidgetRateLimits(this IServiceCollection services) =>
@@ -23,6 +24,8 @@ public static class WidgetEndpoints
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 5, Window = TimeSpan.FromMinutes(10) }));
             options.AddPolicy(MessageLimit, http => RateLimitPartition.GetFixedWindowLimiter(Ip(http),
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(10) }));
+            options.AddPolicy(UploadLimit, http => RateLimitPartition.GetFixedWindowLimiter(Ip(http),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(10) }));
         });
 
     public static void MapWidgetEndpoints(this IEndpointRouteBuilder app)
@@ -53,11 +56,20 @@ public static class WidgetEndpoints
             TypedResults.Ok(await service.GetMessagesAsync(Session(http), id, ct)));
 
         own.MapPost("/conversations", async (WidgetMessageRequest body, HttpContext http, WidgetService service, CancellationToken ct) =>
-            TypedResults.Ok(await service.PostAsync(Session(http), null, body.Body ?? "", body.ClientMessageId, ct))).RequireRateLimiting(MessageLimit);
+            TypedResults.Ok(await service.PostAsync(Session(http), null, body.Body ?? "", body.ClientMessageId, body.AttachmentIds, ct))).RequireRateLimiting(MessageLimit);
 
         own.MapPost("/conversations/{id:long}/messages", async (long id, WidgetMessageRequest body, HttpContext http, WidgetService service,
             CancellationToken ct) =>
-            TypedResults.Ok(await service.PostAsync(Session(http), id, body.Body ?? "", body.ClientMessageId, ct))).RequireRateLimiting(MessageLimit);
+            TypedResults.Ok(await service.PostAsync(Session(http), id, body.Body ?? "", body.ClientMessageId, body.AttachmentIds, ct))).RequireRateLimiting(MessageLimit);
+
+        own.MapPost("/attachments", async (HttpContext http, WidgetService service, CancellationToken ct) =>
+        {
+            var file = await AttachmentHttp.FileOfAsync(http.Request, ct);
+            await using var content = file.OpenReadStream();
+            return TypedResults.Ok(await service.UploadAsync(Session(http), file.FileName, file.ContentType, content, ct));
+        }).RequireRateLimiting(UploadLimit).DisableAntiforgery().WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(AttachmentHttp.RequestLimit));
+        own.MapGet("/attachments/{id:guid}", async (Guid id, bool? preview, HttpContext http, WidgetService service, CancellationToken ct) =>
+            AttachmentHttp.Send(http, await service.OpenAttachmentAsync(Session(http), id, ct), preview == true));
 
         own.MapPost("/conversations/{id:long}/rating", async (long id, RatingRequest body, HttpContext http, WidgetService service, CancellationToken ct) =>
         {
@@ -73,5 +85,5 @@ public static class WidgetEndpoints
 }
 
 public sealed record VisitorSessionRequest(string? Name, string? Email, bool Consent, string? ConsentTextVersion, string? Website);
-public sealed record WidgetMessageRequest(string? Body, string? ClientMessageId);
+public sealed record WidgetMessageRequest(string? Body, string? ClientMessageId, IReadOnlyCollection<Guid>? AttachmentIds);
 public sealed record RatingRequest(int Score, string? Comment);

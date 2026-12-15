@@ -1,6 +1,7 @@
 using ConsulensHub.Api.Auth;
 using ConsulensHub.Core.Modules.Customers;
 using ConsulensHub.Core.Modules.Organization;
+using ConsulensHub.Core.Modules.Support;
 using ConsulensHub.Core.Persistence;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Builder;
@@ -20,21 +21,41 @@ namespace ConsulensHub.Tests.Api;
 /// </summary>
 public sealed class HubApiFactory(bool supportEnabled = false) : WebApplicationFactory<Program>
 {
-    // Starts at the real time: the HTTP client drops cookies whose expiry is in the past.
+    // Starts at the real time; tests may move it anywhere (cookies are made session cookies, see below).
     public FakeTimeProvider Clock { get; } = new(DateTimeOffset.UtcNow);
     private readonly string _databaseName = Guid.NewGuid().ToString();
+
+    /// <summary>Antivirus answer for the next uploads (Defender cannot run in tests).</summary>
+    public TestScanner Scanner { get; } = new();
+
+    /// <summary>Attachments folder of this test run, removed at the end.</summary>
+    public string AttachmentsPath { get; } = Path.Combine(Path.GetTempPath(), "hub-tests-" + Guid.NewGuid().ToString("N"));
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         builder.UseEnvironment("Development");
         builder.UseSetting("Modules:Support:Enabled", supportEnabled ? "true" : "false");
+        builder.UseSetting("Modules:Support:AttachmentsPath", AttachmentsPath);
         builder.ConfigureServices(services =>
         {
             services.AddDbContext<HubDbContext>(o => o.UseInMemoryDatabase(_databaseName));
             services.AddDbContext<PlatformDbContext>(o => o.UseInMemoryDatabase(_databaseName + "-platform"));
             services.AddSingleton<TimeProvider>(Clock);
+            services.AddSingleton<IAttachmentScanner>(Scanner);
             services.AddSingleton<IStartupFilter, TestSignInStartupFilter>();
         });
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        base.Dispose(disposing);
+        if (disposing && Directory.Exists(AttachmentsPath)) Directory.Delete(AttachmentsPath, recursive: true);
+    }
+
+    public sealed class TestScanner : IAttachmentScanner
+    {
+        public AttachmentScanStatus Result { get; set; } = AttachmentScanStatus.Clean;
+        public Task<AttachmentScanStatus> ScanAsync(string fullPath, CancellationToken ct) => Task.FromResult(Result);
     }
 
     public async Task<StaffUser> AddStaffAsync(string email, bool isSuperAdmin = false)
@@ -76,6 +97,22 @@ public sealed class HubApiFactory(bool supportEnabled = false) : WebApplicationF
     {
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => app =>
         {
+            // The test HttpClient drops cookies that expired by the real clock, while the server uses the fake clock (often a fixed
+            // date): in tests every cookie is a session cookie, so tests do not depend on today's date. The server still checks
+            // the expiry inside the ticket with the fake clock.
+            app.Use(async (context, nextMiddleware) =>
+            {
+                context.Response.OnStarting(() =>
+                {
+                    var cookies = context.Response.Headers.SetCookie;
+                    if (cookies.Count > 0)
+                        context.Response.Headers.SetCookie = cookies.Select(c => (c ?? "").Contains("1970") ? c : string.Join(';', (c ?? "").Split(';')
+                            .Where(part => !part.TrimStart().StartsWith("expires=", StringComparison.OrdinalIgnoreCase)
+                                && !part.TrimStart().StartsWith("max-age=", StringComparison.OrdinalIgnoreCase)))).ToArray();
+                    return Task.CompletedTask;
+                });
+                await nextMiddleware();
+            });
             app.Map("/__test/sign-in", branch => branch.Run(async context =>
             {
                 var staffId = Guid.Parse(context.Request.Query["staffId"]!);

@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Options;
 using ConsulensHub.Core.Common;
 using ConsulensHub.Core.Modules.Access;
 using ConsulensHub.Core.Modules.Audit;
@@ -47,6 +48,11 @@ public static class ServiceCollectionExtensions
         services.AddOptions<SupportOptions>().Bind(configuration.GetSection(SupportOptions.SectionName))
             .Validate(o => o.AutoCloseDays is >= 1 and <= 90, "Modules:Support:AutoCloseDays deve essere tra 1 e 90.");
         services.TryAddSingleton<ISupportRealtime, NoSupportRealtime>();
+        services.AddSingleton<DefenderAttachmentScanner>();
+        services.TryAddSingleton<IAttachmentScanner>(sp =>
+            string.Equals(sp.GetRequiredService<IOptions<SupportOptions>>().Value.Antivirus, "None", StringComparison.OrdinalIgnoreCase)
+                ? new NoAttachmentScanner()
+                : sp.GetRequiredService<DefenderAttachmentScanner>());
         // Services that need the Hub database: without it the app still starts (health, pages), they fail only when used.
         AddWithDatabase<AuditTrail>(services);
         AddWithDatabase<StaffDirectory>(services);
@@ -58,6 +64,7 @@ public static class ServiceCollectionExtensions
         AddWithDatabase<SupportSettingsService>(services);
         AddWithDatabase<CannedResponseService>(services);
         AddWithDatabase<SupportStatsService>(services);
+        AddWithDatabase<AttachmentService>(services);
         AddWithDatabase<SupportService>(services);
         AddWithDatabase<WidgetService>(services);
         AddWithPlatform<CustomerDirectory>(services);

@@ -929,3 +929,14 @@ Vedi `OPEN_ISSUES.md` (OI-01 … OI-16).
 - Chi può: per scegliere la delega servono `support.reply` e `customers.taxProfile`, perché l'elenco mostra dati fiscali; ogni apertura dell'elenco è registrata nel registro degli accessi (sezione `Delegations`, REQ-CLI-009). Per scollegare basta `support.reply`.
 - Cosa si salva: tipo, identificativo e un'**etichetta copiata al momento del collegamento** (tipo, stato e periodo della delega), visibile a tutti gli operatori dell'assistenza anche se la delega poi cambia. Al massimo 20 collegamenti per conversazione, la stessa delega una volta sola.
 - Tracce: ogni collegamento e scollegamento va nella cronologia della conversazione (`LinkAdded`, `LinkRemoved`) e nel registro delle modifiche (`support.link_added`, `support.link_removed`).
+
+### D-111 — Allegati: come funzionano
+- Stato: **CONFERMATO** (attua REQ-SUP-015 nel perimetro già approvato da D-094 e D-106; l'utente ha chiesto di proseguire con la Fase 2)
+- Data: 2026-12-15
+- Il file si carica appena scelto e si invia insieme al messaggio; un messaggio può contenere **solo file**, senza testo. Al massimo **10 file per messaggio**, 25 MB ciascuno.
+- Il **controllo antivirus** (Microsoft Defender, `MpCmdRun`) avviene durante il caricamento: chi carica vede subito se il file è pronto o bloccato. Un file infetto viene cancellato dal disco e resta solo l'avviso; se Defender non risponde il file resta bloccato. Un file bloccato non si può inviare né scaricare.
+- Si può collegare a un messaggio solo un file caricato dalla **stessa persona o sessione** e non ancora usato. I file caricati e mai inviati si cancellano dopo **24 ore** (Worker).
+- Il widget scarica solo i file dei messaggi che il cliente può vedere (mai quelli delle note interne). Limite di 20 caricamenti ogni 10 minuti per indirizzo IP.
+- Ogni download del personale va nel **registro accessi** (sezione `Attachment`, con l'identificativo del file); per questo `AccessLog.CustomerId` diventa facoltativo (conversazioni di visitatori non clienti) e si aggiunge `ResourceId`.
+- Sviluppo: su un computer senza Defender si può impostare `Modules:Support:Antivirus = None`; l'API si rifiuta di partire con questo valore fuori dall'ambiente di sviluppo.
+

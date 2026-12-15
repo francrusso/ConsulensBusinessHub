@@ -14,7 +14,7 @@ namespace ConsulensHub.Core.Modules.Support;
 /// Every change is audited and pushed in real time after saving.
 /// </summary>
 public sealed class SupportService(HubDbContext db, AuditTrail audit, NotificationService notifications, ISupportRealtime realtime,
-    SupportSettingsService settings, TimeProvider clock, PlatformDbContext? platform = null)
+    SupportSettingsService settings, AttachmentService attachments, TimeProvider clock, PlatformDbContext? platform = null)
 {
     private const int PreviewLength = 140;
 
@@ -179,7 +179,8 @@ public sealed class SupportService(HubDbContext db, AuditTrail audit, Notificati
         var rows = await query.OrderByDescending(m => m.Id).Take(take + 1).ToListAsync(ct);
         var page = rows.Take(take).OrderBy(m => m.Id).ToList();
         var names = await NamesAsync(page.Select(m => m.AuthorStaffUserId), ct);
-        return new MessagePage(page.Select(m => View(m, names)).ToList(), rows.Count > take ? page[0].Id.ToString() : null);
+        var files = await attachments.ForMessagesAsync(page.Select(m => m.Id).ToList(), ct);
+        return new MessagePage(page.Select(m => View(m, names, files[m.Id].ToList())).ToList(), rows.Count > take ? page[0].Id.ToString() : null);
     }
 
     public async Task<ConversationSummary> TakeAsync(Guid me, long id, bool force, CancellationToken ct)
@@ -206,17 +207,24 @@ public sealed class SupportService(HubDbContext db, AuditTrail audit, Notificati
     }
 
     /// <summary>A reply to the customer or an internal note (with mentions). A reply makes the conversation wait for the customer.</summary>
-    public async Task<SupportMessageView> PostAsync(Guid me, long id, bool isNote, string body, IReadOnlyCollection<Guid>? mentions, CancellationToken ct)
+    public async Task<SupportMessageView> PostAsync(Guid me, long id, bool isNote, string body, IReadOnlyCollection<Guid>? mentions,
+        IReadOnlyCollection<Guid>? attachmentIds, CancellationToken ct)
     {
         var conversation = await LoadAsync(id, ct);
         if (conversation.IsClosed) throw HubException.Conflict("La conversazione è chiusa: per scrivere al cliente apri un nuovo ticket.");
         var mentioned = isNote ? await ValidMentionsAsync(me, mentions, ct) : new HashSet<Guid>();
         if (!isNote && mentions is { Count: > 0 }) throw HubException.Validation("Le menzioni si usano solo nelle note interne.");
 
+        var files = await attachments.TakeForMessageAsync(me.ToString(), attachmentIds, ct);
         var statusBefore = conversation.Status;
-        var message = SupportMessage.Create(id, isNote ? SupportMessageKind.InternalNote : SupportMessageKind.Agent, me, body, null, clock.GetUtcNow());
+        var message = SupportMessage.Create(id, isNote ? SupportMessageKind.InternalNote : SupportMessageKind.Agent, me, body, null, clock.GetUtcNow(), files.Count > 0);
         message.Mention(mentioned);
         db.Set<SupportMessage>().Add(message);
+        if (files.Count > 0)
+        {
+            await db.SaveChangesAsync(ct); // the message id is needed to tie the files
+            AttachmentService.Attach(files, message);
+        }
         if (!isNote)
         {
             conversation.AgentReplied(me, clock.GetUtcNow());
@@ -233,7 +241,7 @@ public sealed class SupportService(HubDbContext db, AuditTrail audit, Notificati
         }
         await db.SaveChangesAsync(ct);
 
-        var view = View(message, await NamesAsync([me], ct));
+        var view = View(message, await NamesAsync([me], ct), files.Select(AttachmentView.Of).ToList());
         var summary = (await SummariesAsync([conversation], ct))[0];
         await realtime.MessageAddedAsync(summary, view, ct);
         return view;
@@ -455,9 +463,9 @@ public sealed class SupportService(HubDbContext db, AuditTrail audit, Notificati
         return set.Count == 0 ? [] : await db.StaffUsers.Where(s => set.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.DisplayName, ct);
     }
 
-    private static SupportMessageView View(SupportMessage m, IReadOnlyDictionary<Guid, string> names) =>
+    private static SupportMessageView View(SupportMessage m, IReadOnlyDictionary<Guid, string> names, IReadOnlyList<AttachmentView> files) =>
         new(m.Id, m.ConversationId, m.Kind, m.AuthorStaffUserId, m.AuthorStaffUserId is { } a ? names.GetValueOrDefault(a) : null, m.Body, m.CreatedAt,
-            m.Mentions.Select(x => x.StaffUserId).ToList());
+            m.Mentions.Select(x => x.StaffUserId).ToList(), files);
 
     /// <summary>Summaries with names and the last message visible to the customer (internal notes are not previews).</summary>
     internal async Task<IReadOnlyList<ConversationSummary>> SummariesAsync(IReadOnlyList<SupportConversation> rows, CancellationToken ct)

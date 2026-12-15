@@ -85,7 +85,7 @@ public sealed class SignalRSupportRealtime(IHubContext<SupportHub> staff, IHubCo
             message = new WidgetMessage(message.Id,
                 message.Kind switch { SupportMessageKind.Customer => "customer", SupportMessageKind.Agent => "agent", _ => "system" },
                 message.Kind == SupportMessageKind.Agent ? message.AuthorName?.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "Consulens" : null,
-                message.Body, message.CreatedAt),
+                message.Body, message.CreatedAt, message.Attachments),
         }, ct);
         await widget.Clients.Group(group).SendAsync("conversationUpdated", new
         {

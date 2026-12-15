@@ -54,8 +54,18 @@ public static class SupportEndpoints
                 "note" => true,
                 _ => throw HubException.Validation("Tipo di messaggio non valido: usa reply o note."),
             };
-            return TypedResults.Ok(await service.PostAsync(user.StaffId(), id, isNote, body.Body ?? "", body.Mentions, ct));
+            return TypedResults.Ok(await service.PostAsync(user.StaffId(), id, isNote, body.Body ?? "", body.Mentions, body.AttachmentIds, ct));
         }).RequirePermission(Permissions.SupportReply).AddEndpointFilter<IdempotencyFilter>();
+
+        // Attachments (REQ-SUP-015, D-094): upload first, then send them with a reply or a note.
+        support.MapPost("/attachments", async (HttpRequest request, AttachmentService service, ClaimsPrincipal user, CancellationToken ct) =>
+        {
+            var file = await AttachmentHttp.FileOfAsync(request, ct);
+            await using var content = file.OpenReadStream();
+            return TypedResults.Ok(await service.UploadAsync(AttachmentUploaderKind.Staff, user.StaffId().ToString(), file.FileName, file.ContentType, content, ct));
+        }).RequirePermission(Permissions.SupportReply).DisableAntiforgery().WithMetadata(new Microsoft.AspNetCore.Mvc.RequestSizeLimitAttribute(AttachmentHttp.RequestLimit));
+        support.MapGet("/attachments/{id:guid}", async (Guid id, bool? preview, AttachmentService service, ClaimsPrincipal user, HttpContext http,
+            CancellationToken ct) => AttachmentHttp.Send(http, await service.OpenForStaffAsync(user.StaffId(), id, ct), preview == true));
 
         support.MapPatch("/conversations/{id:long}", async (long id, UpdateConversationRequest body, SupportService service, ClaimsPrincipal user,
             HttpContext http, CancellationToken ct) =>
@@ -164,7 +174,7 @@ public static class SupportEndpoints
             : throw HubException.Validation("Tipo di collegamento non valido.");
 }
 
-public sealed record PostSupportMessageRequest(string? Kind, string? Body, IReadOnlyCollection<Guid>? Mentions);
+public sealed record PostSupportMessageRequest(string? Kind, string? Body, IReadOnlyCollection<Guid>? Mentions, IReadOnlyCollection<Guid>? AttachmentIds);
 public sealed record AssigneeRequest(Guid? StaffUserId, Guid? MicroTeamId);
 public sealed record ClassificationRequest(Guid? CategoryId, string? Subject);
 public sealed record UpdateConversationRequest(string? Status, AssigneeRequest? Assignee, ClassificationRequest? Classification, IReadOnlyList<Guid>? TagIds);

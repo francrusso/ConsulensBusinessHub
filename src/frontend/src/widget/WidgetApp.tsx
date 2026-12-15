@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr'
 import { RiArrowLeftLine, RiSendPlane2Line, RiStarFill, RiStarLine } from '@remixicon/react'
-import { call, session, WidgetError, type WidgetConversation, type WidgetMessage, type WidgetStatus } from './api'
+import { useAttachmentDrafts } from '../features/support/attachmentDrafts'
+import { call, session, uploadFile, WidgetError, type WidgetConversation, type WidgetMessage, type WidgetStatus } from './api'
+import { WidgetAttach, WidgetDrafts, WidgetFiles } from './WidgetFiles'
+
+const uploadError = (e: unknown) => (e instanceof WidgetError ? e.message : 'File non caricato.')
 
 const params = new URLSearchParams(window.location.search)
 /** The privacy page of the site that embeds the widget (set by the embed script). */
@@ -106,6 +110,8 @@ function Chat({ conversation, status, onBack, onStarted, typing, refreshKey }: {
   const [sending, setSending] = useState(false)
   const bottom = useRef<HTMLDivElement>(null)
   const id = conversation?.id
+  const files = useAttachmentDrafts(uploadFile, uploadError)
+  const canSend = (!!text.trim() || files.ids.length > 0) && !files.uploading && !files.problems
 
   useEffect(() => {
     if (!id) return
@@ -115,12 +121,12 @@ function Chat({ conversation, status, onBack, onStarted, typing, refreshKey }: {
 
   const send = async () => {
     const body = text.trim()
-    if (!body) return
+    if (!canSend || sending) return
     setSending(true); setError(null)
     try {
       const posted = await call<{ conversationId: number; message: WidgetMessage }>('POST', id ? `/conversations/${id}/messages` : '/conversations',
-        { body, clientMessageId: crypto.randomUUID() })
-      setText('')
+        { body, clientMessageId: crypto.randomUUID(), attachmentIds: files.ids })
+      setText(''); files.clear()
       if (posted.conversationId !== id) onStarted(posted.conversationId)
       else setMessages((m) => m.some((x) => x.id === posted.message.id) ? m : [...m, posted.message])
     } catch (e) {
@@ -145,7 +151,8 @@ function Chat({ conversation, status, onBack, onStarted, typing, refreshKey }: {
           : (
             <div key={m.id} className={`flex max-w-[85%] flex-col gap-0.5 ${m.kind === 'customer' ? 'self-end items-end' : 'self-start'}`}>
               <span className="text-[11px] text-muted-foreground">{m.kind === 'agent' ? `${m.authorName} · ` : ''}{time(m.createdAt)}</span>
-              <div className={`rounded-lg px-3 py-2 text-[14px] whitespace-pre-wrap break-words ${m.kind === 'customer' ? 'bg-primary text-primary-foreground' : 'bg-[#f4f7fb] text-title'}`}>{m.body}</div>
+              {m.body && <div className={`rounded-lg px-3 py-2 text-[14px] whitespace-pre-wrap break-words ${m.kind === 'customer' ? 'bg-primary text-primary-foreground' : 'bg-[#f4f7fb] text-title'}`}>{m.body}</div>}
+              <WidgetFiles files={m.attachments ?? []} mine={m.kind === 'customer'} />
             </div>
           ))}
         {typing && <p className="text-[13px] text-muted-foreground">Consulens sta scrivendo…</p>}
@@ -153,12 +160,14 @@ function Chat({ conversation, status, onBack, onStarted, typing, refreshKey }: {
       </div>
       {conversation?.canRate && <Rating conversationId={conversation.id} onDone={() => onStarted(conversation.id)} />}
       {error && <p role="alert" className="px-3 pb-1 text-[13px] text-destructive">{error}</p>}
-      <form className="flex items-end gap-2 border-t p-2" onSubmit={(e) => { e.preventDefault(); void send() }}>
+      <div className="border-t"><WidgetDrafts drafts={files.drafts} onRemove={files.remove} /></div>
+      <form className="flex items-end gap-2 p-2" onSubmit={(e) => { e.preventDefault(); void send() }}>
+        <WidgetAttach onFiles={files.add} />
         <textarea className={`${input} max-h-32 resize-none`} rows={2} maxLength={20000} value={text} aria-label="Messaggio"
           placeholder={conversation?.status === 'Closed' ? 'Scrivi per aprire una nuova richiesta' : 'Scrivi un messaggio'}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send() } }} />
-        <button type="submit" aria-label="Invia" disabled={sending || !text.trim()} className="grid size-10 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground disabled:opacity-50">
+        <button type="submit" aria-label="Invia" disabled={sending || !canSend} className="grid size-10 shrink-0 place-items-center rounded-md bg-primary text-primary-foreground disabled:opacity-50">
           <RiSendPlane2Line size={18} />
         </button>
       </form>

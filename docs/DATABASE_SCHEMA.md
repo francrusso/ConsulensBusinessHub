@@ -144,7 +144,7 @@ Generatori Fase 1: rinnovo fallito (controllo periodico su `hub.Subscriptions`),
 | Tabella | Colonne principali | Note |
 |---|---|---|
 | `AuditLog` | Id (bigint), At, StaffUserId, Action, EntityType, EntityId, BeforeJson, AfterJson, CorrelationId, IpAddress | solo inserimento: l'utente applicativo ha `INSERT`/`SELECT`, **non** `UPDATE`/`DELETE` |
-| `AccessLog` | Id (bigint), At, StaffUserId, CustomerId, Section (`Header`, `TaxProfile`, `Export`…), CorrelationId | apertura scheda e dati fiscali (REQ-CLI-009) |
+| `AccessLog` | Id (bigint), At, StaffUserId, CustomerId (null), Section (`Header`, `TaxProfile`, `Delegations`, `Attachment`…), ResourceId (null), CorrelationId | apertura scheda e dati fiscali (REQ-CLI-009); download degli allegati con l'identificativo del file in `ResourceId` (D-111) |
 
 ### B.8 Infrastruttura
 | Tabella | Note |
@@ -175,7 +175,7 @@ Le tabelle sono create dalle migrazioni in ogni deploy, ma vengono lette e scrit
 **Allegati (D-094)**
 | Tabella | Colonne principali | Note |
 |---|---|---|
-| `SupportAttachments` | Id (uuid), ConversationId, MessageId (null finché non inviato), UploadedByKind (`Customer`, `Visitor`, `Staff`), UploadedBy, FileName, DeclaredContentType, SizeBytes, Sha256, StoragePath, ScanStatus (`Pending`, `Clean`, `Infected`, `Failed`), ScannedAt, UploadedAt | file su disco fuori dal sito e dal DB, nome interno casuale; scaricabile solo con `ScanStatus = Clean` |
+| `SupportAttachments` | Id (uuid), ConversationId (null finché non inviato), MessageId (null finché non inviato), UploadedByKind (`Customer`, `Visitor`, `Staff`), UploadedBy, FileName, DeclaredContentType, SizeBytes, Sha256, StoragePath, ScanStatus (`Pending`, `Clean`, `Infected`, `Failed`), ScannedAt, ImageType (null: PNG, JPEG, GIF o WebP riconosciuti dai primi byte), UploadedAt | file su disco fuori dal sito e dal DB, nome interno casuale; scaricabile solo con `ScanStatus = Clean`; anteprima solo con `ImageType`; non inviati cancellati dopo 24 ore (D-111) |
 
 **Email (D-097, D-100)**
 | Tabella | Colonne principali | Note |
