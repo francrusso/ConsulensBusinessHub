@@ -215,6 +215,18 @@ coda (`PlatformSyncOutbox`) il messaggio per la Piattaforma, inviato dal Worker 
   ```
   Regole in D-124. Rilanciandolo aggiunge solo ciò che manca e apre le attivazioni dei clienti trovati nel frattempo. Configurazione `Modules:Crm:AcImport`: `AccountTimeZone` (fuso delle date del CSV, `America/Chicago`), `ConsentColumns` (colonne del CSV che valgono come consenso marketing: **vuoto** finché il titolare del trattamento non decide), `StaleDays` (90). I disiscritti dalle liste AC non ricevono email di marketing.
 
+### Email (versione base della Fase 6)
+- **Email 1:1 (Gmail di ogni persona):** usa il client Google dell'accesso del personale (o `Modules:Support:Email:ClientId/ClientSecret`). Tra gli URI di reindirizzamento autorizzati del client va aggiunto `https://<hub>/api/v1/me/gmail/callback` (oppure quello in `Modules:Email:GmailRedirectUri`), e nella schermata di consenso gli ambiti `gmail.send` e `gmail.readonly`. Ogni persona collega il proprio account dalla pagina **Email**; il Worker legge ogni 5 minuti solo i thread avviati dal Hub.
+- **Invii massivi (Brevo)**, sezione `Modules:Email`, solo nei segreti del server:
+  - `BrevoApiKey` (segreto): senza, gli invii massivi restano spenti;
+  - `BrevoWebhookSecret` (segreto lungo e casuale): in Brevo il webhook transazionale va configurato su `https://<hub pubblico>/api/public/v1/brevo/webhook/<segreto>`; facoltativo `BrevoWebhookIps` per accettare solo gli IP di Brevo;
+  - `AllowedSenders`: mittenti ammessi, di un dominio autenticato in Brevo (SPF, DKIM, DMARC);
+  - `TestDomains`: domini degli indirizzi di prova (vuoto = domini dei mittenti);
+  - `PublicBaseUrl`: indirizzo pubblico del Hub per il link di disiscrizione (obbligatorio per le offerte).
+- **Da esporre su Internet**, come il widget e il modulo lead: `/u/*` (disiscrizione) e `/api/public/v1/brevo/webhook/*`. Il resto del Hub resta interno.
+- Il permesso `campaigns.manage` non è nel ruolo "Personale": va dato con un ruolo dedicato (o Super Amministratore).
+- Migrazione `AddEmail`. Prima del primo invio: accordo sul trattamento dei dati (DPA) con Brevo e registro dei trattamenti (SECURITY §13.5).
+
 ## Regole di lavoro
 - Prima di scrivere codice di un modulo: requisiti approvati in `docs/DECISIONS.md` (Fase 1: D-080).
 - Nuova dipendenza → verificare la licenza e annotarla in `docs/DEPENDENCIES.md`.

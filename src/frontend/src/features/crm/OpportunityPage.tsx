@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
+import { DirectEmails } from '@/features/email/DirectEmails'
 import { Link, useParams } from 'react-router'
 import { RiAddLine, RiCheckLine, RiCloseLine, RiTimeLine } from '@remixicon/react'
 import { ListMessage, PageHeader, StatusChip, TintedButton } from '@/components/common/PageHeader'
@@ -56,6 +57,7 @@ function OpportunityView({ detail }: { detail: OpportunityDetail }) {
         <div className="min-w-0 xl:border-r">
           <TasksSection o={o} canWrite={canWrite} />
           <NotesSection contactId={c.id} opportunityId={o.id} canWrite={canWrite} />
+          <DirectEmails link={{ contactId: c.id, opportunityId: o.id }} defaultTo={c.email} heading="h3" />
           <HistorySection id={o.id} />
         </div>
         <aside className="flex flex-col">

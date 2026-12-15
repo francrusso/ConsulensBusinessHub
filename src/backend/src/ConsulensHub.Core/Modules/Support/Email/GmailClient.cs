@@ -51,6 +51,8 @@ public sealed record GmailHistory(IReadOnlyList<string> MessageIds, string Histo
 public interface IGmailClient
 {
     string AuthorizationUrl(string redirectUri, string state, string loginHint);
+    /// <summary>Consent page asking for the given scopes (email 1:1 of a person: send and read-only, D-071).</summary>
+    string AuthorizationUrlFor(string redirectUri, string state, string? loginHint, IReadOnlyList<string> scopes);
     Task<GmailAuthorization> ExchangeCodeAsync(string code, string redirectUri, CancellationToken ct);
     Task<GmailProfile> GetProfileAsync(string refreshToken, CancellationToken ct);
     /// <summary>Messages added to the inbox after the given history position. <see cref="GmailErrorKind.HistoryExpired"/> when too old.</summary>
@@ -62,6 +64,8 @@ public interface IGmailClient
     Task<IReadOnlyList<string>> GetThreadMessageIdsAsync(string refreshToken, string threadId, CancellationToken ct);
     /// <summary>Sends a complete RFC 5322 message; returns the Gmail id.</summary>
     Task<string> SendAsync(string refreshToken, byte[] raw, CancellationToken ct);
+    /// <summary>Sends a message, in an existing thread when given; returns the Gmail id and the thread id.</summary>
+    Task<(string Id, string ThreadId)> SendInThreadAsync(string refreshToken, byte[] raw, string? threadId, CancellationToken ct);
     Task RevokeAsync(string refreshToken, CancellationToken ct);
 }
 
@@ -77,19 +81,21 @@ public sealed class HttpGmailClient(SupportEmailOptions options, TimeProvider cl
     };
     private readonly ConcurrentDictionary<string, (string Token, DateTimeOffset Expires)> accessTokens = new();
 
-    public string AuthorizationUrl(string redirectUri, string state, string loginHint)
+    public string AuthorizationUrl(string redirectUri, string state, string loginHint) => AuthorizationUrlFor(redirectUri, state, loginHint, Scopes);
+
+    public string AuthorizationUrlFor(string redirectUri, string state, string? loginHint, IReadOnlyList<string> scopes)
     {
         var query = new Dictionary<string, string>
         {
             ["client_id"] = options.ClientId!,
             ["redirect_uri"] = redirectUri,
             ["response_type"] = "code",
-            ["scope"] = string.Join(' ', Scopes),
+            ["scope"] = string.Join(' ', scopes),
             ["access_type"] = "offline",
             ["prompt"] = "consent",
-            ["login_hint"] = loginHint,
             ["state"] = state,
         };
+        if (!string.IsNullOrEmpty(loginHint)) query["login_hint"] = loginHint;
         return "https://accounts.google.com/o/oauth2/v2/auth?" + string.Join('&', query.Select(p => $"{p.Key}={Uri.EscapeDataString(p.Value)}"));
     }
 
@@ -167,6 +173,16 @@ public sealed class HttpGmailClient(SupportEmailOptions options, TimeProvider cl
         };
         var sent = await SendJsonAsync<RawMessage>(refreshToken, request, ct);
         return sent.Id ?? "";
+    }
+
+    public async Task<(string Id, string ThreadId)> SendInThreadAsync(string refreshToken, byte[] raw, string? threadId, CancellationToken ct)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{Api}/messages/send")
+        {
+            Content = JsonContent(threadId is null ? new { raw = Base64UrlEncode(raw) } : new { raw = Base64UrlEncode(raw), threadId }),
+        };
+        var sent = await SendJsonAsync<RawMessage>(refreshToken, request, ct);
+        return (sent.Id ?? "", sent.ThreadId ?? "");
     }
 
     public async Task RevokeAsync(string refreshToken, CancellationToken ct)
@@ -294,7 +310,7 @@ public sealed class HttpGmailClient(SupportEmailOptions options, TimeProvider cl
     private sealed record HistoryRecord(List<MessageAdded>? MessagesAdded);
     private sealed record MessageAdded(MessageRef? Message);
     private sealed record MessageRef(string? Id);
-    private sealed record RawMessage(string? Id, string? Raw);
+    private sealed record RawMessage(string? Id, string? Raw, string? ThreadId = null);
     private sealed record ThreadList(List<MessageRef>? Threads, string? NextPageToken);
     private sealed record ThreadDetail(List<MessageRef>? Messages);
 }

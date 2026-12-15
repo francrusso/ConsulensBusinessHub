@@ -5,6 +5,7 @@ import { ListMessage, PageHeader, StatusChip } from '@/components/common/PageHea
 import { formatDateTime } from '@/features/admin/api'
 import { useCan } from '@/features/auth/useCurrentUser'
 import { NewCaseDialog } from '@/features/cases/CasesPage'
+import { DirectEmails } from '@/features/email/DirectEmails'
 import { slaLabel, slaTone, useCaseTypes, useCustomerCases } from '@/features/cases/api'
 import { NewTaskDialog } from '@/features/tasks/NewTaskDialog'
 import { TaskRow } from '@/features/tasks/TasksPage'
@@ -229,6 +230,7 @@ export function CustomerPage() {
               </Section>
               {canCases && <CustomerCases customerId={id} name={customerName(c)} />}
               {canTasks && <CustomerTasks customerId={id} name={customerName(c)} />}
+              <DirectEmails link={{ customerId: id }} defaultTo={c.email} />
               <Timeline customerId={id} />
             </>
           )}

@@ -285,6 +285,7 @@ Notifiche nuove (D-072): `TaskAssigned`, `TaskDueToday` (alle 8:30 del giorno di
 
 - Destinatari `Customers`: da `hub.Customers` con filtri su regime (`hub.CustomerTaxProfiles`) e stato abbonamento (`hub.Subscriptions`); `Leads`: `CrmContacts` con `MarketingConsent` e senza disiscrizione.
 - Collegamento di disiscrizione: token firmato (Data Protection, nessun dato in chiaro) per destinatario.
+- *Come realizzato*: la campagna conserva il testo scritto dall'operatore (`BodyText`, al posto di `BodyHtml`): l'HTML viene generato dal server a ogni invio con tutto il testo codificato, più solo paragrafi, **grassetto**, link https e `{{nome}}`, quindi non c'è HTML esterno da ripulire. `EmailCampaignRecipients` ha anche FirstName, SkipReason (motivo dell'esclusione) e Attempts; `EmailCampaigns` anche StartedAt e LastError; `StaffGmailGrants` anche RevokeRequestedAt (disattivazione o uscita della persona: il Worker revoca il token a Google e lo cancella) e LastError. Un'offerta (Marketing) parte solo a indirizzi con un contatto con consenso registrato, qualunque sia il pubblico. Il filtro per stato dell'abbonamento non c'è ancora: la vista `hub.Subscriptions` non è letta dal Hub. Migrazione `AddEmail`.
 
 ---
 

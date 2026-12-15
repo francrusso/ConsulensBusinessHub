@@ -19,6 +19,7 @@ builder.Services.AddHostedService<SupportEmailWorker>();
 builder.Services.AddHostedService<CaseOrderWorker>();
 builder.Services.AddHostedService<CaseMonitor>();
 builder.Services.AddHostedService<CrmMonitor>();
+builder.Services.AddHostedService<EmailWorker>();
 
 var host = builder.Build();
 host.Run();

@@ -37,11 +37,12 @@ public sealed class PermissionApiTests : IDisposable
     }
 
     [Fact]
-    public async Task Everyone_has_every_permission_by_default()
+    public async Task Everyone_has_every_permission_by_default_except_bulk_email()
     {
         var client = await ClientAsync("operatore@consulens.test");
 
-        Assert.Equal(Permissions.Codes.Order(), await MyPermissions(client));
+        // Bulk email reaches thousands of people: it is given explicitly (SECURITY §13.2).
+        Assert.Equal(Permissions.Codes.Where(c => c != Permissions.CampaignsManage).Order(), await MyPermissions(client));
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/v1/audit")).StatusCode);
         var role = Assert.Single((await Json(await client.GetAsync("/api/v1/roles"))).EnumerateArray());
         Assert.True(role.GetProperty("isDefault").GetBoolean());

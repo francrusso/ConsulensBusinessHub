@@ -1,6 +1,7 @@
 using ConsulensHub.Api.Auth;
 using ConsulensHub.Api.Cases;
 using ConsulensHub.Api.Crm;
+using ConsulensHub.Api.Email;
 using ConsulensHub.Api.Tasks;
 using ConsulensHub.Api.Customers;
 using ConsulensHub.Api.Infrastructure;
@@ -78,7 +79,9 @@ api.MapTaskEndpoints();
 api.MapWorkAttachmentEndpoints();
 api.MapCrmEndpoints();
 api.MapProjectEndpoints();
+api.MapEmailEndpoints();
 app.MapLeadFormEndpoints();
+app.MapPublicEmailEndpoints();
 app.MapPlatformEventEndpoints();
 
 // Support (Fase 2) exists only where the deploy turns it on (D-003, D-040): otherwise its paths are unknown (404).

@@ -56,6 +56,7 @@ public sealed class OrganizationService(HubDbContext db, AuditTrail audit, TimeP
             {
                 await EnsureCanLoseAccessAsync(staff, ct);
                 staff.Deactivate(now);
+                await RequestGmailRevokeAsync(staff.Id, now, ct);
                 await RevokeMicroTeamMembershipsAsync(staff, now, ct);
             }
         }
@@ -63,6 +64,12 @@ public sealed class OrganizationService(HubDbContext db, AuditTrail audit, TimeP
         audit.Record(actorId, "staff.updated", "StaffUser", staff.Id, before, staff.AuditView());
         await SaveAsync(ct);
         return staff;
+    }
+
+    /// <summary>Their Gmail consent for email 1:1 is never used again; the Worker revokes it at Google and deletes it (SECURITY §13.4).</summary>
+    private async Task RequestGmailRevokeAsync(Guid staffId, DateTimeOffset now, CancellationToken ct)
+    {
+        if (await db.Set<Email.StaffGmailGrant>().SingleOrDefaultAsync(g => g.StaffUserId == staffId, ct) is { } grant) grant.RequestRevoke(now);
     }
 
     /// <summary>
@@ -79,6 +86,7 @@ public sealed class OrganizationService(HubDbContext db, AuditTrail audit, TimeP
         var before = staff.AuditView();
         var now = clock.GetUtcNow();
         staff.MarkAsLeft(now);
+        await RequestGmailRevokeAsync(staff.Id, now, ct);
         foreach (var team in await db.Teams.Include(t => t.Memberships)
                      .Where(t => t.Memberships.Any(m => m.StaffUserId == id && m.ToDate == null)).ToListAsync(ct))
             team.EndMembership(id, now);

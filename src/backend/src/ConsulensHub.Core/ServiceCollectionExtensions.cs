@@ -60,6 +60,10 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<IGmailClient>(sp =>
             new HttpGmailClient(sp.GetRequiredService<IOptions<SupportEmailOptions>>().Value, sp.GetRequiredService<TimeProvider>()));
         AddHubDataProtection(services, configuration);
+        // Email (base of phase 6): Brevo for bulk email, behind a replaceable interface (D-058).
+        services.AddOptions<Modules.Email.EmailOptions>().Bind(configuration.GetSection(Modules.Email.EmailOptions.SectionName));
+        services.TryAddSingleton<Modules.Email.IBulkEmailSender>(sp =>
+            new Modules.Email.BrevoEmailSender(sp.GetRequiredService<IOptions<Modules.Email.EmailOptions>>().Value));
         services.AddSingleton<DefenderAttachmentScanner>();
         services.TryAddSingleton<IAttachmentScanner>(sp =>
             string.Equals(sp.GetRequiredService<IOptions<SupportOptions>>().Value.Antivirus, "None", StringComparison.OrdinalIgnoreCase)
@@ -99,6 +103,8 @@ public static class ServiceCollectionExtensions
         AddWithPlatform<Modules.Crm.CrmService>(services);
         AddWithPlatform<Modules.Crm.LeadFormService>(services);
         AddWithPlatform<Modules.Crm.Import.AcImportService>(services);
+        AddWithPlatform<Modules.Email.DirectEmailService>(services);
+        AddWithPlatform<Modules.Email.CampaignService>(services);
 
         return services;
     }

@@ -33,6 +33,9 @@ public sealed class HubApiFactory(bool supportEnabled = false) : WebApplicationF
     /// <summary>Gmail of the tests: mailboxes, inbox and sent emails in memory (Google cannot be reached from tests).</summary>
     public FakeGmail Gmail { get; } = new();
 
+    /// <summary>Brevo of the tests: the bulk emails sent, in memory.</summary>
+    public FakeBulkSender Bulk { get; } = new();
+
     /// <summary>Files the Tidio chats link to (the Tidio storage cannot be reached from tests): address → content.</summary>
     public FakeTidioFiles TidioFiles { get; } = new();
 
@@ -52,6 +55,11 @@ public sealed class HubApiFactory(bool supportEnabled = false) : WebApplicationF
         builder.UseSetting("Modules:Support:TidioImport:GmailPauseMilliseconds", "0");
         builder.UseSetting("Modules:Crm:IpHashSalt", "sale-solo-per-i-test");
         builder.UseSetting("Modules:Crm:LeadFormAllowedOrigins:0", "https://sito.esempio.it");
+        builder.UseSetting("Modules:Email:BrevoApiKey", "chiave-di-prova");
+        builder.UseSetting("Modules:Email:BrevoWebhookSecret", "segreto-webhook-di-prova");
+        builder.UseSetting("Modules:Email:AllowedSenders:0", "news@consulens.test");
+        builder.UseSetting("Modules:Email:PublicBaseUrl", "https://hub.consulens.test");
+        builder.UseSetting("Modules:Email:BatchSize", "2");
         builder.ConfigureServices(services =>
         {
             services.AddDbContext<HubDbContext>(o => o.UseInMemoryDatabase(_databaseName));
@@ -59,6 +67,7 @@ public sealed class HubApiFactory(bool supportEnabled = false) : WebApplicationF
             services.AddSingleton<TimeProvider>(Clock);
             services.AddSingleton<IAttachmentScanner>(Scanner);
             services.AddSingleton<IGmailClient>(Gmail);
+            services.AddSingleton<ConsulensHub.Core.Modules.Email.IBulkEmailSender>(Bulk);
             services.AddSingleton<ITidioFileSource>(TidioFiles);
             services.AddSingleton<IStartupFilter, TestSignInStartupFilter>();
         });
@@ -68,6 +77,19 @@ public sealed class HubApiFactory(bool supportEnabled = false) : WebApplicationF
     {
         base.Dispose(disposing);
         if (disposing && Directory.Exists(AttachmentsPath)) Directory.Delete(AttachmentsPath, recursive: true);
+    }
+
+    public sealed class FakeBulkSender : ConsulensHub.Core.Modules.Email.IBulkEmailSender
+    {
+        public List<ConsulensHub.Core.Modules.Email.BulkEmail> Sent { get; } = [];
+        public ConsulensHub.Core.Modules.Email.BulkEmailException? Error { get; set; }
+
+        public Task<string> SendAsync(ConsulensHub.Core.Modules.Email.BulkEmail email, CancellationToken ct)
+        {
+            if (Error is { } error) return Task.FromException<string>(error);
+            Sent.Add(email);
+            return Task.FromResult($"<brevo-{Sent.Count}@smtp-relay.test>");
+        }
     }
 
     public sealed class FakeGmail : IGmailClient
@@ -112,6 +134,20 @@ public sealed class HubApiFactory(bool supportEnabled = false) : WebApplicationF
 
         public Task<IReadOnlyList<string>> GetThreadMessageIdsAsync(string refreshToken, string threadId, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<string>>(Archive.Single(t => t.ThreadId == threadId).Messages.Select(m => m.Id).ToList());
+        public string AuthorizationUrlFor(string redirectUri, string state, string? loginHint, IReadOnlyList<string> scopes) =>
+            $"https://accounts.google.test/auth?redirect_uri={Uri.EscapeDataString(redirectUri)}&scope={Uri.EscapeDataString(string.Join(' ', scopes))}&state={Uri.EscapeDataString(state)}";
+        /// <summary>Sent in a thread: kept in the archive, so the thread can be read back (replies of email 1:1).</summary>
+        public Task<(string Id, string ThreadId)> SendInThreadAsync(string refreshToken, byte[] raw, string? threadId, CancellationToken ct)
+        {
+            if (SendError is { } error) return Task.FromException<(string, string)>(error);
+            Sent.Add(raw);
+            var thread = threadId ?? $"thr{Sent.Count}";
+            var id = $"sent{Sent.Count}";
+            var existing = Archive.FindIndex(t => t.ThreadId == thread);
+            if (existing < 0) Archive.Add((thread, [(id, raw)]));
+            else Archive[existing].Messages.Add((id, raw));
+            return Task.FromResult((id, thread));
+        }
         public Task<string> SendAsync(string refreshToken, byte[] raw, CancellationToken ct)
         {
             if (SendError is { } error) return Task.FromException<string>(error);

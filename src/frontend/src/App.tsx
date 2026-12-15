@@ -19,6 +19,8 @@ import { CasesPage } from '@/features/cases/CasesPage'
 import { OpportunitiesPage } from '@/features/crm/OpportunitiesPage'
 import { OpportunityPage } from '@/features/crm/OpportunityPage'
 import { SalesRepsPage } from '@/features/crm/SalesRepsPage'
+import { CampaignPage } from '@/features/email/CampaignPage'
+import { EmailPage } from '@/features/email/EmailPage'
 import { ProjectPage } from '@/features/projects/ProjectPage'
 import { ProjectsPage } from '@/features/projects/ProjectsPage'
 import { SpacesPage } from '@/features/projects/SpacesPage'
@@ -50,6 +52,8 @@ export default function App() {
           <Route path="attivita" element={<TasksPage />} />
           <Route path="attivita/:taskId" element={<TaskPage />} />
           <Route path="progetti" element={<ProjectsPage />} />
+          <Route path="email" element={<EmailPage />} />
+          <Route path="email/invii/:campaignId" element={<CampaignPage />} />
           <Route path="progetti/:projectId" element={<ProjectPage />} />
           {me.data.modules.support && <Route path="assistenza" element={<SupportPage />} />}
           {me.data.modules.support && <Route path="assistenza/:conversationId" element={<SupportPage />} />}

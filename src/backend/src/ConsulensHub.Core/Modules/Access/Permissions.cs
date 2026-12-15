@@ -26,6 +26,8 @@ public static class Permissions
     public const string ProjectsRead = "projects.read";
     public const string ProjectsWrite = "projects.write";
     public const string ProjectsManage = "projects.manage";
+    public const string EmailSend = "email.send";
+    public const string CampaignsManage = "campaigns.manage";
 
     public sealed record Definition(string Code, string Group, string Label);
 
@@ -50,6 +52,8 @@ public static class Permissions
         new(ProjectsRead, "Progetti", "Vedere spazi, progetti e il loro avanzamento"),
         new(ProjectsWrite, "Progetti", "Creare e modificare progetti e i loro stati"),
         new(ProjectsManage, "Progetti", "Creare, modificare e archiviare gli spazi (solo Super Amministratore)"),
+        new(EmailSend, "Email", "Scrivere email ai clienti e ai lead con il proprio account Gmail"),
+        new(CampaignsManage, "Email", "Preparare e inviare email massive (da dare solo esplicitamente)"),
     ];
 
     public static readonly IReadOnlySet<string> Codes = All.Select(p => p.Code).ToHashSet();

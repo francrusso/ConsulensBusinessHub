@@ -101,6 +101,7 @@ function Sidebar({ user, onNavigate, onLogout, loggingOut, onSearch }: {
   const canReadAudit = user.isSuperAdmin || user.permissions.includes('audit.read')
   const canSell = user.isSuperAdmin || user.permissions.includes('crm.read')
   const canProjects = user.isSuperAdmin || user.permissions.includes('projects.read')
+  const canEmail = user.isSuperAdmin || user.permissions.includes('email.send') || user.permissions.includes('campaigns.manage')
   return (
     <div className="flex h-full flex-col bg-[#f0f7ff]">
       <div className="flex items-center gap-3 px-5 pt-5 pb-4">
@@ -122,6 +123,7 @@ function Sidebar({ user, onNavigate, onLogout, loggingOut, onSearch }: {
           <NavItem to="/clienti" icon={RiTeamLine} onNavigate={onNavigate}>Clienti</NavItem>
           {canSell && <NavItem to="/vendite" icon={RiFilter3Line} onNavigate={onNavigate}>Vendite</NavItem>}
           {user.modules.support && <NavItem to="/assistenza" icon={RiChat3Line} onNavigate={onNavigate}>Assistenza</NavItem>}
+          {canEmail && <NavItem to="/email" icon={RiMailLine} onNavigate={onNavigate}>Email</NavItem>}
         </Section>
         <Section title="Operatività">
           <NavItem to="/pratiche" icon={RiFolderLine} onNavigate={onNavigate}>Pratiche</NavItem>
@@ -134,7 +136,6 @@ function Sidebar({ user, onNavigate, onLogout, loggingOut, onSearch }: {
         <Section title="Prossime fasi" defaultOpen={false}>
           {!user.modules.support && <LaterItem icon={RiChat3Line} label="Assistenza" phase={2} />}
           <LaterItem icon={RiFlowChart} label="Automazioni" phase={4} />
-          <LaterItem icon={RiMailLine} label="Email" phase={6} />
         </Section>
         <Section title="Amministrazione">
           <NavItem to="/amministrazione/personale" icon={RiUserSettingsLine} onNavigate={onNavigate}>Personale</NavItem>

@@ -225,6 +225,8 @@ Permessi nuovi: `email.send` (1:1, ruolo "Personale"), `campaigns.manage` (invii
 
 **Verso Brevo**: API transazionale (`POST /v3/smtp/email`) per destinatario, con intestazioni `List-Unsubscribe` e `List-Unsubscribe-Post` sulle email marketing; chiave API in configurazione protetta, mai nel codice. Il servizio di invio sta dietro un'interfaccia (`IBulkEmailSender`) sostituibile (D-058).
 
+*Come realizzato*: il consenso Gmail parte da `POST /api/v1/me/gmail/connect` (restituisce l'indirizzo di Google; ritorno su `GET /api/v1/me/gmail/callback`), non da `GET /auth/gmail/connect`; il segreto del webhook è nel percorso (`/api/public/v1/brevo/webhook/{segreto}`); in più `GET /api/v1/campaigns/options` (regimi, mittenti, domini di prova) e `POST /api/v1/campaigns/{id}/cancel` (ferma un invio in corso). La conferma dell'invio rifiuta con `409` se il numero non coincide. La disiscrizione è `/u/{token}`: GET chiede conferma, POST (anche quello di `List-Unsubscribe-Post`) disiscrive. Un'esclusione per disiscrizione non si toglie a mano: serve un nuovo consenso.
+
 ---
 
 ## 2. API della Piattaforma per il Hub (`ConsulensNew`)
