@@ -48,6 +48,7 @@ function OpportunityView({ detail }: { detail: OpportunityDetail }) {
             <span className="flex items-center gap-1 text-[#8a5a00]"><RiTimeLine className="size-4" aria-hidden /> Nessuna attività da {o.inactiveDays} giorni</span>
           )}
           {c.customerId && <Link to={`/clienti/${c.customerId}`} className="font-medium text-secondary">È cliente: {c.customerName ?? `#${c.customerId}`}</Link>}
+          {o.activationCaseId && <Link to={`/pratiche/${o.activationCaseId}`} className="font-medium text-secondary">Attivazione PR-{o.activationCaseId}</Link>}
         </div>
       </div>
       <StageBar o={o} canWrite={canWrite} />

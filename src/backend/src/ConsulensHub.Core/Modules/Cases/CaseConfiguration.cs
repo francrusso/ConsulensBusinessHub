@@ -14,6 +14,9 @@ public sealed class CaseType : IVersioned
     public const string TaxReturnCode = "TaxReturn";
     public static readonly Guid ServicePlusId = new("0193a7c0-0000-7000-8000-000000000101");
     public static readonly Guid TaxReturnId = new("0193a7c0-0000-7000-8000-000000000102");
+    /// <summary>Client activation (REQ-ATV-001, B.14): from the won sale to the operative customer.</summary>
+    public const string ActivationCode = "Activation";
+    public static readonly Guid ActivationId = new("0193a7c0-0000-7000-8000-000000000103");
 
     public Guid Id { get; private set; } = Guid.CreateVersion7();
     public string Code { get; private set; } = "";
@@ -142,7 +145,8 @@ internal sealed class CaseConfigurationModel : IEntityTypeConfiguration<CaseType
         builder.Property(x => x.Version).IsConcurrencyToken();
         builder.HasData(
             new { Id = CaseType.ServicePlusId, Code = CaseType.ServicePlusCode, Name = "Servizio plus", IsActive = true, Version = 1 },
-            new { Id = CaseType.TaxReturnId, Code = CaseType.TaxReturnCode, Name = "Dichiarazione dei redditi", IsActive = true, Version = 1 });
+            new { Id = CaseType.TaxReturnId, Code = CaseType.TaxReturnCode, Name = "Dichiarazione dei redditi", IsActive = true, Version = 1 },
+            new { Id = CaseType.ActivationId, Code = CaseType.ActivationCode, Name = "Attivazione cliente", IsActive = true, Version = 1 });
     }
 
     public void Configure(EntityTypeBuilder<CaseStage> builder)
@@ -167,7 +171,7 @@ internal sealed class CaseConfigurationModel : IEntityTypeConfiguration<CaseType
         builder.HasOne<CaseType>().WithMany().HasForeignKey(x => x.CaseTypeId).OnDelete(DeleteBehavior.Restrict);
     }
 
-    /// <summary>Stages of D-053 (servizio plus) and D-116 (tax return, the six stages of the ActiveCampaign pipeline).</summary>
+    /// <summary>Stages of D-053 (servizio plus), D-116 (tax return, the six stages of the ActiveCampaign pipeline) and B.14 (activation).</summary>
     private static object[] Seed()
     {
         object Stage(int n, Guid type, string name, int order, bool isFinal = false, bool waiting = false, string? step = null) => new
@@ -177,6 +181,7 @@ internal sealed class CaseConfigurationModel : IEntityTypeConfiguration<CaseType
         };
         var plus = CaseType.ServicePlusId;
         var tax = CaseType.TaxReturnId;
+        var activation = CaseType.ActivationId;
         return
         [
             Stage(201, plus, "Presa in carico", 1),
@@ -188,6 +193,12 @@ internal sealed class CaseConfigurationModel : IEntityTypeConfiguration<CaseType
             Stage(214, tax, "Precompilata scaricata", 4),
             Stage(215, tax, "Dichiarazione in lavorazione", 5),
             Stage(216, tax, "Evasa", 6, isFinal: true),
+            // B.14: "Cambio commercialista" and "Apertura P.IVA" are alternatives, the one not needed is skipped.
+            Stage(221, activation, "Affidamento", 1),
+            Stage(222, activation, "Cambio commercialista", 2, waiting: true),
+            Stage(223, activation, "Apertura P.IVA", 3),
+            Stage(224, activation, "Deleghe", 4, waiting: true),
+            Stage(225, activation, "Operativo", 5, isFinal: true),
         ];
     }
 }

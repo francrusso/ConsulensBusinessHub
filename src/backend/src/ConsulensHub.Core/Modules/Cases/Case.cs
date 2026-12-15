@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace ConsulensHub.Core.Modules.Cases;
 
-public enum CaseSource { Order, Platform, Manual, ActiveCampaign }
+public enum CaseSource { Order, Platform, Manual, ActiveCampaign, Opportunity }
 
 /// <summary>
 /// A case: the delivery of a service to a customer (DATABASE_SCHEMA B.10, REQ-PRA-001…011). Separate from the sale (D-053).

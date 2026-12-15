@@ -16,7 +16,8 @@ namespace ConsulensHub.Core.Modules.Crm;
 /// mentions, the inactivity rules (D-066), the link to the Platform customer with the same email, base statistics. Every change is
 /// audited in the same transaction.
 /// </summary>
-public sealed class CrmService(HubDbContext db, PlatformDbContext platform, AuditTrail audit, NotificationService notifications, TimeProvider clock)
+public sealed class CrmService(HubDbContext db, PlatformDbContext platform, AuditTrail audit, NotificationService notifications, CaseService cases,
+    TimeProvider clock)
 {
     public const string EntityType = "Opportunity";
     internal const string RoundRobinKey = "Crm:RoundRobin:LastStaffUserId";
@@ -188,6 +189,7 @@ public sealed class CrmService(HubDbContext db, PlatformDbContext platform, Audi
         }
         audit.Record(me, "opportunity.updated", EntityType, o.Id, before, o.AuditView());
         await db.SaveChangesAsync(ct);
+        await OpenActivationAsync(me, o, ct);
         return await DetailAsync(o, ct);
     }
 
@@ -373,10 +375,29 @@ public sealed class CrmService(HubDbContext db, PlatformDbContext platform, Audi
             changed++;
         }
         await db.SaveChangesAsync(ct);
+        // Sales won before the person became a customer: now the activation can start (REQ-ATV-002).
+        var waiting = await (from o in db.Set<Opportunity>()
+                             join c in db.Set<CrmContact>() on o.ContactId equals c.Id
+                             where o.Stage == OpportunityStage.Won && o.ActivationCaseId == null && c.CustomerId != null
+                             select o).Take(200).ToListAsync(ct);
+        foreach (var o in waiting) await OpenActivationAsync(null, o, ct);
         return changed;
     }
 
     // ---------------------------------------------------------------- helpers
+
+    /// <summary>A won sale with a customer opens its activation once (REQ-ATV-002); without a customer it waits for the email match.</summary>
+    private async Task OpenActivationAsync(Guid? me, Opportunity o, CancellationToken ct)
+    {
+        if (o.Stage != OpportunityStage.Won || o.ActivationCaseId is not null) return;
+        var customerId = o.WonCustomerId ?? await db.Set<CrmContact>().Where(c => c.Id == o.ContactId).Select(c => c.CustomerId).SingleAsync(ct);
+        if (customerId is not { } id) return;
+        var caseId = await cases.OpenActivationAsync(id, o.Id, me, ct);
+        if (o.WonCustomerId is null) o.SetWonCustomer(id);
+        o.LinkActivation(caseId);
+        audit.Record(me, "opportunity.activation_opened", EntityType, o.Id, after: new { CaseId = caseId, CustomerId = id });
+        await db.SaveChangesAsync(ct);
+    }
 
     private IQueryable<Opportunity> Filtered(Guid me, OpportunityQuery f)
     {

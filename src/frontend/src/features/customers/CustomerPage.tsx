@@ -50,6 +50,9 @@ function CustomerCases({ customerId, name }: { customerId: number; name: string 
   const items = cases.data ?? []
   const open = items.filter((c) => !c.closedAt)
   const closed = items.filter((c) => c.closedAt)
+  // REQ-ATV-003: the latest activation says where the customer is, from the won sale to "Operativo".
+  const activationType = types.data?.find((t) => t.code === 'Activation')?.id
+  const activation = items.filter((c) => c.caseTypeId === activationType).sort((a, b) => b.openedAt.localeCompare(a.openedAt))[0]
   const row = (c: (typeof items)[number]) => (
     <li key={c.id}>
       <Link to={`/pratiche/${c.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[7px] px-2 py-2 hover:bg-[#f3f7fc]">
@@ -71,6 +74,15 @@ function CustomerCases({ customerId, name }: { customerId: number; name: string 
         : cases.isError ? <p className="text-[15px] text-destructive">{errorMessage(cases.error)}</p>
           : (
             <>
+              {activation && (
+                <p className="mb-2 flex flex-wrap items-center gap-2 text-[15px]">
+                  <span className="text-muted-foreground">Attivazione</span>
+                  <Link to={`/pratiche/${activation.id}`}>
+                    <StatusChip tone={activation.closedAt ? 'success' : 'warning'}>{activation.closedAt ? 'Operativo' : activation.stageName}</StatusChip>
+                  </Link>
+                  {!activation.closedAt && <span className="text-[13px] text-muted-foreground">dal {formatDate(activation.stageEnteredAt)}</span>}
+                </p>
+              )}
               {open.length === 0 && <p className="text-[15px] text-muted-foreground">Nessuna pratica aperta.</p>}
               {open.length > 0 && <ul className="-mx-2 grid">{open.map(row)}</ul>}
               {closed.length > 0 && (

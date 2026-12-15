@@ -215,6 +215,13 @@ public sealed class Opportunity : IVersioned
 
     internal void Warned(DateTimeOffset now) => InactivityWarnedAt = now;
 
+    /// <summary>The won sale whose contact became a customer later (REQ-CRM-007): the customer is recorded on it.</summary>
+    internal void SetWonCustomer(int customerId)
+    {
+        WonCustomerId = customerId;
+        Version++;
+    }
+
     internal void LinkActivation(long caseId)
     {
         ActivationCaseId = caseId;

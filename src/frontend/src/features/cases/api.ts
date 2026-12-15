@@ -24,7 +24,7 @@ export type CaseSummary = {
   microTeam: MicroTeamRef | null
   responsible: Person | null
   taxYear: number | null
-  source: 'Order' | 'Platform' | 'Manual' | 'ActiveCampaign'
+  source: 'Order' | 'Platform' | 'Manual' | 'ActiveCampaign' | 'Opportunity'
   openedAt: string
   stageEnteredAt: string
   startedAt: string | null
@@ -137,7 +137,7 @@ export function slaLabel(sla: CaseSla | null) {
 }
 
 export const sourceLabels: Record<CaseSummary['source'], string> = {
-  Order: 'Ordine', Platform: 'Piattaforma', Manual: 'Manuale', ActiveCampaign: 'ActiveCampaign',
+  Order: 'Ordine', Platform: 'Piattaforma', Manual: 'Manuale', ActiveCampaign: 'ActiveCampaign', Opportunity: 'Vendita vinta',
 }
 
 export const eventLabels: Record<string, string> = {

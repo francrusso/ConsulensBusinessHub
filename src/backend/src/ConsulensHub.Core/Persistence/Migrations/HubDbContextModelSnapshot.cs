@@ -577,6 +577,56 @@ namespace ConsulensHub.Core.Persistence.Migrations
                             Name = "Evasa",
                             SortOrder = 6,
                             WaitingOnCustomer = false
+                        },
+                        new
+                        {
+                            Id = new Guid("0193a7c0-0000-7000-8000-000000000221"),
+                            CaseTypeId = new Guid("0193a7c0-0000-7000-8000-000000000103"),
+                            IsActive = true,
+                            IsFinal = false,
+                            Name = "Affidamento",
+                            SortOrder = 1,
+                            WaitingOnCustomer = false
+                        },
+                        new
+                        {
+                            Id = new Guid("0193a7c0-0000-7000-8000-000000000222"),
+                            CaseTypeId = new Guid("0193a7c0-0000-7000-8000-000000000103"),
+                            IsActive = true,
+                            IsFinal = false,
+                            Name = "Cambio commercialista",
+                            SortOrder = 2,
+                            WaitingOnCustomer = true
+                        },
+                        new
+                        {
+                            Id = new Guid("0193a7c0-0000-7000-8000-000000000223"),
+                            CaseTypeId = new Guid("0193a7c0-0000-7000-8000-000000000103"),
+                            IsActive = true,
+                            IsFinal = false,
+                            Name = "Apertura P.IVA",
+                            SortOrder = 3,
+                            WaitingOnCustomer = false
+                        },
+                        new
+                        {
+                            Id = new Guid("0193a7c0-0000-7000-8000-000000000224"),
+                            CaseTypeId = new Guid("0193a7c0-0000-7000-8000-000000000103"),
+                            IsActive = true,
+                            IsFinal = false,
+                            Name = "Deleghe",
+                            SortOrder = 4,
+                            WaitingOnCustomer = true
+                        },
+                        new
+                        {
+                            Id = new Guid("0193a7c0-0000-7000-8000-000000000225"),
+                            CaseTypeId = new Guid("0193a7c0-0000-7000-8000-000000000103"),
+                            IsActive = true,
+                            IsFinal = true,
+                            Name = "Operativo",
+                            SortOrder = 5,
+                            WaitingOnCustomer = false
                         });
                 });
 
@@ -624,6 +674,14 @@ namespace ConsulensHub.Core.Persistence.Migrations
                             Code = "TaxReturn",
                             IsActive = true,
                             Name = "Dichiarazione dei redditi",
+                            Version = 1
+                        },
+                        new
+                        {
+                            Id = new Guid("0193a7c0-0000-7000-8000-000000000103"),
+                            Code = "Activation",
+                            IsActive = true,
+                            Name = "Attivazione cliente",
                             Version = 1
                         });
                 });

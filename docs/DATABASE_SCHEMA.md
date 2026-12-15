@@ -255,6 +255,7 @@ Notifiche nuove (D-072): `TaskAssigned`, `TaskDueToday` (alle 8:30 del giorno di
 - Nessuna tabella nuova: nuovo tipo in `CaseTypes` con `Code = Activation` e fasi in `CaseStages` creati dalla migrazione: Affidamento, Cambio commercialista, Apertura P.IVA, Deleghe, Operativo (`IsFinal`). Cambio commercialista e Apertura P.IVA sono fasi alternative: si salta quella che non serve (lo spostamento di fase è libero, REQ-PRA-009).
 - `Cases.Source` + `Opportunity`; `Cases.SourceKey = opportunity:{Id}` (una attivazione per opportunità vinta); import AC con `SourceKey = ac-deal:{id}`.
 - Stato in scheda cliente: l'ultima pratica di attivazione del cliente (fase attuale, oppure "Operativo").
+- *Come realizzato*: le fasi "Cambio commercialista" e "Deleghe" sono segnate "in attesa del cliente" (non contano come ferme). Un'opportunità vinta il cui contatto non è ancora cliente apre l'attivazione quando il Worker collega l'email al cliente (REQ-CRM-007); l'id della pratica è in `Opportunities.ActivationCaseId`. Migrazione `AddActivation`.
 
 ### B.15 Progetti (base Fase 5, REQ-PRJ-001…004) · APPROVATO (D-123)
 | Tabella | Colonne principali | Note |

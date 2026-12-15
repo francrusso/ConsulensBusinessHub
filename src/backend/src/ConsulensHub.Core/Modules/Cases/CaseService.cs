@@ -192,6 +192,22 @@ public sealed class CaseService(HubDbContext db, PlatformDbContext platform, Aud
         return created ? c : null;
     }
 
+    /// <summary>
+    /// The activation of a customer whose sale was won (REQ-ATV-002): one per opportunity whatever the number of calls (SourceKey).
+    /// Returns the case id, existing or new.
+    /// </summary>
+    public async Task<long> OpenActivationAsync(int customerId, long opportunityId, Guid? me, CancellationToken ct)
+    {
+        var key = $"opportunity:{opportunityId}";
+        if (await db.Set<Case>().Where(c => c.SourceKey == key).Select(c => (long?)c.Id).SingleOrDefaultAsync(ct) is { } existing) return existing;
+        await RequireCustomerAsync(customerId, ct);
+        var type = await RequireTypeAsync(CaseType.ActivationId, ct);
+        var c = await OpenAsync(type, type.Name, customerId, null, CaseSource.Opportunity, key, null, null, me, ct);
+        if (!await SaveCreationAsync(() => db.Set<Case>().AnyAsync(x => x.SourceKey == key, ct), ct, null))
+            return await db.Set<Case>().Where(x => x.SourceKey == key).Select(x => x.Id).SingleAsync(ct);
+        return c.Id;
+    }
+
     /// <summary>The tax year of a campaign: the return filed in 2027 is about 2026.</summary>
     public int DefaultTaxYear() => clock.GetUtcNow().Year - 1;
 
@@ -794,6 +810,7 @@ public sealed class CaseService(HubDbContext db, PlatformDbContext platform, Aud
         CaseSource.Order => "Dall'ordine pagato",
         CaseSource.Platform => "Dalla Piattaforma",
         CaseSource.ActiveCampaign => "Importata da ActiveCampaign",
+        CaseSource.Opportunity => "Dalla vendita vinta",
         _ => "Creata a mano",
     };
 }

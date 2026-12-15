@@ -162,12 +162,13 @@ function NewCaseDialog({ types, defaultTypeId, onClose, customer: fixedCustomer 
   const [customer, setCustomer] = useState<PickedCustomer | null>(fixedCustomer ?? null)
   const type = types.find((t) => t.id === typeId)
   const isTaxReturn = type?.code === 'TaxReturn'
+  const namedByType = isTaxReturn || type?.code === 'Activation' // the service is the type itself
   const [service, setService] = useState('')
   const [taxYear, setTaxYear] = useState(() => String(new Date().getFullYear() - 1))
   const [key] = useState(() => crypto.randomUUID())
   const save = useCaseMutation(
     () => apiPost<CaseSummary>('/cases', {
-      customerId: customer?.customerId, caseTypeId: typeId, serviceName: isTaxReturn && !service.trim() ? type?.name : service,
+      customerId: customer?.customerId, caseTypeId: typeId, serviceName: namedByType && !service.trim() ? type?.name : service,
       taxYear: isTaxReturn ? Number(taxYear) : null,
     }, { idempotencyKey: key }),
     'Pratica creata',
@@ -197,8 +198,8 @@ function NewCaseDialog({ types, defaultTypeId, onClose, customer: fixedCustomer 
           <div className="grid gap-4 sm:grid-cols-[1fr_120px]">
             <div className="grid gap-1.5">
               <Label htmlFor="case-service">Servizio</Label>
-              <Input id="case-service" value={service} onChange={(e) => setService(e.target.value)} required={!isTaxReturn} maxLength={200}
-                placeholder={isTaxReturn ? type?.name : 'es. Rateizzazione cartella'} />
+              <Input id="case-service" value={service} onChange={(e) => setService(e.target.value)} required={!namedByType} maxLength={200}
+                placeholder={namedByType ? type?.name : 'es. Rateizzazione cartella'} />
             </div>
             {isTaxReturn && (
               <div className="grid gap-1.5">
