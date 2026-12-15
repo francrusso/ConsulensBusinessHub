@@ -99,7 +99,7 @@ Regole implementate (Fase 1):
 ### Ricerca e notifiche
 | Metodo e percorso | Scopo | Requisito |
 |---|---|---|
-| `GET /api/v1/search?q=&types=customer,order,practice,ticket&limit=` | Ricerca globale, risultati raggruppati per tipo (`groups[]` con `items[]`: titolo, sottotitolo, `url`) e `indexUpdatedAt`. Ogni parola deve comparire; maiuscole e accenti non contano; almeno 2 caratteri; max 20 per tipo. Oggi solo `customer` | REQ-HUB-002 |
+| `GET /api/v1/search?q=&types=customer,order,practice,ticket&limit=` | Ricerca globale, risultati raggruppati per tipo (`groups[]` con `items[]`: titolo, sottotitolo, `url`) e `indexUpdatedAt`. Ogni parola deve comparire; maiuscole e accenti non contano; almeno 2 caratteri; max 20 per tipo. Oggi `customer` e `practice` (pratiche per numero `PR-123`, servizio e dati del cliente, aperte per prime; solo con `cases.read`) | REQ-HUB-002 |
 | `GET /api/v1/notifications?filter=all\|unread\|mentions&cursor=` | Centro notifiche | REQ-HUB-003 |
 | `GET /api/v1/notifications/unread-count` | Numero di non lette per la campanella (interrogato ogni 30 s finché non c'è SignalR) | REQ-HUB-003 |
 | `POST /api/v1/notifications/{id}/read`, `POST /api/v1/notifications/read-all` | Segna come lette; la notifica di un'altra persona risponde 404 | REQ-HUB-003 |
@@ -148,14 +148,14 @@ Permessi nuovi (catalogo D-091, aperti nel ruolo "Personale"): `cases.read`, `ca
 | `POST /api/v1/cases/{id}/stage` | `{ stageId, note? }` con `If-Match`: avanti o indietro; la fase finale chiude, uscire dalla finale riapre | REQ-PRA-009 |
 | `POST /api/v1/cases/{id}/reassign` | `{ microTeamId }` con `If-Match`, registrato nello storico e nell'audit | REQ-PRA-003 |
 | `GET/POST /api/v1/cases/{id}/notes`, `PATCH/DELETE /api/v1/cases/{id}/notes/{noteId}` | Note interne con `mentions[]` (come le note del cliente) | REQ-PRA-008 |
-| `POST /api/v1/work-attachments` (multipart), `GET /api/v1/work-attachments/{id}[?preview=true]` | Allegati di pratiche e attività: stesse regole di `support/attachments` (antivirus, solo download, accesso registrato); l'`id` si collega con `attachmentIds` di note e commenti o con `POST /api/v1/cases/{id}/attachments` | REQ-PRA-008, REQ-ATT-005 |
+| `GET/POST /api/v1/cases/{id}/attachments`, `GET/POST /api/v1/tasks/{id}/attachments` (multipart, campo `file`), `GET /api/v1/work-attachments/{id}[?preview=true]`, `DELETE /api/v1/work-attachments/{id}` | Allegati di pratiche e attività: stesse regole di `support/attachments` (25 MB, antivirus, solo download, ogni download nel registro accessi). Il file si carica direttamente sulla pratica o sull'attività; permessi del proprietario (`cases.read/write`, `tasks.read/write`); aggiunta ed eliminazione nello storico della pratica. Allegati dentro note e commenti: non ancora | REQ-PRA-008, REQ-ATT-005 |
 | `GET /api/v1/customers/{id}/cases?status=` | Pratiche nella scheda cliente; la cronologia (`/timeline`) aggiunge il tipo `case` | REQ-PRA-008, REQ-CLI-004/005 |
 | `GET/POST/PATCH /api/v1/case-types`, `…/{id}/stages` (`PUT` dell'elenco ordinato, `If-Match`) | Tipi e fasi (`cases.configure`); una fase con pratiche non si elimina, si disattiva | REQ-PRA-002 |
 | `GET/POST/PATCH/DELETE /api/v1/case-products` | Abbinamento prodotto → tipo e servizio (`cases.configure`); `GET /api/v1/case-products/candidates` elenca i prodotti venduti di recente non ancora abbinati | REQ-PRA-001 |
 
 Il collegamento ticket ↔ pratica usa l'API dei collegamenti dell'assistenza con `targetType = Case` (REQ-PRA-010); `GET …/link-options?type=Case` elenca le pratiche del cliente.
 
-Creazione automatica (Worker, non API): ogni 5 minuti legge da `hub.Orders`/`hub.OrderLines` gli ordini pagati (`Status` `processing` o `completed`, D-081) dopo l'ultimo punto letto e crea una pratica per ogni riga con prodotto abbinato; riga senza cliente o prodotto non abbinato → nel rapporto `IntegrationRuns` e notifica ai Super Amministratori una volta al giorno.
+Creazione automatica (Worker, non API): ogni 5 minuti legge da `hub.Orders`/`hub.OrderLines` gli ordini pagati (`Status` `processing` o `completed`, D-081) dopo l'ultimo punto letto e crea una pratica per ogni riga con prodotto abbinato; riga senza cliente → nel rapporto `IntegrationRuns` e notifica ai Super Amministratori una volta al giorno; prodotto non abbinato → nessuna notifica (sono quasi tutti prodotti che non aprono pratiche), compare nell'elenco `case-products/candidates` della configurazione.
 
 ### Attività (Fase 3)
 Permessi nuovi: `tasks.read`, `tasks.write` (aperti).

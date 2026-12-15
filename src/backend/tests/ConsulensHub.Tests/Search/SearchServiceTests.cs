@@ -24,7 +24,7 @@ public sealed class SearchServiceTests
     }
 
     private async Task<string[]> Titles(string q) =>
-        (await _search.SearchAsync(q, null, 20, default)).Groups.SelectMany(g => g.Items).Select(i => i.Title).ToArray();
+        (await _search.SearchAsync(q, null, 20, false, default)).Groups.SelectMany(g => g.Items).Select(i => i.Title).ToArray();
 
     [Theory]
     [InlineData("Società  D'Amico", "societa d amico")]
@@ -45,7 +45,7 @@ public sealed class SearchServiceTests
         Assert.Equal(["Nicolò Bianchi"], await Titles("3331234"));
         Assert.Equal(["Paolo Bianchi"], await Titles("design 0123"));
         Assert.Empty(await Titles("x"));
-        Assert.Equal(HubErrorKind.Validation, (await Assert.ThrowsAsync<HubException>(() => _search.SearchAsync("bianchi", new HashSet<string> { "ordini" }, 5, default))).Kind);
+        Assert.Equal(HubErrorKind.Validation, (await Assert.ThrowsAsync<HubException>(() => _search.SearchAsync("bianchi", new HashSet<string> { "ordini" }, 5, false, default))).Kind);
     }
 
     [Fact]

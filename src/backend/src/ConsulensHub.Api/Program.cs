@@ -72,6 +72,7 @@ api.MapSearchEndpoints();
 api.MapRoleEndpoints();
 api.MapCaseEndpoints();
 api.MapTaskEndpoints();
+api.MapWorkAttachmentEndpoints();
 app.MapPlatformEventEndpoints();
 
 // Support (Fase 2) exists only where the deploy turns it on (D-003, D-040): otherwise its paths are unknown (404).

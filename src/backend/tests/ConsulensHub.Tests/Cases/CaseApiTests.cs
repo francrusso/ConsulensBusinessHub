@@ -10,6 +10,7 @@ using ConsulensHub.Core.Modules.Customers;
 using ConsulensHub.Core.Modules.Notifications;
 using ConsulensHub.Core.Modules.Organization;
 using ConsulensHub.Core.Modules.PlatformSync;
+using ConsulensHub.Core.Modules.Search;
 using ConsulensHub.Tests.Api;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -133,6 +134,73 @@ public sealed class CaseApiTests : IDisposable
         (await staff.PostAsJsonAsync("/api/v1/cases", body with { taxYear = 2027 })).EnsureSuccessStatusCode();
         Assert.Equal(1, await _factory.WithHubAsync(db => db.PlatformSyncOutbox.CountAsync(m => m.Kind == PlatformSyncDispatcher.CaseStatusChanged
             && m.PayloadJson.Contains("\"taxYear\":2026"))));
+    }
+
+    [Fact]
+    public async Task Cases_are_found_by_the_global_search_by_customer_service_and_number()
+    {
+        var (staff, _) = await StaffAsync("operatore@consulens.test");
+        await SeedCustomerAsync();
+        await _factory.WithHubAsync(async db =>
+        {
+            db.SearchIndex.Add(SearchIndexEntry.Create(SearchService.CustomerType, "101", "Giulia De Santis", "cliente101@esempio.it",
+                SearchService.BuildSearchText("Giulia", "De Santis", "cliente101@esempio.it"), Open));
+            return await db.SaveChangesAsync();
+        });
+        var id = (await Json(await staff.PostAsJsonAsync("/api/v1/cases", new { customerId = 101, caseTypeId = CaseType.ServicePlusId, serviceName = "Rateizzazione cartella" })))
+            .GetProperty("id").GetInt64();
+
+        async Task<string[]> Practices(string q) => (await Json(await staff.GetAsync($"/api/v1/search?q={Uri.EscapeDataString(q)}")))
+            .GetProperty("groups").EnumerateArray().Where(g => g.GetProperty("type").GetString() == "practice")
+            .SelectMany(g => g.GetProperty("items").EnumerateArray()).Select(i => i.GetProperty("url").GetString()!).ToArray();
+
+        Assert.Equal([$"/pratiche/{id}"], await Practices("de santis rateizzazione"));
+        Assert.Equal([$"/pratiche/{id}"], await Practices($"PR-{id}"));
+        Assert.Empty(await Practices("de santis apertura"));
+    }
+
+    [Fact]
+    public async Task Case_and_task_attachments_are_checked_listed_downloaded_with_access_log_and_removed()
+    {
+        await SeedCustomerAsync();
+        var (staff, me) = await StaffAsync("operatore@consulens.test");
+        var caseId = (await Json(await staff.PostAsJsonAsync("/api/v1/cases",
+            new { customerId = 101, caseTypeId = CaseType.ServicePlusId, serviceName = "Rateizzazione cartella" }))).GetProperty("id").GetInt64();
+        static MultipartFormDataContent File(string name, byte[] bytes) => new() { { new ByteArrayContent(bytes), "file", name } };
+        var png = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4 };
+
+        var uploaded = await staff.PostAsync($"/api/v1/cases/{caseId}/attachments", File("../cartella esattoriale.png", png));
+        Assert.True(uploaded.IsSuccessStatusCode, await uploaded.Content.ReadAsStringAsync());
+        var file = await Json(uploaded);
+        var id = file.GetProperty("id").GetGuid();
+        Assert.Equal("cartella esattoriale.png", file.GetProperty("fileName").GetString());
+        Assert.True(file.GetProperty("isImage").GetBoolean());
+
+        _factory.Scanner.Result = Core.Modules.Support.AttachmentScanStatus.Infected;
+        var infected = await Json(await staff.PostAsync($"/api/v1/cases/{caseId}/attachments", File("virus.exe", [1, 2, 3])));
+        _factory.Scanner.Result = Core.Modules.Support.AttachmentScanStatus.Clean;
+        Assert.Equal(HttpStatusCode.Gone, (await staff.GetAsync($"/api/v1/work-attachments/{infected.GetProperty("id").GetGuid()}")).StatusCode);
+
+        Assert.Equal(2, (await Json(await staff.GetAsync($"/api/v1/cases/{caseId}/attachments"))).GetArrayLength());
+        var download = await staff.GetAsync($"/api/v1/work-attachments/{id}");
+        Assert.Equal("application/octet-stream", download.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(png, await download.Content.ReadAsByteArrayAsync());
+        Assert.True(await _factory.WithHubAsync(db => db.AccessLog.AnyAsync(a => a.StaffUserId == me && a.Section == "WorkAttachment")));
+
+        Assert.Equal(HttpStatusCode.NoContent, (await staff.DeleteAsync($"/api/v1/work-attachments/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await staff.GetAsync($"/api/v1/work-attachments/{id}")).StatusCode);
+        Assert.Equal(1, (await Json(await staff.GetAsync($"/api/v1/cases/{caseId}/attachments"))).GetArrayLength());
+        var kinds = (await Json(await staff.GetAsync($"/api/v1/cases/{caseId}/events"))).GetProperty("items").EnumerateArray()
+            .Select(e => e.GetProperty("kind").GetString()).ToList();
+        Assert.Contains("AttachmentAdded", kinds);
+        Assert.Contains("AttachmentRemoved", kinds);
+
+        var createdTask = await staff.PostAsJsonAsync("/api/v1/tasks", new { title = "Chiedere l'estratto di ruolo", caseId, assigneeStaffUserId = me });
+        Assert.True(createdTask.IsSuccessStatusCode, await createdTask.Content.ReadAsStringAsync());
+        var taskId = (await Json(createdTask)).GetProperty("task").GetProperty("id").GetInt64();
+        (await staff.PostAsync($"/api/v1/tasks/{taskId}/attachments", File("estratto.pdf", [37, 80, 68, 70]))).EnsureSuccessStatusCode();
+        Assert.Equal(1, (await Json(await staff.GetAsync($"/api/v1/tasks/{taskId}/attachments"))).GetArrayLength());
+        Assert.Equal(HttpStatusCode.NotFound, (await staff.PostAsync("/api/v1/tasks/999999/attachments", File("x.txt", [1]))).StatusCode);
     }
 
     [Fact]

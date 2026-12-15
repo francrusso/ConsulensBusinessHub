@@ -98,7 +98,7 @@ public sealed class Case : IVersioned
     }
 }
 
-public enum CaseEventKind { Created, StageChanged, Reassigned, ResponsibleChanged, ServiceChanged, PlatformEvent, Linked, Unlinked }
+public enum CaseEventKind { Created, StageChanged, Reassigned, ResponsibleChanged, ServiceChanged, PlatformEvent, Linked, Unlinked, AttachmentAdded, AttachmentRemoved }
 
 /// <summary>History of a case (REQ-PRA-008). StaffUserId null = the system or the Platform.</summary>
 public sealed class CaseEvent

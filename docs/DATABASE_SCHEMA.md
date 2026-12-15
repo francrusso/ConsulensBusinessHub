@@ -232,7 +232,7 @@ Notifiche nuove (D-072): `TaskAssigned`, `TaskDueToday` (alle 8:30 del giorno di
 ### B.12 Allegati di pratiche e attività
 | Tabella | Colonne principali | Note |
 |---|---|---|
-| `WorkAttachments` | Id (uuid), OwnerType (`Case`, `WorkTask`), OwnerId (null finché non collegato), UploadedByStaffUserId, FileName, DeclaredContentType, SizeBytes, Sha256, StoragePath, ScanStatus, ScannedAt, ImageType, UploadedAt, DeletedAt | stesse regole e stesso servizio antivirus degli allegati dell'assistenza (D-094, D-111): 25 MB, Defender, solo download, cartella separata; non collegati cancellati dopo 24 ore |
+| `WorkAttachments` | Id (uuid), OwnerType (`Case`, `WorkTask`), OwnerId (null finché non collegato), UploadedByStaffUserId, FileName, DeclaredContentType, SizeBytes, Sha256, StoragePath, ScanStatus, ScannedAt, ImageType, UploadedAt, DeletedAt | stesse regole e stesso servizio antivirus degli allegati dell'assistenza (D-094, D-111): 25 MB, Defender, solo download, cartella separata; non collegati cancellati dopo 24 ore. Oggi il file si carica già collegato (`OwnerId` valorizzato), in una sottocartella `work` della cartella allegati; `DeletedByStaffUserId` registra chi lo elimina |
 
 ---
 

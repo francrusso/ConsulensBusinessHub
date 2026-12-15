@@ -75,7 +75,7 @@ export function SearchDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           <input autoFocus value={text} onChange={(e) => { setText(e.target.value); setActive(0) }} onKeyDown={onKeyDown}
             role="combobox" aria-expanded={hits.length > 0} aria-controls="search-results" aria-label="Cerca"
             aria-activedescendant={hits[active] ? `hit-${hits[active].type}-${hits[active].id}` : undefined}
-            placeholder="Nome, email, telefono, codice fiscale o P.IVA"
+            placeholder="Nome, email, telefono, CF, P.IVA o numero di pratica"
             className="h-14 min-w-0 flex-1 bg-transparent text-[16px] text-title outline-none placeholder:text-[#8b9fb9]" />
           <kbd className="rounded-[5px] border px-1.5 font-sans text-xs text-muted-foreground">Esc</kbd>
         </div>

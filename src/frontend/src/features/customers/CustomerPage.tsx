@@ -1,8 +1,14 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
-import { RiArrowLeftLine, RiExternalLinkLine } from '@remixicon/react'
+import { RiAddLine, RiArrowLeftLine, RiExternalLinkLine } from '@remixicon/react'
 import { ListMessage, PageHeader, StatusChip } from '@/components/common/PageHeader'
 import { formatDateTime } from '@/features/admin/api'
+import { useCan } from '@/features/auth/useCurrentUser'
+import { NewCaseDialog } from '@/features/cases/CasesPage'
+import { slaLabel, slaTone, useCaseTypes, useCustomerCases } from '@/features/cases/api'
+import { NewTaskDialog } from '@/features/tasks/NewTaskDialog'
+import { TaskRow } from '@/features/tasks/TasksPage'
+import { useTasks } from '@/features/tasks/api'
 import { errorMessage } from '@/lib/api'
 import { Timeline } from './Timeline'
 import { customerName, formatDate, useCustomerHeader, useCustomerLinks, useCustomerTaxProfile } from './api'
@@ -32,6 +38,75 @@ function Fields({ items }: { items: [string, ReactNode][] }) {
   )
 }
 
+const addButton = 'inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[13px] text-primary hover:bg-[#e2edfc]'
+
+/** Cases of the customer (REQ-PRA-008): the open ones first, then the closed ones as history. */
+function CustomerCases({ customerId, name }: { customerId: number; name: string }) {
+  const canWrite = useCan('cases.write')
+  const cases = useCustomerCases(customerId)
+  const types = useCaseTypes()
+  const [creating, setCreating] = useState(false)
+  const [showClosed, setShowClosed] = useState(false)
+  const items = cases.data ?? []
+  const open = items.filter((c) => !c.closedAt)
+  const closed = items.filter((c) => c.closedAt)
+  const row = (c: (typeof items)[number]) => (
+    <li key={c.id}>
+      <Link to={`/pratiche/${c.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[7px] px-2 py-2 hover:bg-[#f3f7fc]">
+        <span className="text-[13px] text-muted-foreground tabular-nums">{c.number}</span>
+        <span className="text-[15px] text-title">{c.serviceName}{c.taxYear ? ` ${c.taxYear}` : ''}</span>
+        <StatusChip tone={c.closedAt ? 'success' : 'primary'}>{c.stageName}</StatusChip>
+        {c.sla && c.sla.state !== 'Ok' && <StatusChip tone={slaTone(c.sla)}>{slaLabel(c.sla)}</StatusChip>}
+        <span className="ml-auto text-[13px] text-muted-foreground">
+          {c.closedAt ? `evasa il ${formatDate(c.closedAt)}` : `aperta il ${formatDate(c.openedAt)}`}{c.microTeam && ` · ${c.microTeam.name}`}
+        </span>
+      </Link>
+    </li>
+  )
+  return (
+    <Section title="Pratiche" aside={canWrite && types.data && (
+      <button type="button" className={addButton} onClick={() => setCreating(true)}><RiAddLine className="size-4" aria-hidden /> Nuova pratica</button>
+    )}>
+      {cases.isPending ? <p className="text-[15px] text-muted-foreground">Caricamento…</p>
+        : cases.isError ? <p className="text-[15px] text-destructive">{errorMessage(cases.error)}</p>
+          : (
+            <>
+              {open.length === 0 && <p className="text-[15px] text-muted-foreground">Nessuna pratica aperta.</p>}
+              {open.length > 0 && <ul className="-mx-2 grid">{open.map(row)}</ul>}
+              {closed.length > 0 && (
+                <>
+                  <button type="button" className="mt-2 text-[13px] text-primary hover:underline" onClick={() => setShowClosed((v) => !v)}>
+                    {showClosed ? 'Nascondi le pratiche evase' : `Mostra le pratiche evase (${closed.length})`}
+                  </button>
+                  {showClosed && <ul className="-mx-2 mt-1 grid">{closed.map(row)}</ul>}
+                </>
+              )}
+            </>
+          )}
+      {creating && types.data && <NewCaseDialog types={types.data} customer={{ customerId, name }} onClose={() => setCreating(false)} />}
+    </Section>
+  )
+}
+
+/** Open tasks of the customer (REQ-ATT-001): whatever their link, case, ticket or none. */
+function CustomerTasks({ customerId, name }: { customerId: number; name: string }) {
+  const canWrite = useCan('tasks.write')
+  const tasks = useTasks({ assignee: 'anyone', status: 'open', customerId })
+  const [creating, setCreating] = useState(false)
+  const items = tasks.data?.items ?? []
+  return (
+    <Section title="Attività" aside={canWrite && (
+      <button type="button" className={addButton} onClick={() => setCreating(true)}><RiAddLine className="size-4" aria-hidden /> Nuova attività</button>
+    )}>
+      {tasks.isPending ? <p className="text-[15px] text-muted-foreground">Caricamento…</p>
+        : tasks.isError ? <p className="text-[15px] text-destructive">{errorMessage(tasks.error)}</p>
+          : items.length === 0 ? <p className="text-[15px] text-muted-foreground">Nessuna attività da fare.</p>
+            : <ul className="-mx-5 border-t">{items.map((t) => <TaskRow key={t.id} task={t} />)}</ul>}
+      {creating && <NewTaskDialog customer={{ customerId, name }} onClose={() => setCreating(false)} />}
+    </Section>
+  )
+}
+
 /** Scheda cliente (REQ-CLI-001, 002, D-030): header and tax profile from the Platform. Each opening is logged. */
 export function CustomerPage() {
   const id = Number(useParams().customerId)
@@ -39,6 +114,8 @@ export function CustomerPage() {
   const tax = useCustomerTaxProfile(id)
   const links = useCustomerLinks(id)
   const c = header.data
+  const canCases = useCan('cases.read')
+  const canTasks = useCan('tasks.read')
 
   if (!Number.isInteger(id)) return <ListMessage error>Indirizzo del cliente non valido.</ListMessage>
 
@@ -138,6 +215,8 @@ export function CustomerPage() {
                   Arrivano con le viste di abbonamenti e ordini, dopo che la Piattaforma avrà aggiunto stato e metodo di pagamento degli ordini (D-081).
                 </p>
               </Section>
+              {canCases && <CustomerCases customerId={id} name={customerName(c)} />}
+              {canTasks && <CustomerTasks customerId={id} name={customerName(c)} />}
               <Timeline customerId={id} />
             </>
           )}

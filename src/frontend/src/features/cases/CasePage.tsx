@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { formatDateTime, useMicroTeams, useStaff } from '@/features/admin/api'
 import { useCan } from '@/features/auth/useCurrentUser'
+import { WorkAttachments } from '@/features/tasks/WorkAttachments'
 import { formatDate } from '@/features/customers/api'
 import { NewTaskDialog, textareaClass } from '@/features/tasks/NewTaskDialog'
 import { TaskRow } from '@/features/tasks/TasksPage'
@@ -52,6 +53,7 @@ function CaseView({ detail }: { detail: CaseDetail }) {
         <div className="min-w-0 xl:border-r">
           <TasksSection c={c} canWrite={canWrite} />
           <NotesSection caseId={c.id} canWrite={canWrite} />
+          <WorkAttachments owner="cases" ownerId={c.id} canWrite={canWrite} variant="panel" />
           <HistorySection caseId={c.id} />
         </div>
         <aside className="flex flex-col">

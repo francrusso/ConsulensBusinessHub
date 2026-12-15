@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using ConsulensHub.Core.Common;
+using ConsulensHub.Core.Modules.Cases;
 using ConsulensHub.Core.Modules.Customers;
 using ConsulensHub.Core.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -15,15 +16,18 @@ public sealed record SearchGroup(string Type, string Label, IReadOnlyList<Search
 public sealed record SearchResult(IReadOnlyList<SearchGroup> Groups, DateTimeOffset? IndexUpdatedAt);
 
 /// <summary>
-/// Global search (REQ-HUB-002): every word typed must appear in the item. Customers today; orders come with D-081,
-/// practices and tickets with their phases. The index is local (B.6): typing never queries the Platform.
+/// Global search (REQ-HUB-002): every word typed must appear in the item. Customers from the local index (B.6), so typing never
+/// queries the Platform; practices (REQ-PRA-008) straight from the Hub tables, matched on number, service and the customer's indexed
+/// text. Orders come with D-081, tickets later.
 /// </summary>
 public sealed class SearchService(HubDbContext db, TimeProvider clock)
 {
     public const string CustomerType = "customer";
-    private static readonly Dictionary<string, string> Labels = new() { [CustomerType] = "Clienti" };
+    public const string PracticeType = "practice";
+    private static readonly Dictionary<string, string> Labels = new() { [CustomerType] = "Clienti", [PracticeType] = "Pratiche" };
 
-    public async Task<SearchResult> SearchAsync(string? query, IReadOnlySet<string>? types, int limit, CancellationToken ct)
+    /// <param name="practices">Whether the person may see practices (`cases.read`): without it the type is left out, never refused.</param>
+    public async Task<SearchResult> SearchAsync(string? query, IReadOnlySet<string>? types, int limit, bool practices, CancellationToken ct)
     {
         var terms = Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries).Distinct().Take(6).ToList();
         var updatedAt = await db.SearchIndex.MaxAsync(e => (DateTimeOffset?)e.UpdatedAt, ct);
@@ -34,9 +38,16 @@ public sealed class SearchService(HubDbContext db, TimeProvider clock)
         if (types is { Count: > 0 } && wanted.Count == 0)
             throw HubException.Validation($"Tipo di ricerca non valido. Disponibili: {string.Join(", ", Labels.Keys)}.");
 
+        if (!practices) wanted.Remove(PracticeType);
         var groups = new List<SearchGroup>();
         foreach (var type in wanted)
         {
+            if (type == PracticeType)
+            {
+                var hits = await SearchPracticesAsync(terms, take, ct);
+                if (hits.Count > 0) groups.Add(new SearchGroup(type, Labels[type], hits));
+                continue;
+            }
             var q = db.SearchIndex.AsNoTracking().Where(e => e.EntityType == type);
             foreach (var term in terms)
             {
@@ -48,6 +59,33 @@ public sealed class SearchService(HubDbContext db, TimeProvider clock)
                 groups.Add(new SearchGroup(type, Labels[type], rows.Select(r => new SearchHit(type, r.EntityId, r.Title, r.Subtitle, UrlOf(type, r.EntityId))).ToList()));
         }
         return new SearchResult(groups, updatedAt);
+    }
+
+    private async Task<IReadOnlyList<SearchHit>> SearchPracticesAsync(IReadOnlyList<string> terms, int take, CancellationToken ct)
+    {
+        var q = from c in db.Set<Case>().AsNoTracking()
+                join e in db.SearchIndex.AsNoTracking().Where(e => e.EntityType == CustomerType) on c.CustomerId.ToString() equals e.EntityId
+                select new { Case = c, Customer = e.Title, Text = e.SearchText + " " + c.ServiceName.ToLower() + " pr-" + c.Id.ToString() + " " + c.Id.ToString() };
+        foreach (var term in terms)
+        {
+            var t = term;
+            q = q.Where(x => x.Text.Contains(t));
+        }
+        var rows = await q.OrderBy(x => x.Case.ClosedAt != null).ThenByDescending(x => x.Case.OpenedAt).Take(take)
+            .Select(x => new { x.Case.Id, x.Case.ServiceName, x.Case.TaxYear, x.Case.CaseTypeId, x.Case.StageId, x.Customer }).ToListAsync(ct);
+        if (rows.Count == 0) return [];
+        var typeIds = rows.Select(r => r.CaseTypeId).Distinct().ToList();
+        var stageIds = rows.Select(r => r.StageId).Distinct().ToList();
+        var typeNames = await db.Set<CaseType>().AsNoTracking().Where(t => typeIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Name, ct);
+        var stageNames = await db.Set<CaseStage>().AsNoTracking().Where(s => stageIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        return rows.Select(r =>
+        {
+            var id = r.Id.ToString(CultureInfo.InvariantCulture);
+            var title = $"{Case.NumberPrefix}{id} · {r.ServiceName}{(r.TaxYear is { } y ? $" {y}" : "")}";
+            var subtitle = string.Join(" · ", new[] { r.Customer, typeNames.GetValueOrDefault(r.CaseTypeId), stageNames.GetValueOrDefault(r.StageId) }
+                .Where(x => !string.IsNullOrWhiteSpace(x)));
+            return new SearchHit(PracticeType, id, Cut(title, 300)!, Cut(subtitle, 300), UrlOf(PracticeType, id));
+        }).ToList();
     }
 
     /// <summary>Rebuilds the customer part of the index from `hub.CustomerSearch`: adds, updates, removes. Returns (added, updated, removed).</summary>
@@ -104,6 +142,7 @@ public sealed class SearchService(HubDbContext db, TimeProvider clock)
     private static string UrlOf(string type, string id) => type switch
     {
         CustomerType => $"/clienti/{id}",
+        PracticeType => $"/pratiche/{id}",
         _ => "/",
     };
 

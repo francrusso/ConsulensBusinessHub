@@ -9,6 +9,9 @@ using Microsoft.Extensions.Options;
 
 namespace ConsulensHub.Core.Modules.Support;
 
+/// <summary>A file just written to the attachments folder: its random name, size, hash and proven image type.</summary>
+internal sealed record StoredFile(string StoragePath, long SizeBytes, string Sha256, string? ImageType);
+
 /// <summary>A downloadable attachment: the open file and how to send it.</summary>
 public sealed record AttachmentContent(Stream Content, string FileName, long SizeBytes, string? ImageType);
 
@@ -42,51 +45,16 @@ public sealed class AttachmentService(HubDbContext db, IAttachmentScanner scanne
         var unsent = await db.Set<SupportAttachment>().CountAsync(a => a.UploadedBy == uploadedBy && a.MessageId == null, ct);
         if (unsent >= MaxUnsentPerUploader) throw HubException.Validation("Troppi file caricati e non ancora inviati: invia il messaggio o riprova più tardi.");
 
-        Directory.CreateDirectory(Folder);
         var id = Guid.CreateVersion7();
-        var storage = $"{id:N}.bin";
-        var path = Path.Combine(Folder, storage);
-        long size = 0;
-        var head = new byte[12];
-        var headLength = 0;
-        string sha;
-        try
-        {
-            await using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true))
-            using (var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
-            {
-                var buffer = new byte[81920];
-                int read;
-                while ((read = await content.ReadAsync(buffer, ct)) > 0)
-                {
-                    size += read;
-                    if (size > SupportAttachment.MaxBytes) throw HubException.Validation("Il file supera i 25 MB.");
-                    if (headLength < head.Length)
-                    {
-                        var copy = Math.Min(read, head.Length - headLength);
-                        Array.Copy(buffer, 0, head, headLength, copy);
-                        headLength += copy;
-                    }
-                    hash.AppendData(buffer, 0, read);
-                    await file.WriteAsync(buffer.AsMemory(0, read), ct);
-                }
-                sha = Convert.ToHexStringLower(hash.GetHashAndReset());
-            }
-            if (size == 0) throw HubException.Validation("Il file è vuoto.");
-        }
-        catch
-        {
-            TryDelete(path);
-            throw;
-        }
-
-        var attachment = SupportAttachment.Create(id, kind, uploadedBy, name, contentType, size, sha, storage, ImageType(head.AsSpan(0, headLength)), clock.GetUtcNow());
+        var stored = await StoreAsync(Folder, id, content, logger, ct);
+        var path = Path.Combine(Folder, stored.StoragePath);
+        var attachment = SupportAttachment.Create(id, kind, uploadedBy, name, contentType, stored.SizeBytes, stored.Sha256, stored.StoragePath, stored.ImageType, clock.GetUtcNow());
         var status = await scanner.ScanAsync(path, ct);
         attachment.Scanned(status, clock.GetUtcNow());
         if (status == AttachmentScanStatus.Infected)
         {
             logger.LogWarning("Allegato {AttachmentId} bloccato dall'antivirus.", id);
-            TryDelete(path); // never kept on disk; the row stays so the operator sees the warning
+            TryDelete(path, logger); // never kept on disk; the row stays so the operator sees the warning
         }
         db.Set<SupportAttachment>().Add(attachment);
         await db.SaveChangesAsync(ct);
@@ -157,25 +125,73 @@ public sealed class AttachmentService(HubDbContext db, IAttachmentScanner scanne
     {
         var limit = clock.GetUtcNow() - UnsentLifetime;
         var rows = await db.Set<SupportAttachment>().Where(a => a.MessageId == null && a.UploadedAt < limit).Take(500).ToListAsync(ct);
-        foreach (var a in rows) TryDelete(Path.Combine(Folder, a.StoragePath));
+        foreach (var a in rows) TryDelete(Path.Combine(Folder, a.StoragePath), logger);
         db.Set<SupportAttachment>().RemoveRange(rows);
         await db.SaveChangesAsync(ct);
         return rows.Count;
     }
 
-    internal AttachmentContent Open(SupportAttachment attachment)
+    /// <summary>
+    /// Writes the upload under a random name in <paramref name="folder"/>, at most 25 MB, computing its SHA-256 and reading the first bytes
+    /// for the image type. On any error nothing stays on disk. Shared by chat, ticket and work attachments (D-094, D-111, B.12).
+    /// </summary>
+    internal static async Task<StoredFile> StoreAsync(string folder, Guid id, Stream content, ILogger logger, CancellationToken ct)
     {
-        switch (attachment.ScanStatus)
+        Directory.CreateDirectory(folder);
+        var storage = $"{id:N}.bin";
+        var path = Path.Combine(folder, storage);
+        long size = 0;
+        var head = new byte[12];
+        var headLength = 0;
+        string sha;
+        try
+        {
+            await using (var file = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, useAsync: true))
+            using (var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
+            {
+                var buffer = new byte[81920];
+                int read;
+                while ((read = await content.ReadAsync(buffer, ct)) > 0)
+                {
+                    size += read;
+                    if (size > SupportAttachment.MaxBytes) throw HubException.Validation("Il file supera i 25 MB.");
+                    if (headLength < head.Length)
+                    {
+                        var copy = Math.Min(read, head.Length - headLength);
+                        Array.Copy(buffer, 0, head, headLength, copy);
+                        headLength += copy;
+                    }
+                    hash.AppendData(buffer, 0, read);
+                    await file.WriteAsync(buffer.AsMemory(0, read), ct);
+                }
+                sha = Convert.ToHexStringLower(hash.GetHashAndReset());
+            }
+            if (size == 0) throw HubException.Validation("Il file è vuoto.");
+        }
+        catch
+        {
+            TryDelete(path, logger);
+            throw;
+        }
+        return new StoredFile(storage, size, sha, ImageType(head.AsSpan(0, headLength)));
+    }
+
+    /// <summary>The open file of a clean attachment; pending, infected or failed checks are refused.</summary>
+    internal static AttachmentContent OpenChecked(string folder, string storagePath, AttachmentScanStatus status, string fileName, long size, string? imageType)
+    {
+        switch (status)
         {
             case AttachmentScanStatus.Pending: throw HubException.Conflict("Il controllo antivirus del file è ancora in corso: riprova tra poco.");
             case AttachmentScanStatus.Infected: throw HubException.Gone("Il file è stato bloccato dall'antivirus.");
             case AttachmentScanStatus.Failed: throw HubException.Gone("Il controllo antivirus del file non è riuscito: il file resta bloccato.");
         }
-        var path = Path.Combine(Folder, attachment.StoragePath);
+        var path = Path.Combine(folder, storagePath);
         if (!File.Exists(path)) throw HubException.Gone("Il file non è più disponibile.");
-        return new AttachmentContent(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true),
-            attachment.FileName, attachment.SizeBytes, attachment.ImageType);
+        return new AttachmentContent(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true), fileName, size, imageType);
     }
+
+    internal AttachmentContent Open(SupportAttachment attachment) =>
+        OpenChecked(Folder, attachment.StoragePath, attachment.ScanStatus, attachment.FileName, attachment.SizeBytes, attachment.ImageType);
 
     /// <summary>The customer's file name, kept for the download, without folders or control characters.</summary>
     internal static string CleanFileName(string? fileName)
@@ -201,7 +217,7 @@ public sealed class AttachmentService(HubDbContext db, IAttachmentScanner scanne
         _ => null,
     };
 
-    private void TryDelete(string path)
+    internal static void TryDelete(string path, ILogger logger)
     {
         try { File.Delete(path); }
         catch (IOException e) { logger.LogWarning(e, "File allegato non eliminato."); }

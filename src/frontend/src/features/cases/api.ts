@@ -143,6 +143,7 @@ export const sourceLabels: Record<CaseSummary['source'], string> = {
 export const eventLabels: Record<string, string> = {
   Created: 'Creata', StageChanged: 'Cambio fase', Reassigned: 'Riassegnata', ResponsibleChanged: 'Responsabile', ServiceChanged: 'Servizio',
   PlatformEvent: 'Evento Piattaforma', Linked: 'Ticket collegato', Unlinked: 'Ticket scollegato',
+  AttachmentAdded: 'Allegato aggiunto', AttachmentRemoved: 'Allegato eliminato',
 }
 
 export const platformEventLabels: Record<string, string> = {

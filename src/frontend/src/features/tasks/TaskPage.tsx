@@ -9,6 +9,7 @@ import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { formatDateTime, useMicroTeams, useStaff } from '@/features/admin/api'
 import { useCan } from '@/features/auth/useCurrentUser'
+import { WorkAttachments } from './WorkAttachments'
 import { apiDelete, apiPatch, apiPost, errorMessage } from '@/lib/api'
 import { textareaClass } from './NewTaskDialog'
 import { type TaskDetail, type TaskStatus, statusLabels, useTask, useTaskComments, useTaskMutation } from './api'
@@ -53,6 +54,7 @@ function TaskView({ detail }: { detail: TaskDetail }) {
               onBlur={() => description !== (detail.description ?? '') && update.mutate(description.trim() ? { description } : { clearDescription: true })} />
           </div>
           <Checklist detail={detail} canWrite={canWrite} />
+          <WorkAttachments owner="tasks" ownerId={t.id} canWrite={canWrite} variant="section" />
           <Comments taskId={t.id} canWrite={canWrite} />
         </div>
         <aside className="flex flex-col gap-4 px-5 py-5 text-sm">

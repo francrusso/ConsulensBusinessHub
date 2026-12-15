@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import {
   RiArrowLeftLine, RiCheckLine, RiCloseLine, RiLink, RiErrorWarningLine, RiFileTextLine, RiNotification3Line, RiSendPlane2Line, RiSettings3Line, RiTimerLine,
-  RiUserReceived2Line, RiMailAddLine, RiMailCheckLine, RiMailLine,
+  RiUserReceived2Line, RiMailAddLine, RiMailCheckLine, RiMailLine, RiTaskLine, RiAddLine,
 } from '@remixicon/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
@@ -15,7 +15,9 @@ import { Label } from '@/components/ui/label'
 import { FormError } from '@/features/admin/FormError'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { formatDateTime, useStaff } from '@/features/admin/api'
-import { useCurrentUser } from '@/features/auth/useCurrentUser'
+import { useCan, useCurrentUser } from '@/features/auth/useCurrentUser'
+import { NewTaskDialog } from '@/features/tasks/NewTaskDialog'
+import { formatDue, statusLabels as taskStatusLabels, useTasks } from '@/features/tasks/api'
 import { MentionPicker } from '@/features/customers/Timeline'
 import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiUpload, errorMessage } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -282,6 +284,7 @@ function ConversationPanel({ id, typingName, onTyping }: { id: number; typingNam
           {c.rating && <span className="text-muted-foreground">Voto del cliente: {c.rating}/5{detail.data.ratingComment && ` — “${detail.data.ratingComment}”`}</span>}
         </div>
         <LinksRow detail={detail.data} canLink={!!me && (me.isSuperAdmin || me.permissions.includes('customers.taxProfile'))} onChanged={refresh} />
+        <TicketTasksRow conversationId={c.id} subject={c.subject} closed={closed} />
         {!closed && (
           <div className="flex flex-wrap items-center gap-2">
             {!mine && (
@@ -318,6 +321,38 @@ function ConversationPanel({ id, typingName, onTyping }: { id: number; typingNam
       </ol>
       <Composer conversationId={c.id} closed={closed} onTyping={onTyping} />
     </section>
+  )
+}
+
+/**
+ * Tasks opened from this ticket (REQ-SUP-006, D-034): only when there is work with a deadline. The task inherits the ticket's
+ * customer; the row lists the open and done ones so the operator sees what is already planned.
+ */
+function TicketTasksRow({ conversationId, subject, closed }: { conversationId: number; subject: string | null; closed: boolean }) {
+  const canRead = useCan('tasks.read')
+  const canWrite = useCan('tasks.write')
+  const [open, setOpen] = useState(false)
+  const tasks = useTasks({ assignee: 'anyone', status: 'all', conversationId })
+  if (!canRead) return null
+  const items = tasks.data?.items ?? []
+  if (items.length === 0 && (!canWrite || closed)) return null
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-[13px]">
+      <span className="text-muted-foreground">Attività:</span>
+      {tasks.isPending && <span className="text-muted-foreground">…</span>}
+      {!tasks.isPending && items.length === 0 && <span className="text-muted-foreground">nessuna</span>}
+      {items.map((t) => (
+        <Link key={t.id} to={`/attivita/${t.id}`} title={`${taskStatusLabels[t.status]}${t.dueDate ? ` · ${formatDue(t)}` : ''}`}
+          className={cn('inline-flex items-center gap-1 rounded-full border py-0.5 px-2.5 hover:bg-muted',
+            t.status === 'Done' ? 'text-muted-foreground line-through' : t.overdue ? 'border-[#f3b4b4] text-[#b42318]' : 'text-title')}>
+          <RiTaskLine size={14} aria-hidden /> {t.title}
+        </Link>
+      ))}
+      {canWrite && !closed && (
+        <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setOpen(true)}><RiAddLine aria-hidden /> Crea attività</Button>
+      )}
+      {open && <NewTaskDialog conversationId={conversationId} defaultTitle={subject ?? ''} onClose={() => setOpen(false)} />}
+    </div>
   )
 }
 
