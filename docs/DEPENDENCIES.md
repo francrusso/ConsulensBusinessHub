@@ -14,6 +14,7 @@
 | Microsoft.Extensions.Hosting.WindowsServices | 10.0.15 | MIT | Worker come servizio Windows |
 | Microsoft.AspNetCore.Authentication.OpenIdConnect | 10.0.15 | MIT | Login con Google Workspace |
 | Microsoft.Extensions.Options.ConfigurationExtensions | 10.0.15 | MIT | Lettura della configurazione |
+| Microsoft.Bcl.Cryptography | 10.0.16 | MIT | Solo per forzare la versione corretta (avviso GHSA-jhxf-6qff-p2jg, CVE-2026-128145): arriva da IdentityModel del login Google |
 | MimeKit.Core | 5.1.0 | MIT | Lettura e composizione delle email dei ticket (D-113) |
 | Microsoft.AspNetCore.DataProtection.Extensions | 10.0.15 | MIT | Chiavi condivise da API e Worker per cifrare i token delle caselle (D-113) |
 | dotnet-ef (strumento) | 10.0.15 | MIT | Migrazioni (solo sviluppo) |

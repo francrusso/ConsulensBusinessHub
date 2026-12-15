@@ -5,6 +5,7 @@ Guida pratica per avviare e modificare il Business Hub sul proprio computer.
 ## Requisiti
 - **.NET SDK 10** (la versione è fissata in `global.json`).
 - **Node.js 24** con npm.
+- **Sul server (.21)**: ASP.NET Core Runtime / Hosting Bundle **10.0.16 o successivo**. Le 10.0.0–10.0.15 hanno una vulnerabilità di negazione del servizio (CVE-2026-128145): l'aggiornamento del pacchetto nel progetto non basta, va aggiornato anche il runtime installato.
 - Per il database: SQL Server raggiungibile (vedi "Database"). Non serve per avviare lo scheletro.
 
 ## Struttura del repository
