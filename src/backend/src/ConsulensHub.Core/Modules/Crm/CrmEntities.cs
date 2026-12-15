@@ -80,6 +80,21 @@ public sealed class CrmContact : IVersioned
         Touch(now);
     }
 
+    /// <summary>A contact read from the ActiveCampaign export (D-124): its AC id, and when it was created there.</summary>
+    internal void ImportedFromAc(long acContactId, DateTimeOffset? createdAt)
+    {
+        AcContactId = acContactId;
+        if (createdAt is { } at && at < CreatedAt) CreatedAt = at;
+    }
+
+    /// <summary>Unsubscribed from an ActiveCampaign list: no marketing email from the Hub either.</summary>
+    internal void UnsubscribedInAc(DateTimeOffset at)
+    {
+        MarketingConsent = false;
+        UnsubscribedAt ??= at;
+        Version++;
+    }
+
     internal void LinkCustomer(int? customerId, DateTimeOffset now)
     {
         if (CustomerId == customerId) return;
@@ -228,15 +243,18 @@ public sealed class Opportunity : IVersioned
         Version++;
     }
 
-    internal void Imported(long acDealId, OpportunityStage stage, DateTimeOffset openedAt, DateTimeOffset? closedAt, LostReason? reason)
+    /// <summary>A deal of ActiveCampaign (D-124) with its own dates: stage entered and last activity as in AC.</summary>
+    internal void Imported(long acDealId, OpportunityStage stage, DateTimeOffset openedAt, DateTimeOffset stageEnteredAt, DateTimeOffset lastActivityAt,
+        DateTimeOffset? closedAt, LostReason? reason, string? lostNote)
     {
         AcDealId = acDealId;
         Stage = stage;
         OpenedAt = openedAt;
-        StageEnteredAt = closedAt ?? openedAt;
-        LastActivityAt = closedAt ?? openedAt;
+        StageEnteredAt = stageEnteredAt;
+        LastActivityAt = lastActivityAt;
         ClosedAt = closedAt;
         LostReason = reason;
+        LostNote = CrmContact.Clean(lostNote, MaxNoteLength);
     }
 
     private static decimal? ValidateValue(decimal? value) => value switch
@@ -307,9 +325,9 @@ public sealed class CrmNote : IVersioned
         ContactId = contactId, OpportunityId = opportunityId, AuthorStaffUserId = authorId, Body = Validate(body), Source = source, CreatedAt = now,
     };
 
-    internal static CrmNote Imported(long contactId, long? opportunityId, long acNoteId, string body, DateTimeOffset createdAt)
+    internal static CrmNote Imported(long contactId, long? opportunityId, long acNoteId, Guid? authorId, string body, DateTimeOffset createdAt)
     {
-        var n = Create(contactId, opportunityId, null, body.Length > MaxBodyLength ? body[..MaxBodyLength] : body, CrmNoteSource.ActiveCampaign, createdAt);
+        var n = Create(contactId, opportunityId, authorId, body.Length > MaxBodyLength ? body[..MaxBodyLength] : body, CrmNoteSource.ActiveCampaign, createdAt);
         n.AcNoteId = acNoteId;
         return n;
     }

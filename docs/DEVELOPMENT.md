@@ -199,6 +199,21 @@ coda (`PlatformSyncOutbox`) il messaggio per la Piattaforma, inviato dal Worker 
 - Commerciali del turno (D-064): pagina **Amministrazione › Commerciali** (Super Amministratore). Senza commerciali i nuovi lead restano senza assegnazione.
 - Inattività (D-066): avviso dopo 30 giorni, chiusura come persa dopo 90; valori in `AppSettings` (`Crm:Inactivity:WarnDays`, `Crm:Inactivity:CloseDays`). Il Worker controlla ogni ora, collega i contatti al cliente con la stessa email e cancella gli invii del modulo più vecchi di 90 giorni.
 - Modulo pubblico del sito (`POST /api/public/v1/leads`): si accende impostando `Modules:Crm:IpHashSalt` (segreto lungo e casuale, mai nel repository) e `Modules:Crm:LeadFormAllowedOrigins` (es. `https://www.consulens.it`). Come il widget, è l'unica parte del Hub da esporre su Internet oltre a `/api/support/v1/widget` (D-002).
+- Migrazione da ActiveCampaign (D-124): i contatti dall'export CSV del sito AC; il resto con `tools/ac_export.py` (solo libreria standard di Python, sola lettura). Si lancia sul proprio computer con la chiave in variabili d'ambiente, mai nel repository:
+  ```bash
+  export AC_API_URL="https://<account>.api-us1.com"
+  export AC_API_TOKEN="<chiave da Impostazioni › Sviluppatore>"
+  python3 tools/ac_export.py ~/ac-export --check
+  python3 tools/ac_export.py ~/ac-export
+  unset AC_API_TOKEN
+  ```
+  Scrive un file JSON Lines per risorsa (utenti, pipeline, fasi, offerte di ogni stato, campi delle offerte, note, liste, iscrizioni); se si interrompe, rilanciandolo salta i file già completi. La cartella resta fuori dal repository e si cancella dopo l'import.
+- Import nel Hub (sul server, con la configurazione del Worker; prima la prova):
+  ```bash
+  ConsulensHub.Worker ac-import <cartella di ac_export.py> <ContattiAC.csv> --dry-run
+  ConsulensHub.Worker ac-import <cartella di ac_export.py> <ContattiAC.csv>
+  ```
+  Regole in D-124. Rilanciandolo aggiunge solo ciò che manca e apre le attivazioni dei clienti trovati nel frattempo. Configurazione `Modules:Crm:AcImport`: `AccountTimeZone` (fuso delle date del CSV, `America/Chicago`), `ConsentColumns` (colonne del CSV che valgono come consenso marketing: **vuoto** finché il titolare del trattamento non decide), `StaleDays` (90). I disiscritti dalle liste AC non ricevono email di marketing.
 
 ## Regole di lavoro
 - Prima di scrivere codice di un modulo: requisiti approvati in `docs/DECISIONS.md` (Fase 1: D-080).

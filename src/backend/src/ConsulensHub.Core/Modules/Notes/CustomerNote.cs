@@ -34,6 +34,13 @@ public sealed class CustomerNote : IVersioned
     internal static CustomerNote Create(int customerId, Guid authorId, string body, DateTimeOffset now) =>
         new() { CustomerId = customerId, AuthorStaffUserId = authorId, Body = Validate(body), Source = NoteSource.Hub, CreatedAt = now };
 
+    /// <summary>A note imported from ActiveCampaign (D-124): ExternalId "ac-note:{id}" makes the import idempotent.</summary>
+    internal static CustomerNote Imported(int customerId, Guid? authorId, string externalId, string body, DateTimeOffset createdAt) => new()
+    {
+        CustomerId = customerId, AuthorStaffUserId = authorId, Body = Validate(body.Length > MaxBodyLength ? body[..MaxBodyLength] : body),
+        Source = NoteSource.ActiveCampaign, ExternalId = externalId, CreatedAt = createdAt,
+    };
+
     public object AuditView() => new { CustomerId, Body, Mentions = _mentions.Select(m => m.StaffUserId).Order().ToList(), DeletedAt };
 
     internal void Edit(string body, DateTimeOffset now)

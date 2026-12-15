@@ -85,6 +85,7 @@ public static class ServiceCollectionExtensions
         AddWithDatabase<WidgetService>(services);
         AddWithDatabase<SupportLinkReader>(services);
         services.AddOptions<Modules.Crm.CrmOptions>().Bind(configuration.GetSection(Modules.Crm.CrmOptions.SectionName));
+        services.AddOptions<Modules.Crm.Import.AcImportOptions>().Bind(configuration.GetSection(Modules.Crm.Import.AcImportOptions.SectionName));
         services.AddOptions<Modules.Support.Import.TidioImportOptions>().Bind(configuration.GetSection(Modules.Support.Import.TidioImportOptions.SectionName));
         services.TryAddSingleton<Modules.Support.Import.ITidioFileSource, Modules.Support.Import.HttpTidioFileSource>();
         AddWithDatabase<Modules.Support.Import.TidioImportService>(services);
@@ -96,6 +97,7 @@ public static class ServiceCollectionExtensions
         AddWithPlatform<Modules.Tasks.WorkTaskService>(services);
         AddWithPlatform<Modules.Crm.CrmService>(services);
         AddWithPlatform<Modules.Crm.LeadFormService>(services);
+        AddWithPlatform<Modules.Crm.Import.AcImportService>(services);
 
         return services;
     }

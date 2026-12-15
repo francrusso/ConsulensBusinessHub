@@ -208,11 +208,30 @@ public sealed class CaseService(HubDbContext db, PlatformDbContext platform, Aud
         return c.Id;
     }
 
+    /// <summary>
+    /// A case imported from ActiveCampaign (D-124) at the stage it had there, with its dates. Idempotent by SourceKey and, for the tax return,
+    /// by customer and year. Nothing is sent to the Platform: the history is not news. Returns the case id and whether it is new.
+    /// </summary>
+    public async Task<(long Id, bool Created)> ImportAsync(Guid typeId, Guid stageId, string serviceName, int customerId, int? taxYear, CaseSource source,
+        string sourceKey, DateTimeOffset openedAt, DateTimeOffset stageEnteredAt, CancellationToken ct)
+    {
+        var existing = await db.Set<Case>().Where(c => c.SourceKey == sourceKey
+                || (taxYear != null && c.CustomerId == customerId && c.CaseTypeId == typeId && c.TaxYear == taxYear))
+            .Select(c => (long?)c.Id).FirstOrDefaultAsync(ct);
+        if (existing is { } id) return (id, false);
+        var type = await RequireTypeAsync(typeId, ct);
+        var c = await OpenAsync(type, serviceName, customerId, taxYear, source, sourceKey, null, null, null, ct, stageId, enqueue: false);
+        c.Backdate(openedAt, stageEnteredAt);
+        if (!await SaveCreationAsync(() => db.Set<Case>().AnyAsync(x => x.SourceKey == sourceKey, ct), ct, null))
+            return (await db.Set<Case>().Where(x => x.SourceKey == sourceKey).Select(x => x.Id).SingleAsync(ct), false);
+        return (c.Id, true);
+    }
+
     /// <summary>The tax year of a campaign: the return filed in 2027 is about 2026.</summary>
     public int DefaultTaxYear() => clock.GetUtcNow().Year - 1;
 
     private async Task<Case> OpenAsync(CaseType type, string serviceName, int customerId, int? taxYear, CaseSource source, string? sourceKey,
-        int? orderId, int? orderLineId, Guid? createdBy, CancellationToken ct, Guid? stageId = null)
+        int? orderId, int? orderLineId, Guid? createdBy, CancellationToken ct, Guid? stageId = null, bool enqueue = true)
     {
         var stages = await db.Set<CaseStage>().Where(s => s.CaseTypeId == type.Id && s.IsActive).OrderBy(s => s.SortOrder).ToListAsync(ct);
         if (stages.Count == 0) throw HubException.Validation("Il tipo di pratica non ha fasi attive.");
@@ -229,7 +248,7 @@ public sealed class CaseService(HubDbContext db, PlatformDbContext platform, Aud
             db.Set<CaseEvent>().Add(CaseEvent.For(c, CaseEventKind.StageChanged, first.Name, stage.Name, null, null, now));
         }
         audit.Record(createdBy, "case.created", EntityType, $"{type.Code}:{customerId}:{sourceKey ?? taxYear?.ToString() ?? "manual"}", after: c.AuditView());
-        EnqueueStatus(type, c, stageId is { } s2 ? stages.Single(x => x.Id == s2) : first, stages);
+        if (enqueue) EnqueueStatus(type, c, stageId is { } s2 ? stages.Single(x => x.Id == s2) : first, stages);
         return c;
     }
 

@@ -378,7 +378,8 @@ public sealed class CrmService(HubDbContext db, PlatformDbContext platform, Audi
         // Sales won before the person became a customer: now the activation can start (REQ-ATV-002).
         var waiting = await (from o in db.Set<Opportunity>()
                              join c in db.Set<CrmContact>() on o.ContactId equals c.Id
-                             where o.Stage == OpportunityStage.Won && o.ActivationCaseId == null && c.CustomerId != null
+                             // Imported sales get their activation from the import itself, at the stage they had in AC (D-124).
+                             where o.Stage == OpportunityStage.Won && o.ActivationCaseId == null && c.CustomerId != null && o.AcDealId == null
                              select o).Take(200).ToListAsync(ct);
         foreach (var o in waiting) await OpenActivationAsync(null, o, ct);
         return changed;

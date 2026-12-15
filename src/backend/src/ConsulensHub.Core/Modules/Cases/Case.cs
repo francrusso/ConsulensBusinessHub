@@ -68,6 +68,15 @@ public sealed class Case : IVersioned
         Version++;
     }
 
+    /// <summary>A case imported from ActiveCampaign keeps the dates it had there (D-124).</summary>
+    internal void Backdate(DateTimeOffset openedAt, DateTimeOffset stageEnteredAt)
+    {
+        OpenedAt = openedAt;
+        StageEnteredAt = stageEnteredAt < openedAt ? openedAt : stageEnteredAt;
+        if (StartedAt is not null) StartedAt = StageEnteredAt;
+        if (ClosedAt is not null) ClosedAt = StageEnteredAt;
+    }
+
     internal void SetService(string serviceName)
     {
         ServiceName = ValidateService(serviceName);
@@ -145,6 +154,7 @@ public sealed class CaseNote : IVersioned
     public Guid? AuthorStaffUserId { get; private set; }
     public string Body { get; private set; } = "";
     public CaseNoteSource Source { get; private set; }
+    public long? AcNoteId { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? EditedAt { get; private set; }
     public DateTimeOffset? DeletedAt { get; private set; }
@@ -155,6 +165,13 @@ public sealed class CaseNote : IVersioned
 
     internal static CaseNote Create(long caseId, Guid authorId, string body, DateTimeOffset now) =>
         new() { CaseId = caseId, AuthorStaffUserId = authorId, Body = Validate(body), Source = CaseNoteSource.Hub, CreatedAt = now };
+
+    /// <summary>A note of an ActiveCampaign deal imported as a case (D-124); AcNoteId makes the import idempotent.</summary>
+    internal static CaseNote Imported(long caseId, Guid? authorId, long acNoteId, string body, DateTimeOffset createdAt) => new()
+    {
+        CaseId = caseId, AuthorStaffUserId = authorId, Body = Validate(body.Length > MaxBodyLength ? body[..MaxBodyLength] : body),
+        Source = CaseNoteSource.ActiveCampaign, AcNoteId = acNoteId, CreatedAt = createdAt,
+    };
 
     public object AuditView() => new { CaseId, Body, Mentions = _mentions.Select(m => m.StaffUserId).Order().ToList(), DeletedAt };
 
@@ -281,6 +298,7 @@ internal sealed class CaseModel :
         builder.Property(x => x.Source).HasConversion<string>().HasMaxLength(20);
         builder.Property(x => x.Version).IsConcurrencyToken();
         builder.HasIndex(x => new { x.CaseId, x.CreatedAt });
+        builder.HasIndex(x => x.AcNoteId).IsUnique().HasFilter("[AcNoteId] IS NOT NULL");
         builder.HasOne<Case>().WithMany().HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<StaffUser>().WithMany().HasForeignKey(x => x.AuthorStaffUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasMany(x => x.Mentions).WithOne().HasForeignKey(m => m.NoteId);

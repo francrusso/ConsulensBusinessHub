@@ -359,6 +359,9 @@ namespace ConsulensHub.Core.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<long?>("AcNoteId")
+                        .HasColumnType("bigint");
+
                     b.Property<Guid?>("AuthorStaffUserId")
                         .HasColumnType("uniqueidentifier");
 
@@ -389,6 +392,10 @@ namespace ConsulensHub.Core.Persistence.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("AcNoteId")
+                        .IsUnique()
+                        .HasFilter("[AcNoteId] IS NOT NULL");
 
                     b.HasIndex("AuthorStaffUserId");
 
