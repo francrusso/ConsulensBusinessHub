@@ -99,6 +99,7 @@ function Sidebar({ user, onNavigate, onLogout, loggingOut, onSearch }: {
   user: CurrentUser; onNavigate?: () => void; onLogout: () => void; loggingOut: boolean; onSearch: () => void
 }) {
   const canReadAudit = user.isSuperAdmin || user.permissions.includes('audit.read')
+  const canSell = user.isSuperAdmin || user.permissions.includes('crm.read')
   return (
     <div className="flex h-full flex-col bg-[#f0f7ff]">
       <div className="flex items-center gap-3 px-5 pt-5 pb-4">
@@ -118,6 +119,7 @@ function Sidebar({ user, onNavigate, onLogout, loggingOut, onSearch }: {
         <Section title="CRM">
           <NavItem to="/dashboard" icon={RiDashboardLine} onNavigate={onNavigate}>Dashboard</NavItem>
           <NavItem to="/clienti" icon={RiTeamLine} onNavigate={onNavigate}>Clienti</NavItem>
+          {canSell && <NavItem to="/vendite" icon={RiFilter3Line} onNavigate={onNavigate}>Vendite</NavItem>}
           {user.modules.support && <NavItem to="/assistenza" icon={RiChat3Line} onNavigate={onNavigate}>Assistenza</NavItem>}
         </Section>
         <Section title="Operatività">
@@ -129,7 +131,6 @@ function Sidebar({ user, onNavigate, onLogout, loggingOut, onSearch }: {
         </Section>
         <Section title="Prossime fasi" defaultOpen={false}>
           {!user.modules.support && <LaterItem icon={RiChat3Line} label="Assistenza" phase={2} />}
-          <LaterItem icon={RiFilter3Line} label="CRM e pipeline" phase={4} />
           <LaterItem icon={RiFlowChart} label="Automazioni" phase={4} />
           <LaterItem icon={RiTaskLine} label="Progetti" phase={5} />
           <LaterItem icon={RiMailLine} label="Email" phase={6} />
@@ -141,6 +142,7 @@ function Sidebar({ user, onNavigate, onLogout, loggingOut, onSearch }: {
           <NavItem to="/amministrazione/ruoli" icon={RiShieldUserLine} onNavigate={onNavigate}>Ruoli e permessi</NavItem>
           {user.modules.support && <NavItem to="/amministrazione/assistenza" icon={RiChatSettingsLine} onNavigate={onNavigate}>Assistenza</NavItem>}
           {user.isSuperAdmin && <NavItem to="/amministrazione/pratiche" icon={RiFolderSettingsLine} onNavigate={onNavigate}>Pratiche</NavItem>}
+          {user.isSuperAdmin && <NavItem to="/amministrazione/commerciali" icon={RiUserStarLine} onNavigate={onNavigate}>Commerciali</NavItem>}
           {canReadAudit && <NavItem to="/amministrazione/registro" icon={RiHistoryLine} onNavigate={onNavigate}>Registro modifiche</NavItem>}
         </Section>
       </nav>

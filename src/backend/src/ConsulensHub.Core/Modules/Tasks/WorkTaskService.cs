@@ -15,7 +15,7 @@ public sealed record TaskPerson(Guid StaffUserId, string Name);
 
 public sealed record TaskSummary(long Id, string Title, WorkTaskStatus Status, DateOnly? DueDate, TimeOnly? DueTime, TaskPerson? Assignee,
     MicroTeamRefView? AssigneeMicroTeam, CustomerRefView? Customer, long? CaseId, string? CaseNumber, long? ConversationId, int ChecklistDone,
-    int ChecklistTotal, bool Overdue, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt, int Version);
+    int ChecklistTotal, bool Overdue, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt, int Version, long? OpportunityId = null);
 
 public sealed record ChecklistItemView(Guid Id, string Text, bool IsDone, int SortOrder, DateTimeOffset? DoneAt);
 
@@ -33,10 +33,10 @@ public enum TaskAssigneeFilter { MeAndMyMicroTeams, Me, MyMicroTeams, Person, An
 
 public sealed record TaskQuery(TaskAssigneeFilter Assignee = TaskAssigneeFilter.MeAndMyMicroTeams, Guid? PersonId = null, Guid? MicroTeamId = null,
     int? CustomerId = null, long? CaseId = null, long? ConversationId = null, IReadOnlySet<WorkTaskStatus>? Statuses = null, DateOnly? DueFrom = null,
-    DateOnly? DueTo = null);
+    DateOnly? DueTo = null, long? OpportunityId = null);
 
 public sealed record NewTask(string Title, string? Description, DateOnly? DueDate, TimeOnly? DueTime, Guid? AssigneeStaffUserId, Guid? AssigneeMicroTeamId,
-    int? CustomerId, long? CaseId, long? ConversationId, IReadOnlyList<string>? Checklist);
+    int? CustomerId, long? CaseId, long? ConversationId, IReadOnlyList<string>? Checklist, long? OpportunityId = null);
 
 public sealed record TaskChange(string? Title, string? Description, bool ClearDescription, DateOnly? DueDate, TimeOnly? DueTime, bool ClearDue,
     Guid? AssigneeStaffUserId, Guid? AssigneeMicroTeamId, bool ChangeAssignee, int? CustomerId, bool ClearCustomer, WorkTaskStatus? Status);
@@ -69,6 +69,7 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
         if (f.CustomerId is { } customer) q = q.Where(t => t.CustomerId == customer);
         if (f.CaseId is { } caseId) q = q.Where(t => t.CaseId == caseId);
         if (f.ConversationId is { } conversation) q = q.Where(t => t.ConversationId == conversation);
+        if (f.OpportunityId is { } opportunity) q = q.Where(t => t.OpportunityId == opportunity);
         var statuses = f.Statuses is { Count: > 0 } s ? s : new HashSet<WorkTaskStatus> { WorkTaskStatus.Todo, WorkTaskStatus.InProgress };
         q = q.Where(t => statuses.Contains(t.Status));
         if (f.DueFrom is { } from) q = q.Where(t => t.DueDate >= from);
@@ -90,11 +91,15 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
 
     public async Task<TaskDetail> CreateAsync(Guid me, NewTask input, CancellationToken ct)
     {
+        if (input.OpportunityId is not null && (input.CaseId is not null || input.ConversationId is not null || input.CustomerId is not null))
+            throw HubException.Validation("Un'attività di vendita non si collega anche a cliente, pratica o ticket.");
+        if (input.OpportunityId is { } oppId && !await db.Set<Crm.Opportunity>().AnyAsync(o => o.Id == oppId, ct))
+            throw HubException.Validation("L'opportunità non esiste.");
         var customerId = await ResolveCustomerAsync(input.CustomerId, input.CaseId, input.ConversationId, ct);
         await ValidateAssigneeAsync(input.AssigneeStaffUserId, input.AssigneeMicroTeamId, ct);
         var now = clock.GetUtcNow();
         var task = WorkTask.Create(input.Title, input.Description, input.DueDate, input.DueTime, input.AssigneeStaffUserId, input.AssigneeMicroTeamId,
-            customerId, input.CaseId, input.ConversationId, me, now);
+            customerId, input.CaseId, input.ConversationId, me, now, input.OpportunityId);
         foreach (var text in input.Checklist ?? []) task.AddItem(text);
         db.Set<WorkTask>().Add(task);
         audit.Record(me, "task.created", EntityType, $"{me}:{now.UtcTicks}", after: task.AuditView());
@@ -128,7 +133,14 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
             if (change.CustomerId is { } c) await RequireCustomerAsync(c, ct);
             task.SetCustomer(change.ClearCustomer ? null : change.CustomerId);
         }
-        if (change.Status is { } status) task.SetStatus(status, me, clock.GetUtcNow());
+        if (change.Status is { } status)
+        {
+            task.SetStatus(status, me, clock.GetUtcNow());
+            // A completed sales task is activity on the lead (D-066).
+            if (status == WorkTaskStatus.Done && task.OpportunityId is { } oid
+                && await db.Set<Crm.Opportunity>().SingleOrDefaultAsync(o => o.Id == oid, ct) is { } opportunity)
+                opportunity.Touched(clock.GetUtcNow());
+        }
         audit.Record(me, "task.updated", EntityType, task.Id, before, task.AuditView());
         if ((task.AssigneeStaffUserId, task.AssigneeMicroTeamId) != previousAssignee) await NotifyAssignedAsync(me, task, ct);
         await db.SaveChangesAsync(ct);
@@ -387,7 +399,7 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
             return new TaskSummary(t.Id, t.Title, t.Status, t.DueDate, t.DueTime, t.AssigneeStaffUserId is { } a ? people.GetValueOrDefault(a) : null,
                 t.AssigneeMicroTeamId is { } m ? new MicroTeamRefView(m, teams.GetValueOrDefault(m, "—")) : null, customer, t.CaseId,
                 t.CaseId is { } caseId ? $"{Case.NumberPrefix}{caseId}" : null, t.ConversationId, t.Checklist.Count(i => i.IsDone), t.Checklist.Count,
-                t.Status != WorkTaskStatus.Done && t.DueDate is { } due && due < today, t.CreatedAt, t.CompletedAt, t.Version);
+                t.Status != WorkTaskStatus.Done && t.DueDate is { } due && due < today, t.CreatedAt, t.CompletedAt, t.Version, t.OpportunityId);
         }).ToList();
     }
 

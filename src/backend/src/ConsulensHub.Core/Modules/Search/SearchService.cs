@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using ConsulensHub.Core.Common;
 using ConsulensHub.Core.Modules.Cases;
+using ConsulensHub.Core.Modules.Crm;
 using ConsulensHub.Core.Modules.Customers;
 using ConsulensHub.Core.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -24,10 +25,16 @@ public sealed class SearchService(HubDbContext db, TimeProvider clock)
 {
     public const string CustomerType = "customer";
     public const string PracticeType = "practice";
-    private static readonly Dictionary<string, string> Labels = new() { [CustomerType] = "Clienti", [PracticeType] = "Pratiche" };
+    public const string OpportunityType = "opportunity";
+    private static readonly Dictionary<string, string> Labels = new()
+    {
+        [CustomerType] = "Clienti", [PracticeType] = "Pratiche", [OpportunityType] = "Opportunità",
+    };
 
     /// <param name="practices">Whether the person may see practices (`cases.read`): without it the type is left out, never refused.</param>
-    public async Task<SearchResult> SearchAsync(string? query, IReadOnlySet<string>? types, int limit, bool practices, CancellationToken ct)
+    /// <param name="opportunities">Whether the person may see sales (`crm.read`), same rule.</param>
+    public async Task<SearchResult> SearchAsync(string? query, IReadOnlySet<string>? types, int limit, bool practices, CancellationToken ct,
+        bool opportunities = false)
     {
         var terms = Normalize(query).Split(' ', StringSplitOptions.RemoveEmptyEntries).Distinct().Take(6).ToList();
         var updatedAt = await db.SearchIndex.MaxAsync(e => (DateTimeOffset?)e.UpdatedAt, ct);
@@ -39,12 +46,19 @@ public sealed class SearchService(HubDbContext db, TimeProvider clock)
             throw HubException.Validation($"Tipo di ricerca non valido. Disponibili: {string.Join(", ", Labels.Keys)}.");
 
         if (!practices) wanted.Remove(PracticeType);
+        if (!opportunities) wanted.Remove(OpportunityType);
         var groups = new List<SearchGroup>();
         foreach (var type in wanted)
         {
             if (type == PracticeType)
             {
                 var hits = await SearchPracticesAsync(terms, take, ct);
+                if (hits.Count > 0) groups.Add(new SearchGroup(type, Labels[type], hits));
+                continue;
+            }
+            if (type == OpportunityType)
+            {
+                var hits = await SearchOpportunitiesAsync(terms, take, ct);
                 if (hits.Count > 0) groups.Add(new SearchGroup(type, Labels[type], hits));
                 continue;
             }
@@ -85,6 +99,32 @@ public sealed class SearchService(HubDbContext db, TimeProvider clock)
             var subtitle = string.Join(" · ", new[] { r.Customer, typeNames.GetValueOrDefault(r.CaseTypeId), stageNames.GetValueOrDefault(r.StageId) }
                 .Where(x => !string.IsNullOrWhiteSpace(x)));
             return new SearchHit(PracticeType, id, Cut(title, 300)!, Cut(subtitle, 300), UrlOf(PracticeType, id));
+        }).ToList();
+    }
+
+    /// <summary>Opportunities (REQ-CRM-001) by number, email, name and phone of the contact; open ones first.</summary>
+    private async Task<IReadOnlyList<SearchHit>> SearchOpportunitiesAsync(IReadOnlyList<string> terms, int take, CancellationToken ct)
+    {
+        var q = from o in db.Set<Opportunity>().AsNoTracking()
+                join c in db.Set<CrmContact>().AsNoTracking() on o.ContactId equals c.Id
+                select new
+                {
+                    o.Id, o.Stage, o.ClosedAt, o.OpenedAt, c.Email, c.FirstName, c.LastName,
+                    Text = c.Email + " " + (c.FirstName ?? "").ToLower() + " " + (c.LastName ?? "").ToLower() + " " + (c.Phone ?? "") + " op-" + o.Id.ToString(),
+                };
+        foreach (var term in terms)
+        {
+            var t = term;
+            q = q.Where(x => x.Text.Contains(t));
+        }
+        var rows = await q.OrderBy(x => x.ClosedAt != null).ThenByDescending(x => x.OpenedAt).Take(take).ToListAsync(ct);
+        return rows.Select(r =>
+        {
+            var id = r.Id.ToString(CultureInfo.InvariantCulture);
+            var name = $"{r.FirstName} {r.LastName}".Trim();
+            var title = $"{Opportunity.NumberPrefix}{id} · {(name.Length > 0 ? name : r.Email)}";
+            var subtitle = string.Join(" · ", new[] { name.Length > 0 ? r.Email : null, CrmService.StageLabel(r.Stage) }.Where(x => x is not null));
+            return new SearchHit(OpportunityType, id, Cut(title, 300)!, Cut(subtitle, 300), UrlOf(OpportunityType, id));
         }).ToList();
     }
 
@@ -143,6 +183,7 @@ public sealed class SearchService(HubDbContext db, TimeProvider clock)
     {
         CustomerType => $"/clienti/{id}",
         PracticeType => $"/pratiche/{id}",
+        OpportunityType => $"/vendite/{id}",
         _ => "/",
     };
 

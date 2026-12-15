@@ -114,12 +114,54 @@ Criteri di accettazione (estratto):
 - Con `Modules:Support:Enabled=false` il widget non viene renderizzato e le API di assistenza rispondono 403/404.
 - Due operatori che rispondono contemporaneamente allo stesso ticket vedono l'avviso di risposta in corso dell'altro (caso limite brief §12).
 
-## CRM — Vendita e attivazione
+## Versione base delle Fasi 4–6 · APPROVATO (D-122)
+
+Obiettivo: ogni area del Hub funziona in una forma minima, così il personale lavora già nel Hub; le parti avanzate restano nelle fasi complete. Le fonti indicano cosa è già deciso; **PROPOSTA AI** = da confermare con l'approvazione.
+
+### CRM — Lead e vendita (base della Fase 4)
 
 | ID | Requisito | Fonte |
 |---|---|---|
-| REQ-CRM-001 | Opportunità di vendita: dal lead all'acquisto; l'acquisto chiude l'opportunità come vinta | D-053 |
-| REQ-CRM-002 | Regime fiscale come campo dell'opportunità; viste filtrate per regime | D-053 |
-| REQ-CRM-003 | Fonte del lead strutturata (canale, campagna, modulo); integrazione Meta Lead Ads e form del sito | D-050 |
-| REQ-CRM-004 | Processo di attivazione cliente: affidamento → cambio commercialista o apertura P.IVA → deleghe → operativo; stato cliente visibile in scheda | D-053 |
-| REQ-CRM-005 | Migrazione solo di pipeline e automazioni in uso; archivio esportato del resto | D-053 |
+| REQ-CRM-001 | **Opportunità di vendita** nel Hub: persona (nome, email, telefono), regime fiscale, fonte strutturata (canale, campagna, modulo), commerciale assegnato, fase, valore, note e cronologia. Fasi fisse: **Da contattare → In contatto → Vinta / Persa** (motivo della perdita obbligatorio) | D-053, D-051 · fasi: PROPOSTA AI |
+| REQ-CRM-002 | Pagina **Vendite**: bacheca per fasi ed elenco, filtri per regime, commerciale, fonte, "solo le mie"; dettaglio con cronologia, note, attività collegate (REQ-ATT) | D-053 |
+| REQ-CRM-003 | Ingresso dei lead: **creazione manuale** e **modulo del sito** (endpoint pubblico con protezione anti-spam e consenso marketing registrato). Meta Lead Ads: fase completa | D-050 · Meta rinviato: PROPOSTA AI |
+| REQ-CRM-004 | **Assegnazione a turno** tra i commerciali disponibili (attivi e non assenti), registrata in cronologia; riassegnazione manuale | D-064 |
+| REQ-CRM-005 | **Lead inattivi**: avviso al commerciale dopo 30 giorni senza attività, chiusura automatica "persa – nessuna risposta" dopo 90; soglie configurabili | D-066 |
+| REQ-CRM-006 | **Vinta**: a mano, oppure automaticamente quando la stessa email compra un abbonamento (ordine pagato, appena disponibile D-081); l'opportunità vinta si collega al cliente della Piattaforma | D-053, D-029 |
+| REQ-CRM-007 | Lead già cliente: se l'email corrisponde a un cliente della Piattaforma, l'opportunità lo mostra con il collegamento alla scheda | PROPOSTA AI |
+| REQ-CRM-008 | Migrazione **all'avvio in produzione**, da export fatti dall'utente: contatti AC (CSV, fatto il 2026-12-15) e **tutte le offerte** AC (CSV). Si importa tutto: offerte aperte delle pipeline per regime → opportunità aperte (quelle ferme da oltre 90 giorni chiuse come "persa – nessuna risposta", D-066); offerte chiuse → opportunità vinte/perse come storico; offerte di attivazione e servizi plus → pratiche (REQ-ATV-004, REQ-PRA-011). **Le note AC migrano sempre**: note delle offerte sull'opportunità o sulla pratica, note dei contatti sulla cronologia del cliente (REQ-CLI-004) o sull'opportunità. Non si importano i dati del documento d'identità, ID Stripe e indirizzi IP. Import idempotente con rapporto | D-053, D-066, D-121 · regole di import: PROPOSTA AI |
+| REQ-CRM-009 | Statistiche base: nuovi lead della settimana per fonte e commerciale, opportunità vinte e perse per commerciale | D-068, D-067 |
+
+### ATV — Attivazione cliente (base della Fase 4)
+
+| ID | Requisito | Fonte |
+|---|---|---|
+| REQ-ATV-001 | L'attivazione è un **tipo di pratica** "Attivazione cliente" (stesso motore della Fase 3) con fasi **Affidamento → Cambio commercialista o Apertura P.IVA → Deleghe → Operativo** (finale); assegnata al micro team del cliente | D-053 · uso del motore pratiche: PROPOSTA AI |
+| REQ-ATV-002 | Nasce quando un'opportunità diventa **vinta** con cliente collegato, oppure a mano | D-053 |
+| REQ-ATV-003 | La scheda cliente mostra lo **stato di attivazione** (fase attuale o "Operativo") | D-053 |
+| REQ-ATV-004 | Migrazione: i clienti oggi nelle fasi di attivazione delle pipeline per regime (non ancora operativi) diventano pratiche di attivazione nella fase corrispondente | D-053 · PROPOSTA AI |
+
+### PRJ — Progetti (base della Fase 5)
+
+| ID | Requisito | Fonte |
+|---|---|---|
+| REQ-PRJ-001 | **Spazi** (uno per team, più spazi condivisi) e **progetti** dentro gli spazi; membri dello spazio, accesso aperto a tutti come da D-024 | D-046, D-024 |
+| REQ-PRJ-002 | I progetti contengono **attività** (le stesse di REQ-ATT: assegnatario, scadenza, checklist, commenti, allegati); un'attività sta al massimo in un progetto | D-045 · PROPOSTA AI |
+| REQ-PRJ-003 | **Stati personalizzati** per progetto (default Da fare, In corso, Fatto) e viste **Elenco, Bacheca, Calendario** del progetto | D-044 |
+| REQ-PRJ-004 | Pagina **Progetti** con elenco per spazio, avanzamento (attività fatte / totali) e scadenza del progetto | PROPOSTA AI |
+| REQ-PRJ-005 | Fase completa (dopo la base): sotto-attività, Gantt, dipendenze, ricorrenze, campi personalizzati, tracciamento tempo, modelli, obiettivi, chat, automazioni, migrazione da ClickUp | D-044, D-045 |
+
+### EML — Email (base della Fase 6)
+
+| ID | Requisito | Fonte |
+|---|---|---|
+| REQ-EML-001 | **Email 1:1 dalla scheda cliente e dall'opportunità** con Gmail API e l'account dell'operatore; email e risposte nella cronologia | D-071 |
+| REQ-EML-002 | **Invio massivo con Brevo**: destinatari scelti con filtri (clienti per regime/stato abbonamento oppure lead), oggetto e testo con editor semplice (non ancora a blocchi), anteprima, **invio di prova obbligatorio**, invio con conferma | D-058, D-056, D-073 · editor semplice: PROPOSTA AI |
+| REQ-EML-003 | **Consensi**: le offerte ai lead partono solo a chi ha il consenso marketing e contengono il link di disiscrizione; gli avvisi di servizio ai clienti no | D-056 |
+| REQ-EML-004 | Esiti da Brevo (webhook): consegnata, aperta, click, rimbalzo, reclamo, disiscrizione; disiscritti e rimbalzi permanenti esclusi dagli invii successivi | D-058 |
+| REQ-EML-005 | Fino alla Fase 6 completa le **email automatiche** restano in ActiveCampaign (D-057); editor a blocchi e automazioni email: fase completa | D-057, D-073 |
+
+### Rinviato alle fasi complete
+
+Motore di automazioni con editor visuale (Elsa, D-070) e migrazione delle automazioni AC; Meta Lead Ads ed eventi di conversione Facebook; provvigioni (D-067, futuro); funzioni avanzate di progetto (REQ-PRJ-005); editor email a blocchi e automazioni email.
+

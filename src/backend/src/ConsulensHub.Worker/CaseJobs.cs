@@ -68,3 +68,44 @@ public sealed class CaseMonitor(IServiceScopeFactory scopes, ILogger<CaseMonitor
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 }
+
+/// <summary>
+/// Every hour: sales inactivity (D-066: warning at 30 days, lost after 90), contacts linked to the Platform customer with the same email
+/// (REQ-CRM-007), website form submissions removed after 90 days (SECURITY §13.3).
+/// </summary>
+public sealed class CrmMonitor(IServiceScopeFactory scopes, ILogger<CrmMonitor> logger) : BackgroundService
+{
+    public static readonly TimeSpan Interval = TimeSpan.FromHours(1);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(Interval);
+        do
+        {
+            try
+            {
+                using (var scope = scopes.CreateScope())
+                {
+                    if (scope.ServiceProvider.GetService<HubDbContext>() is null || scope.ServiceProvider.GetService<PlatformDbContext>() is null) return;
+                    var (warned, closed) = await scope.ServiceProvider.GetRequiredService<Core.Modules.Crm.CrmService>().ApplyInactivityAsync(stoppingToken);
+                    if (warned + closed > 0) logger.LogInformation("Sales inactivity: {Warned} warned, {Closed} closed as lost", warned, closed);
+                }
+                using (var scope = scopes.CreateScope())
+                {
+                    var linked = await scope.ServiceProvider.GetRequiredService<Core.Modules.Crm.CrmService>().MatchCustomersAsync(stoppingToken);
+                    if (linked > 0) logger.LogInformation("{Count} sales contacts linked to a customer", linked);
+                }
+                using (var scope = scopes.CreateScope())
+                {
+                    var purged = await scope.ServiceProvider.GetRequiredService<Core.Modules.Crm.LeadFormService>().PurgeAsync(stoppingToken);
+                    if (purged > 0) logger.LogInformation("Removed {Count} website form submissions older than 90 days", purged);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "Sales check failed; retrying in {Interval}", Interval);
+            }
+        }
+        while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+}

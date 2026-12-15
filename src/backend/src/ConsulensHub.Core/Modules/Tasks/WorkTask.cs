@@ -29,6 +29,8 @@ public sealed class WorkTask : IVersioned
     public int? CustomerId { get; private set; }
     public long? CaseId { get; private set; }
     public long? ConversationId { get; private set; }
+    /// <summary>Sale the task belongs to (B.13): its contact is not a customer yet, so no CustomerId comes with it.</summary>
+    public long? OpportunityId { get; private set; }
     public Guid CreatedByStaffUserId { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? CompletedAt { get; private set; }
@@ -40,9 +42,9 @@ public sealed class WorkTask : IVersioned
     private WorkTask() { }
 
     internal static WorkTask Create(string title, string? description, DateOnly? dueDate, TimeOnly? dueTime, Guid? assigneeStaffId, Guid? assigneeTeamId,
-        int? customerId, long? caseId, long? conversationId, Guid createdBy, DateTimeOffset now)
+        int? customerId, long? caseId, long? conversationId, Guid createdBy, DateTimeOffset now, long? opportunityId = null)
     {
-        var task = new WorkTask { CustomerId = customerId, CaseId = caseId, ConversationId = conversationId, CreatedByStaffUserId = createdBy, CreatedAt = now };
+        var task = new WorkTask { CustomerId = customerId, CaseId = caseId, ConversationId = conversationId, OpportunityId = opportunityId, CreatedByStaffUserId = createdBy, CreatedAt = now };
         task.SetFields(title, description, dueDate, dueTime);
         task.SetAssignee(assigneeStaffId, assigneeTeamId);
         task.Version = 1;
@@ -51,7 +53,7 @@ public sealed class WorkTask : IVersioned
 
     public object AuditView() => new
     {
-        Title, Description, Status, DueDate, DueTime, AssigneeStaffUserId, AssigneeMicroTeamId, CustomerId, CaseId, ConversationId, DeletedAt,
+        Title, Description, Status, DueDate, DueTime, AssigneeStaffUserId, AssigneeMicroTeamId, CustomerId, CaseId, ConversationId, OpportunityId, DeletedAt,
     };
 
     internal void SetFields(string title, string? description, DateOnly? dueDate, TimeOnly? dueTime)
@@ -226,12 +228,14 @@ internal sealed class WorkTaskModel :
         builder.HasIndex(x => new { x.AssigneeMicroTeamId, x.Status, x.DueDate });
         builder.HasIndex(x => x.CustomerId);
         builder.HasIndex(x => x.CaseId);
+        builder.HasIndex(x => x.OpportunityId);
         builder.HasIndex(x => x.ConversationId);
         builder.HasOne<StaffUser>().WithMany().HasForeignKey(x => x.AssigneeStaffUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<MicroTeam>().WithMany().HasForeignKey(x => x.AssigneeMicroTeamId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<StaffUser>().WithMany().HasForeignKey(x => x.CreatedByStaffUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<StaffUser>().WithMany().HasForeignKey(x => x.CompletedByStaffUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Cases.Case>().WithMany().HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Crm.Opportunity>().WithMany().HasForeignKey(x => x.OpportunityId).OnDelete(DeleteBehavior.Restrict);
         builder.HasMany(x => x.Checklist).WithOne().HasForeignKey(i => i.TaskId);
         builder.Navigation(x => x.Checklist).HasField("_checklist");
     }

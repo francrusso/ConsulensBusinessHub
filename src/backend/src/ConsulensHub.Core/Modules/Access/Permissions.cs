@@ -20,6 +20,9 @@ public static class Permissions
     public const string CasesConfigure = "cases.configure";
     public const string TasksRead = "tasks.read";
     public const string TasksWrite = "tasks.write";
+    public const string CrmRead = "crm.read";
+    public const string CrmWrite = "crm.write";
+    public const string CrmConfigure = "crm.configure";
 
     public sealed record Definition(string Code, string Group, string Label);
 
@@ -38,6 +41,9 @@ public static class Permissions
         new(CasesConfigure, "Pratiche", "Configurare tipi di pratica, fasi e prodotti abbinati"),
         new(TasksRead, "Attività", "Vedere le attività"),
         new(TasksWrite, "Attività", "Creare, modificare e completare attività; commentare"),
+        new(CrmRead, "Vendite", "Vedere lead, opportunità, note di vendita e statistiche"),
+        new(CrmWrite, "Vendite", "Creare e modificare opportunità, cambiarne fase e commerciale, scrivere note"),
+        new(CrmConfigure, "Vendite", "Configurare i commerciali e importare da ActiveCampaign"),
     ];
 
     public static readonly IReadOnlySet<string> Codes = All.Select(p => p.Code).ToHashSet();

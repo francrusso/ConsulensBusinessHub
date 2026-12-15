@@ -234,6 +234,56 @@ Notifiche nuove (D-072): `TaskAssigned`, `TaskDueToday` (alle 8:30 del giorno di
 |---|---|---|
 | `WorkAttachments` | Id (uuid), OwnerType (`Case`, `WorkTask`), OwnerId (null finché non collegato), UploadedByStaffUserId, FileName, DeclaredContentType, SizeBytes, Sha256, StoragePath, ScanStatus, ScannedAt, ImageType, UploadedAt, DeletedAt | stesse regole e stesso servizio antivirus degli allegati dell'assistenza (D-094, D-111): 25 MB, Defender, solo download, cartella separata; non collegati cancellati dopo 24 ore. Oggi il file si carica già collegato (`OwnerId` valorizzato), in una sottocartella `work` della cartella allegati; `DeletedByStaffUserId` registra chi lo elimina |
 
+### B.13 CRM: contatti e opportunità (base Fase 4, REQ-CRM-001…009) · APPROVATO (D-123)
+| Tabella | Colonne principali | Note |
+|---|---|---|
+| `CrmContacts` | Id (bigint), Email (unica, minuscola), FirstName, LastName, Phone, CustomerId (null: cliente della Piattaforma con la stessa email), MarketingConsent (bool), MarketingConsentAt, MarketingConsentSource (testo: modulo, campagna, import AC), UnsubscribedAt, AcContactId (null, unico), CreatedAt, UpdatedAt, Version | la persona del lead; `CustomerId` aggiornato dal Worker confrontando le email con `hub.Customers` (REQ-CRM-007). Dati dell'export AC **esclusi**: documento d'identità, ID Stripe, IP, user agent (D-121) |
+| `Opportunities` | Id (bigint, identità da 1000: `OP-1000`), ContactId, Stage (`ToContact`, `InContact`, `Won`, `Lost`), LostReason (`NoAnswer`, `NotInterested`, `Price`, `Competitor`, `Duplicate`, `Other`), LostNote, TaxRegime (null: `Forfettario`, `Semplificato`, `Ordinario`, `Other`), SourceChannel (`MetaAds`, `WebsiteForm`, `Manual`, `Partner`, `ActiveCampaign`, `Other`), SourceCampaign, SourceAdSet, SourceAd, SourceForm, OwnerStaffUserId (null), Value (decimal, null), OpenedAt, StageEnteredAt, LastActivityAt, InactivityWarnedAt, ClosedAt, WonCustomerId, WonOrderId, ActivationCaseId, AcDealId (null, unico), CreatedByStaffUserId, Version | fasi fisse di REQ-CRM-001; `LastActivityAt` = ultima nota, email, cambio fase o attività completata (D-066); `AcDealId` rende l'import idempotente |
+| `OpportunityEvents` | Id (bigint), OpportunityId, At, Kind (`Created`, `StageChanged`, `Assigned`, `Won`, `Lost`, `Reopened`, `InactivityWarning`, `AutoClosed`, `EmailSent`), FromValue, ToValue, StaffUserId (null = sistema), Detail | cronologia |
+| `CrmNotes` | Id, ContactId, OpportunityId (null), AuthorStaffUserId (null per le importate), Body (max 10.000), Source (`Hub`, `ActiveCampaign`), AcNoteId (null, unico), CreatedAt, EditedAt, DeletedAt, Version | nota del contatto (visibile in tutte le sue opportunità) o di una opportunità; note AC dei **clienti** vanno invece in `CustomerNotes` (B.3) con `Source = ActiveCampaign` |
+| `CrmNoteMentions` | NoteId, StaffUserId | notifica |
+| `CrmSalesReps` | StaffUserId (chiave), IsActive, AwayFrom (null), AwayTo (null), SortOrder | commerciali per l'assegnazione a turno (D-064): disponibile = attivo, non uscito (D-077), non in assenza oggi; configurati dal Super Amministratore |
+| `CrmFormSubmissions` | Id (uuid), ReceivedAt, FormKey, IpHash (SHA-256 con sale), PayloadJson (max 16 KB), Outcome (`Created`, `Merged`, `Spam`, `Rejected`), OpportunityId (null) | registro degli invii del modulo del sito; conservato 90 giorni |
+
+- `WorkTasks` (B.11) + `OpportunityId` (null): attività collegate all'opportunità; creata da lì eredita il contatto, non un cliente.
+- Assegnazione a turno: `AppSettings` `Crm:RoundRobin:LastStaffUserId`; soglie `Crm:Inactivity:WarnDays` = 30, `Crm:Inactivity:CloseDays` = 90.
+- Vinta automatica (REQ-CRM-006): il Worker legge gli ordini pagati di `hub.Orders` (D-081) e, se l'email del cliente corrisponde a un contatto con opportunità aperta, la chiude vinta (`WonOrderId`). Fino a D-081 solo a mano.
+- Ricerca: `SearchIndex` con `EntityType = opportunity` (titolo = nome del contatto, sottotitolo = email, regime, fase).
+- Notifiche nuove: `LeadAssigned`, `LeadInactive`, `CrmNoteMention`.
+
+### B.14 Attivazione cliente (base Fase 4, REQ-ATV-001…004) · APPROVATO (D-123)
+- Nessuna tabella nuova: nuovo tipo in `CaseTypes` con `Code = Activation` e fasi in `CaseStages` creati dalla migrazione: Affidamento, Cambio commercialista, Apertura P.IVA, Deleghe, Operativo (`IsFinal`). Cambio commercialista e Apertura P.IVA sono fasi alternative: si salta quella che non serve (lo spostamento di fase è libero, REQ-PRA-009).
+- `Cases.Source` + `Opportunity`; `Cases.SourceKey = opportunity:{Id}` (una attivazione per opportunità vinta); import AC con `SourceKey = ac-deal:{id}`.
+- Stato in scheda cliente: l'ultima pratica di attivazione del cliente (fase attuale, oppure "Operativo").
+
+### B.15 Progetti (base Fase 5, REQ-PRJ-001…004) · APPROVATO (D-123)
+| Tabella | Colonne principali | Note |
+|---|---|---|
+| `Spaces` | Id (uuid), Name, TeamId (null: spazio di un team), Color, IsArchived, CreatedAt, Version | uno per team più spazi condivisi (D-046) |
+| `SpaceMembers` | SpaceId, StaffUserId | per "i miei spazi" e le notifiche; la visibilità resta aperta a tutti (D-024) |
+| `Projects` | Id (bigint, `PJ-1000`), SpaceId, Name, Description, OwnerStaffUserId, StartDate, DueDate, Status (`Active`, `OnHold`, `Completed`, `Archived`), CreatedAt, Version | |
+| `ProjectStatuses` | Id (uuid), ProjectId, Name, Color, SortOrder, Category (`Todo`, `InProgress`, `Done`) | stati personalizzati; il progetto nasce con Da fare / In corso / Fatto; la categoria tiene allineato `WorkTasks.Status` (dashboard, scadenze, completamento) |
+
+- `WorkTasks` (B.11) + `ProjectId` (null), `ProjectStatusId` (null, obbligatorio se `ProjectId`); un'attività sta in al massimo un progetto.
+
+### B.16 Email (base Fase 6, REQ-EML-001…005) · APPROVATO (D-123)
+**Email 1:1 (Gmail, account dell'operatore, D-071)**
+| Tabella | Colonne principali | Note |
+|---|---|---|
+| `StaffGmailGrants` | StaffUserId (chiave), GoogleEmail, RefreshTokenProtected, Scopes, GrantedAt, RevokedAt | consenso incrementale dell'operatore (`gmail.send`, `gmail.readonly`); token cifrato con Data Protection (come la casella `assistenza@`, D-097) |
+| `DirectEmails` | Id (bigint), StaffUserId, CustomerId (null), ContactId (null), OpportunityId (null), Direction (`Out`, `In`), FromEmail, ToEmail, Subject, BodyText (max 50.000), GmailMessageId (unico), GmailThreadId, At, Status (`Sent`, `Failed`, `Received`) | compaiono nella cronologia del cliente o dell'opportunità; il Worker legge **solo i thread avviati dal Hub** per raccogliere le risposte (nessuna sincronizzazione della casella, D-071) |
+
+**Invii massivi (Brevo, D-058)**
+| Tabella | Colonne principali | Note |
+|---|---|---|
+| `EmailCampaigns` | Id (bigint), Name, Kind (`Service`: avviso ai clienti; `Marketing`: offerta ai lead), Audience (`Customers`, `Leads`), FilterJson, Subject, BodyHtml (max 200 KB, ripulito sul server), FromName, FromEmail (mittenti ammessi in configurazione), Status (`Draft`, `Tested`, `Sending`, `Sent`, `Failed`, `Cancelled`), TestSentAt, TestSentTo, RecipientCount, SentAt, CreatedByStaffUserId, SentByStaffUserId, Version | invio solo dopo una prova (`Tested`) e una conferma con il numero dei destinatari |
+| `EmailCampaignRecipients` | CampaignId, Email, CustomerId (null), ContactId (null), Status (`Pending`, `Sent`, `Delivered`, `Opened`, `Clicked`, `SoftBounce`, `HardBounce`, `Complaint`, `Unsubscribed`, `Failed`, `Skipped`), BrevoMessageId, SentAt, LastEventAt | chiave (CampaignId, Email): un destinatario una volta sola; `Skipped` = escluso da `EmailSuppressions` o senza consenso |
+| `EmailSuppressions` | Email (chiave), Reason (`Unsubscribed`, `HardBounce`, `Complaint`, `Manual`), Scope (`Marketing`, `All`), At, Source | escluse dagli invii successivi; la disiscrizione blocca solo il marketing, rimbalzo e reclamo tutto |
+| `BrevoWebhookEvents` | Id (chiave dell'evento Brevo), ReceivedAt, Kind, Email, BrevoMessageId, PayloadJson (max 16 KB), Processed | ogni evento applicato una volta |
+
+- Destinatari `Customers`: da `hub.Customers` con filtri su regime (`hub.CustomerTaxProfiles`) e stato abbonamento (`hub.Subscriptions`); `Leads`: `CrmContacts` con `MarketingConsent` e senza disiscrizione.
+- Collegamento di disiscrizione: token firmato (Data Protection, nessun dato in chiaro) per destinatario.
+
 ---
 
 ## Punti decisi

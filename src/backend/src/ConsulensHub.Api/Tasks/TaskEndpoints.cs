@@ -14,12 +14,12 @@ public static class TaskEndpoints
     {
         var tasks = api.MapGroup("/tasks").RequirePermission(Permissions.TasksRead);
 
-        tasks.MapGet("", async (string? assignee, Guid? microTeamId, int? customerId, long? caseId, long? conversationId, string? status,
+        tasks.MapGet("", async (string? assignee, Guid? microTeamId, int? customerId, long? caseId, long? conversationId, long? opportunityId, string? status,
             DateOnly? dueFrom, DateOnly? dueTo, string? cursor, int? limit, WorkTaskService service, ClaimsPrincipal user, CancellationToken ct) =>
         {
             var (filter, person) = assignee?.ToLowerInvariant() switch
             {
-                null or "" => (caseId is not null || conversationId is not null || customerId is not null ? TaskAssigneeFilter.Anyone : TaskAssigneeFilter.MeAndMyMicroTeams, (Guid?)null),
+                null or "" => (caseId is not null || conversationId is not null || customerId is not null || opportunityId is not null ? TaskAssigneeFilter.Anyone : TaskAssigneeFilter.MeAndMyMicroTeams, (Guid?)null),
                 "me" => (TaskAssigneeFilter.Me, null),
                 "mymicroteams" => (TaskAssigneeFilter.MyMicroTeams, null),
                 "anyone" => (TaskAssigneeFilter.Anyone, null),
@@ -34,7 +34,7 @@ public static class TaskEndpoints
                 _ => throw HubException.Validation("Stato non valido: usa open, done o all."),
             };
             return TypedResults.Ok(await service.ListAsync(user.StaffId(),
-                new TaskQuery(filter, person, microTeamId, customerId, caseId, conversationId, statuses, dueFrom, dueTo), cursor, limit ?? 100, ct));
+                new TaskQuery(filter, person, microTeamId, customerId, caseId, conversationId, statuses, dueFrom, dueTo, opportunityId), cursor, limit ?? 100, ct));
         });
 
         tasks.MapGet("/{id:long}", async (long id, WorkTaskService service, HttpContext http, CancellationToken ct) =>
@@ -42,7 +42,7 @@ public static class TaskEndpoints
 
         tasks.MapPost("", async (CreateTaskRequest body, WorkTaskService service, ClaimsPrincipal user, CancellationToken ct) =>
             TypedResults.Ok(await service.CreateAsync(user.StaffId(), new NewTask(body.Title ?? "", body.Description, body.DueDate, body.DueTime,
-                body.AssigneeStaffUserId, body.AssigneeMicroTeamId, body.CustomerId, body.CaseId, body.ConversationId, body.Checklist), ct)))
+                body.AssigneeStaffUserId, body.AssigneeMicroTeamId, body.CustomerId, body.CaseId, body.ConversationId, body.Checklist, body.OpportunityId), ct)))
             .RequirePermission(Permissions.TasksWrite).AddEndpointFilter<IdempotencyFilter>();
 
         tasks.MapPatch("/{id:long}", async (long id, UpdateTaskRequest body, WorkTaskService service, ClaimsPrincipal user, HttpContext http,
@@ -98,7 +98,7 @@ public static class TaskEndpoints
 }
 
 public sealed record CreateTaskRequest(string? Title, string? Description, DateOnly? DueDate, TimeOnly? DueTime, Guid? AssigneeStaffUserId,
-    Guid? AssigneeMicroTeamId, int? CustomerId, long? CaseId, long? ConversationId, IReadOnlyList<string>? Checklist);
+    Guid? AssigneeMicroTeamId, int? CustomerId, long? CaseId, long? ConversationId, IReadOnlyList<string>? Checklist, long? OpportunityId = null);
 public sealed record UpdateTaskRequest(string? Title, string? Description, bool? ClearDescription, DateOnly? DueDate, TimeOnly? DueTime, bool? ClearDue,
     Guid? AssigneeStaffUserId, Guid? AssigneeMicroTeamId, bool? ChangeAssignee, int? CustomerId, bool? ClearCustomer, WorkTaskStatus? Status);
 public sealed record ChecklistRequest(string? Text, bool? IsDone);

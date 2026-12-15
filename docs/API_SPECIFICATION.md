@@ -171,6 +171,59 @@ Permessi nuovi: `tasks.read`, `tasks.write` (aperti).
 | `GET/POST /api/v1/tasks/{id}/comments`, `PATCH/DELETE …/{commentId}` | Commenti con `mentions[]` e `attachmentIds[]` | REQ-ATT-005 |
 | `GET /api/v1/me/work-today` | Riquadro della dashboard: attività in scadenza oggi o in ritardo, pratiche in ritardo dei miei micro team, conversazioni assegnate a me (se il modulo assistenza è attivo) | REQ-ATT-007 |
 
+### CRM (base Fase 4) · APPROVATO (D-123)
+Permessi nuovi: `crm.read`, `crm.write` (ruolo "Personale"), `crm.configure` (Super Amministratore).
+
+| Metodo e percorso | Scopo | Requisito |
+|---|---|---|
+| `GET /api/v1/opportunities/board?owner=me\|{staffUserId}&regime=&source=` | Bacheca: colonne Da contattare, In contatto, Vinte e Perse degli ultimi 30 giorni | REQ-CRM-002 |
+| `GET /api/v1/opportunities?stage=&owner=&regime=&source=&q=&from=&to=&cursor=` | Elenco con filtri | REQ-CRM-002 |
+| `GET /api/v1/opportunities/{id}` | Dettaglio: contatto, cliente collegato, fase, fonte, valore, `ETag` | REQ-CRM-001, 007 |
+| `POST /api/v1/opportunities` | `{ email, firstName, lastName, phone, taxRegime, source…, value, ownerStaffUserId? }` (`Idempotency-Key`); contatto riusato se l'email esiste; senza `ownerStaffUserId` assegnazione a turno | REQ-CRM-001, 004 |
+| `PATCH /api/v1/opportunities/{id}` | Campi, fase, commerciale (`If-Match`); `Lost` richiede `lostReason`; `Won` accetta `customerId` e apre l'attivazione | REQ-CRM-001, 006, REQ-ATV-002 |
+| `GET /api/v1/opportunities/{id}/events` | Cronologia | REQ-CRM-002 |
+| `GET/POST /api/v1/crm-contacts/{id}/notes`, `PATCH/DELETE /api/v1/crm-notes/{noteId}` | Note con `opportunityId?` e `mentions[]` | REQ-CRM-002 |
+| `PATCH /api/v1/crm-contacts/{id}` | Dati del contatto e consenso marketing (con fonte) | REQ-EML-003 |
+| `GET/PUT /api/v1/crm/sales-reps` | Commerciali, assenze e ordine del turno (`crm.configure`) | REQ-CRM-004 |
+| `GET /api/v1/crm/stats?from=&to=` | Nuovi lead per fonte e commerciale, vinte e perse per commerciale | REQ-CRM-009 |
+| `POST /api/v1/crm/import` (Worker, comando) | Import da export AC (contatti, offerte, note): idempotente su `AcContactId`, `AcDealId`, `AcNoteId`, con rapporto | REQ-CRM-008 |
+
+Attività: `GET /api/v1/tasks?opportunityId=` e `POST /api/v1/tasks` con `opportunityId`. Ricerca globale: tipo `opportunity` (`crm.read`).
+
+**Modulo del sito (pubblico)**: `POST /api/public/v1/leads` `{ formKey, email, firstName, lastName, phone, taxRegime?, message?, marketingConsent, consentText, utm… }`. Solo da origini ammesse (sito), 16 KB, limite per IP, campo esca e tempo minimo di compilazione contro lo spam; risponde sempre `202` senza dire se l'email esiste. Stessa email entro 30 giorni → nuova nota sull'opportunità aperta invece di un doppione.
+
+*Come realizzato (versione base)*: l'intestazione `Origin` è obbligatoria e deve essere tra `Modules:Crm:LeadFormAllowedOrigins` (altrimenti `403`, senza altri dettagli); il modulo è spento finché non è configurato `Modules:Crm:IpHashSalt`. Limiti: 5 invii al minuto e 50 al giorno per IP; tempo minimo `fillMs` ≥ 3 secondi; campo esca `website`. `utmSource` facebook/instagram → canale Meta, altrimenti "Modulo del sito"; `formKey` diventa il modulo di provenienza. Con l'opportunità di vendita le attività si collegano con `opportunityId` (`GET/POST /api/v1/tasks`): completarne una conta come attività sul lead (D-066).
+
+### Progetti (base Fase 5) · APPROVATO (D-123)
+Permessi nuovi: `projects.read`, `projects.write` (ruolo "Personale"); spazi creati e archiviati con `projects.manage` (Super Amministratore).
+
+| Metodo e percorso | Scopo | Requisito |
+|---|---|---|
+| `GET/POST /api/v1/spaces`, `PATCH /api/v1/spaces/{id}`, `PUT /api/v1/spaces/{id}/members` | Spazi e membri | REQ-PRJ-001 |
+| `GET /api/v1/projects?spaceId=&status=` | Elenco con avanzamento (fatte/totali) | REQ-PRJ-004 |
+| `GET/POST /api/v1/projects`, `GET/PATCH /api/v1/projects/{id}` | Progetto (`If-Match` sulle modifiche) | REQ-PRJ-001 |
+| `PUT /api/v1/projects/{id}/statuses` | Stati personalizzati in ordine (`If-Match`); uno stato in uso si elimina solo indicando dove spostare le attività | REQ-PRJ-003 |
+| `GET /api/v1/tasks?projectId=` | Attività del progetto per elenco, bacheca e calendario | REQ-PRJ-002, 003 |
+| `POST/PATCH /api/v1/tasks` con `projectId`, `projectStatusId` | Attività di progetto: lo stato del progetto aggiorna `status` secondo la categoria | REQ-PRJ-002 |
+
+### Email (base Fase 6) · APPROVATO (D-123)
+Permessi nuovi: `email.send` (1:1, ruolo "Personale"), `campaigns.manage` (invii massivi: ruolo dedicato o Super Amministratore).
+
+| Metodo e percorso | Scopo | Requisito |
+|---|---|---|
+| `GET /api/v1/me/gmail`, `GET /auth/gmail/connect`, `POST /api/v1/me/gmail/disconnect` | Stato e consenso Gmail dell'operatore (OAuth incrementale) | REQ-EML-001 |
+| `POST /api/v1/direct-emails` | `{ customerId? \| contactId?, opportunityId?, to, subject, body }` (`Idempotency-Key`): invio con l'account dell'operatore | REQ-EML-001 |
+| `GET /api/v1/direct-emails?customerId=\|contactId=` | Email e risposte, anche nella cronologia | REQ-EML-001 |
+| `GET/POST /api/v1/campaigns`, `GET/PATCH /api/v1/campaigns/{id}` | Bozza: tipo, pubblico, filtri, oggetto, testo | REQ-EML-002 |
+| `POST /api/v1/campaigns/{id}/preview-recipients` | Numero e primi 50 destinatari, con esclusi e motivo | REQ-EML-002, 003 |
+| `POST /api/v1/campaigns/{id}/test` | Invio di prova a indirizzi interni del dominio | REQ-EML-002 |
+| `POST /api/v1/campaigns/{id}/send` | `{ confirmRecipientCount }` (`If-Match`, `Idempotency-Key`): rifiutato se senza prova o se il numero non coincide; invio a lotti dal Worker | REQ-EML-002 |
+| `GET /api/v1/campaigns/{id}/stats` | Consegnate, aperte, click, rimbalzi, reclami, disiscrizioni | REQ-EML-004 |
+| `GET/POST/DELETE /api/v1/email-suppressions` | Esclusioni manuali e consultazione | REQ-EML-004 |
+
+**Pubbliche**: `GET/POST /u/{token}` pagina di disiscrizione (token firmato; conferma con un clic, nessun login); `POST /api/public/v1/brevo/webhook` esiti di Brevo (segreto nel percorso o nell'intestazione, IP di Brevo, idempotente su id evento).
+
+**Verso Brevo**: API transazionale (`POST /v3/smtp/email`) per destinatario, con intestazioni `List-Unsubscribe` e `List-Unsubscribe-Post` sulle email marketing; chiave API in configurazione protetta, mai nel codice. Il servizio di invio sta dietro un'interfaccia (`IBulkEmailSender`) sostituibile (D-058).
 
 ---
 

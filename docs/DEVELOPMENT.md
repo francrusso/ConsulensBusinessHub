@@ -195,6 +195,11 @@ coda (`PlatformSyncOutbox`) il messaggio per la Piattaforma, inviato dal Worker 
   Configurazione in `Modules:Support:TidioImport` (`AutomaticSenders`, `FileHosts`, `AgentEmailDomains`, `SessionGapHours`). Procedura completa in `MIGRATION_PLAN.md`. Lo script `tools/tidio_export.py` esporta i CSV dal pannello Tidio (Playwright per Python).
 - Orari, festività, chiusura automatica e obiettivi SLA si cambiano dalla pagina **Amministrazione › Assistenza** (Super Amministratore) e sono salvati in `AppSettings`, `BusinessHours`, `Holidays`; `Modules:Support:AutoCloseDays` della configurazione vale solo finché il Super Amministratore non salva un valore.
 
+### Vendite (CRM, versione base delle Fasi 4–6)
+- Commerciali del turno (D-064): pagina **Amministrazione › Commerciali** (Super Amministratore). Senza commerciali i nuovi lead restano senza assegnazione.
+- Inattività (D-066): avviso dopo 30 giorni, chiusura come persa dopo 90; valori in `AppSettings` (`Crm:Inactivity:WarnDays`, `Crm:Inactivity:CloseDays`). Il Worker controlla ogni ora, collega i contatti al cliente con la stessa email e cancella gli invii del modulo più vecchi di 90 giorni.
+- Modulo pubblico del sito (`POST /api/public/v1/leads`): si accende impostando `Modules:Crm:IpHashSalt` (segreto lungo e casuale, mai nel repository) e `Modules:Crm:LeadFormAllowedOrigins` (es. `https://www.consulens.it`). Come il widget, è l'unica parte del Hub da esporre su Internet oltre a `/api/support/v1/widget` (D-002).
+
 ## Regole di lavoro
 - Prima di scrivere codice di un modulo: requisiti approvati in `docs/DECISIONS.md` (Fase 1: D-080).
 - Nuova dipendenza → verificare la licenza e annotarla in `docs/DEPENDENCIES.md`.

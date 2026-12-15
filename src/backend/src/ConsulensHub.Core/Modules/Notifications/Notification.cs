@@ -10,6 +10,8 @@ public enum NotificationKind
     Mention, FailedRenewal, MicroTeamSyncError, AdvisorChanged, SupportSlaBreached, SupportEmailError,
     // Phase 3 (B.11): cases and operational tasks.
     CaseStartLate, CaseStuck, CasesReassigned, CaseOrderUnmatched, TaskAssigned, TaskDueToday, TaskOverdue,
+    // Base version of phases 4–6 (B.13): sales.
+    LeadAssigned, LeadInactive,
 }
 
 /// <summary>A notification to one staff member (D-072). Email delivery comes later (EmailSentAt).</summary>

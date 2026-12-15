@@ -16,6 +16,9 @@ import { LoginPage } from '@/features/auth/LoginPage'
 import { CasePage } from '@/features/cases/CasePage'
 import { CaseSettingsPage } from '@/features/cases/CaseSettingsPage'
 import { CasesPage } from '@/features/cases/CasesPage'
+import { OpportunitiesPage } from '@/features/crm/OpportunitiesPage'
+import { OpportunityPage } from '@/features/crm/OpportunityPage'
+import { SalesRepsPage } from '@/features/crm/SalesRepsPage'
 import { TaskPage } from '@/features/tasks/TaskPage'
 import { TasksPage } from '@/features/tasks/TasksPage'
 import { WorkTodayPage } from '@/features/tasks/WorkTodayPage'
@@ -37,6 +40,8 @@ export default function App() {
           <Route path="dashboard" element={<WorkTodayPage />} />
           <Route path="clienti" element={<CustomersPage />} />
           <Route path="clienti/:customerId" element={<CustomerPage />} />
+          <Route path="vendite" element={<OpportunitiesPage />} />
+          <Route path="vendite/:opportunityId" element={<OpportunityPage />} />
           <Route path="pratiche" element={<CasesPage />} />
           <Route path="pratiche/:caseId" element={<CasePage />} />
           <Route path="attivita" element={<TasksPage />} />
@@ -53,6 +58,7 @@ export default function App() {
             <Route path="ruoli" element={<RolesPage />} />
             <Route path="registro" element={<AuditPage />} />
             <Route path="pratiche" element={<CaseSettingsPage />} />
+            <Route path="commerciali" element={<SalesRepsPage />} />
             {me.data.modules.support && <Route path="assistenza" element={<SupportSettingsPage />} />}
           </Route>
           <Route path="*" element={<ComingSoon title="Pagina non trovata" text="L'indirizzo non corrisponde a nessuna pagina del Business Hub." />} />

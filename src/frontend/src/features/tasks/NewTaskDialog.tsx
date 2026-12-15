@@ -16,8 +16,8 @@ export const textareaClass =
 /**
  * New task (REQ-ATT-001, 003). From a case or a ticket the customer is theirs and cannot be changed (D-047): the server sets it anyway.
  */
-export function NewTaskDialog({ onClose, caseId, conversationId, customer: fixedCustomer, defaultTitle = '' }: {
-  onClose: () => void; caseId?: number; conversationId?: number; customer?: PickedCustomer | null; defaultTitle?: string
+export function NewTaskDialog({ onClose, caseId, conversationId, opportunityId, customer: fixedCustomer, defaultTitle = '' }: {
+  onClose: () => void; caseId?: number; conversationId?: number; opportunityId?: number; customer?: PickedCustomer | null; defaultTitle?: string
 }) {
   const me = useCurrentUser().data
   const staff = useStaff()
@@ -30,14 +30,14 @@ export function NewTaskDialog({ onClose, caseId, conversationId, customer: fixed
   const [customer, setCustomer] = useState<PickedCustomer | null>(fixedCustomer ?? null)
   const [checklist, setChecklist] = useState('')
   const [key] = useState(() => crypto.randomUUID())
-  const inherited = caseId !== undefined || conversationId !== undefined
+  const inherited = caseId !== undefined || conversationId !== undefined || opportunityId !== undefined
 
   const save = useTaskMutation(
     () => apiPost<TaskDetail>('/tasks', {
       title, description: description || null, dueDate: dueDate || null, dueTime: dueDate && dueTime ? dueTime : null,
       assigneeStaffUserId: assignee.startsWith('p:') ? assignee.slice(2) : null,
       assigneeMicroTeamId: assignee.startsWith('t:') ? assignee.slice(2) : null,
-      customerId: inherited ? null : customer?.customerId ?? null, caseId: caseId ?? null, conversationId: conversationId ?? null,
+      customerId: inherited ? null : customer?.customerId ?? null, caseId: caseId ?? null, conversationId: conversationId ?? null, opportunityId: opportunityId ?? null,
       checklist: checklist.split('\n').map((l) => l.trim()).filter(Boolean),
     }, { idempotencyKey: key }),
     'Attività creata',
@@ -52,7 +52,8 @@ export function NewTaskDialog({ onClose, caseId, conversationId, customer: fixed
           <DialogHeader>
             <DialogTitle>Nuova attività</DialogTitle>
             <DialogDescription>
-              {inherited ? 'Il cliente è quello della pratica o del ticket da cui nasce.' : 'Un lavoro da fare, con scadenza e responsabile.'}
+              {opportunityId !== undefined ? 'Un passo della vendita: completarla conta come attività sul lead.'
+                : inherited ? 'Il cliente è quello della pratica o del ticket da cui nasce.' : 'Un lavoro da fare, con scadenza e responsabile.'}
             </DialogDescription>
           </DialogHeader>
           <div className="grid gap-1.5">

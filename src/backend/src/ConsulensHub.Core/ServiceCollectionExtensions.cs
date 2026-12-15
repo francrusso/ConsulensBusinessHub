@@ -84,6 +84,7 @@ public static class ServiceCollectionExtensions
         AddWithDatabase<InboundEmailService>(services);
         AddWithDatabase<WidgetService>(services);
         AddWithDatabase<SupportLinkReader>(services);
+        services.AddOptions<Modules.Crm.CrmOptions>().Bind(configuration.GetSection(Modules.Crm.CrmOptions.SectionName));
         services.AddOptions<Modules.Support.Import.TidioImportOptions>().Bind(configuration.GetSection(Modules.Support.Import.TidioImportOptions.SectionName));
         services.TryAddSingleton<Modules.Support.Import.ITidioFileSource, Modules.Support.Import.HttpTidioFileSource>();
         AddWithDatabase<Modules.Support.Import.TidioImportService>(services);
@@ -93,6 +94,8 @@ public static class ServiceCollectionExtensions
         AddWithPlatform<Modules.Cases.CaseService>(services);
         AddWithPlatform<Modules.Cases.CaseOrderImporter>(services);
         AddWithPlatform<Modules.Tasks.WorkTaskService>(services);
+        AddWithPlatform<Modules.Crm.CrmService>(services);
+        AddWithPlatform<Modules.Crm.LeadFormService>(services);
 
         return services;
     }

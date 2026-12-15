@@ -1028,3 +1028,28 @@ Vedi `OPEN_ISSUES.md` (OI-01 … OI-16).
 - Decisione (dell'utente): ActiveCampaign, Tidio e ClickUp si sostituiscono **ricostruendo le funzioni nel Hub**, non integrando fork di prodotti open source (es. Mautic, Chatwoot, Plane/OpenProject). Riconferma D-045 (opzione C scartata) e il monolite di D-060.
 - Precisazione dell'utente: i "fork" sono **moduli interni del Hub** che riprendono le funzioni dei tre strumenti — CRM e automazioni (ActiveCampaign → Fasi 3–4, 6), assistenza (Tidio/Zendesk → Fase 2, fatto), attività e progetti (ClickUp → Fasi 3 e 5) — nello stesso monolite, database e interfaccia.
 
+### D-120 — Versione base di tutti i moduli rimasti
+- Stato: **CONFERMATO**
+- Data: 2026-12-15
+- Decisione (dell'utente): dopo la Fase 3 si "chiude la base" del Hub: una **versione minima di CRM vendita, attivazione cliente, progetti ed email**, così ogni area del menu funziona; le parti avanzate restano nelle Fasi 4–6 complete (D-063 resta l'ordine delle fasi complete).
+- Metodo (D-006): requisiti ridotti in `REQUIREMENTS.md` ("Versione base delle Fasi 4–6") da approvare, poi modello dati, API e sicurezza, poi codice.
+
+### D-121 — Migrazione da ActiveCampaign all'avvio, da export dell'utente
+- Stato: **CONFERMATO** (metodo) · regole di import: PROPOSTA AI in REQ-CRM-008
+- Data: 2026-12-15
+- Decisione (dell'utente): contatti e **tutte le offerte** si esportano da ActiveCampaign (CSV, a cura dell'utente: contatti già esportati il 2026-12-15) e si importano nel Hub **una volta online**. Le **note** servono sicuramente.
+- Da verificare: se l'export CSV delle offerte contiene le note; se no, le note si scaricano con le API di AC (script di sola lettura, chiave in variabile d'ambiente).
+- Dati del contatto da non importare: documento d'identità (tipo, numero, date), ID Stripe, indirizzi IP e user agent.
+
+### D-122 — Approvazione dei requisiti della versione base delle Fasi 4–6
+- Stato: **CONFERMATO**
+- Data: 2026-12-15
+- Decisione (dell'utente): approvati i requisiti di `REQUIREMENTS.md` "Versione base delle Fasi 4–6" (REQ-CRM-001…009, REQ-ATV-001…004, REQ-PRJ-001…005, REQ-EML-001…005), **comprese le proposte AI** in essi.
+- Conseguenze: prossimi documenti da approvare insieme: modello dati, API e sicurezza della versione base; poi il codice nell'ordine CRM → attivazione → progetti → email.
+
+### D-123 — Approvazione di modello dati, API e sicurezza della versione base delle Fasi 4–6
+- Stato: **CONFERMATO**
+- Data: 2026-12-15
+- Decisione (dell'utente): approvati `DATABASE_SCHEMA.md` B.13–B.16, `API_SPECIFICATION.md` "CRM / Progetti / Email (base)", `SECURITY.md` §13.
+- Conseguenze: sviluppo della versione base sbloccato, nell'ordine CRM → attivazione → progetti → email. Prima del primo invio con Brevo: accordo sul trattamento dei dati e SPF/DKIM/DMARC (§13.5). La conservazione dei lead persi (24 mesi, proposta) va confrontata con la politica esistente (D-069).
+

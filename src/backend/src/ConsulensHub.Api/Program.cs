@@ -1,5 +1,6 @@
 using ConsulensHub.Api.Auth;
 using ConsulensHub.Api.Cases;
+using ConsulensHub.Api.Crm;
 using ConsulensHub.Api.Tasks;
 using ConsulensHub.Api.Customers;
 using ConsulensHub.Api.Infrastructure;
@@ -21,6 +22,7 @@ builder.Services.AddHubAuthentication(builder.Configuration, builder.Environment
 builder.Services.AddHubAntiforgery(builder.Environment);
 builder.Services.AddSignalR();
 builder.Services.AddWidgetRateLimits();
+builder.Services.AddLeadFormRateLimit();
 builder.Services.AddSingleton<ISupportRealtime, SignalRSupportRealtime>();
 
 // Behind the reverse proxy (D-061): trust forwarded scheme/IP only from the configured proxies.
@@ -73,6 +75,8 @@ api.MapRoleEndpoints();
 api.MapCaseEndpoints();
 api.MapTaskEndpoints();
 api.MapWorkAttachmentEndpoints();
+api.MapCrmEndpoints();
+app.MapLeadFormEndpoints();
 app.MapPlatformEventEndpoints();
 
 // Support (Fase 2) exists only where the deploy turns it on (D-003, D-040): otherwise its paths are unknown (404).

@@ -41,8 +41,9 @@ public static class HubAntiforgery
         {
             var method = context.Request.Method;
             var changesData = !(HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method));
-            // The widget API and the Platform API use their own bearer token, never the staff cookie: nothing to forge there.
-            var ownToken = context.Request.Path.StartsWithSegments("/api/support/v1/widget") || context.Request.Path.StartsWithSegments("/api/platform/v1");
+            // The widget, Platform and public APIs never use the staff cookie: nothing to forge there.
+            var ownToken = context.Request.Path.StartsWithSegments("/api/support/v1/widget") || context.Request.Path.StartsWithSegments("/api/platform/v1")
+                           || context.Request.Path.StartsWithSegments("/api/public/v1"); // no staff cookie is read there
             if (changesData && !ownToken && context.Request.Path.StartsWithSegments("/api"))
             {
                 var antiforgery = context.RequestServices.GetRequiredService<IAntiforgery>();

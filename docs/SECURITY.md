@@ -152,3 +152,48 @@ Mitigazioni minime per la Fase 1:
 - Conservazione secondo la politica esistente (D-069); le note importate dalle offerte AC seguono le stesse regole.
 - Nessun fornitore esterno nuovo.
 
+
+---
+
+## 13. Versione base delle Fasi 4–6 (CRM, attivazione, progetti, email) · APPROVATO (D-123)
+
+### 13.1 Dati nuovi
+| Categoria | Esempi | Classe |
+|---|---|---|
+| Lead e opportunità | nome, email, telefono, regime, fonte della campagna, note | Personale |
+| Consensi marketing | consenso, data, fonte, testo accettato, disiscrizione | Personale, prova di conformità (da conservare) |
+| Email 1:1 | testo delle email con clienti e lead | Personale riservato (possibili dati fiscali) |
+| Token Gmail del personale | refresh token con `gmail.send` e `gmail.readonly` | Segreto |
+| Chiave API di Brevo, segreto del webhook | | Segreto |
+| Progetti | nomi, descrizioni, attività interne | Interno |
+
+### 13.2 Autorizzazioni e registri
+- Permessi `crm.*`, `projects.*`, `email.send` nel ruolo "Personale" (D-024, D-065 per i collaboratori esterni); `crm.configure`, `projects.manage` solo Super Amministratore; `campaigns.manage` solo a chi lo riceve esplicitamente (un invio massivo raggiunge migliaia di persone).
+- `AuditLog` per: creazione e cambio fase delle opportunità, assegnazioni, chiusure automatiche, import, configurazione dei commerciali, modifiche ai consensi, ogni invio massivo (chi, quando, filtro, numero destinatari) e ogni esclusione manuale.
+- Apertura di un'opportunità con cliente collegato: `AccessLog` come la scheda cliente.
+
+### 13.3 Endpoint pubblici
+- `POST /api/public/v1/leads`: solo HTTPS, origini ammesse (dominio del sito), 16 KB, limite per IP (es. 5 al minuto, 50 al giorno), campo esca e tempo minimo; mai informazioni su contatti esistenti nella risposta; IP conservato solo come impronta con sale, per 90 giorni. Un CAPTCHA esterno si valuta solo se lo spam lo richiede (nuovo fornitore).
+- `/u/{token}` (disiscrizione): token firmato e con scopo dedicato, valido per un solo indirizzo; nessun dato personale nell'URL; nessun login; protezione contro le richieste automatiche dei filtri antispam (la disiscrizione avviene con il POST di conferma o con `List-Unsubscribe-Post`).
+- `POST /api/public/v1/brevo/webhook`: segreto lungo e casuale, confronto a tempo costante, IP di Brevo, idempotenza per id evento, 16 KB.
+- Esposizione come le API del widget (D-002 resta: il resto del Hub non è raggiungibile da Internet).
+
+### 13.4 Gmail dell'operatore (REQ-EML-001)
+- Consenso esplicito dell'operatore, revocabile dal Hub e da Google; refresh token cifrato con Data Protection; nessun token nel frontend o nei log.
+- Lettura limitata ai thread avviati dal Hub (`GmailThreadId` noto): il Hub non elenca né importa altre email della casella (D-071).
+- Uscita del dipendente (D-077): consenso revocato e token cancellato alla disattivazione.
+
+### 13.5 Invii massivi (Brevo)
+- Brevo è un **nuovo responsabile del trattamento**: prima dell'uso serve l'accordo sul trattamento dei dati (DPA) e la verifica che i dati restino nell'UE (Brevo è un'azienda francese); da annotare nel registro dei trattamenti.
+- Offerte ai lead solo con consenso valido e registrato; link di disiscrizione e intestazioni `List-Unsubscribe` sempre presenti nel marketing; avvisi di servizio ai clienti senza consenso marketing ma mai con contenuti promozionali (D-056).
+- Dominio mittente autenticato (SPF, DKIM, DMARC) prima del primo invio.
+- Il testo HTML è ripulito sul server (niente script, iframe, moduli); le immagini sono link pubblici scelti dall'operatore.
+- Doppia protezione contro gli errori: invio di prova obbligatorio e conferma del numero esatto di destinatari.
+
+### 13.6 Import da ActiveCampaign
+- I file esportati restano fuori dal repository e si cancellano dopo l'import riuscito; nessun dato del documento d'identità, ID Stripe, IP e user agent entra nel Hub (D-121).
+- Consensi importati con fonte `ActiveCampaign` e data originale quando presente; contatti senza consenso documentato non ricevono offerte.
+
+### 13.7 GDPR
+- Base giuridica: lead e opportunità = misure precontrattuali richieste dall'interessato; offerte = consenso; email ai clienti = contratto.
+- Conservazione secondo D-069; proposta per i lead persi senza diventare clienti: dati anonimizzati dopo 24 mesi dall'ultima attività, salvo consenso marketing attivo (da confermare con la politica esistente).

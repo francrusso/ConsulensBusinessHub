@@ -50,6 +50,8 @@ public sealed class HubApiFactory(bool supportEnabled = false) : WebApplicationF
         builder.UseSetting("Modules:Support:Email:WebsiteChatUrl", "https://sito.esempio.it");
         builder.UseSetting("Modules:Support:TidioImport:AutomaticSenders:0", "Messaggio automatico");
         builder.UseSetting("Modules:Support:TidioImport:GmailPauseMilliseconds", "0");
+        builder.UseSetting("Modules:Crm:IpHashSalt", "sale-solo-per-i-test");
+        builder.UseSetting("Modules:Crm:LeadFormAllowedOrigins:0", "https://sito.esempio.it");
         builder.ConfigureServices(services =>
         {
             services.AddDbContext<HubDbContext>(o => o.UseInMemoryDatabase(_databaseName));

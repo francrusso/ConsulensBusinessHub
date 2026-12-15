@@ -14,7 +14,8 @@ public static class SearchEndpoints
             var set = string.IsNullOrWhiteSpace(types)
                 ? null
                 : types.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToHashSet();
-            var practices = (await PermissionFilter.GetPermissionsAsync(http, http.User.StaffId())).Contains(Permissions.CasesRead);
-            return TypedResults.Ok(await search.SearchAsync(q, set, limit ?? 8, practices, ct));
+            var permissions = await PermissionFilter.GetPermissionsAsync(http, http.User.StaffId());
+            return TypedResults.Ok(await search.SearchAsync(q, set, limit ?? 8, permissions.Contains(Permissions.CasesRead), ct,
+                permissions.Contains(Permissions.CrmRead)));
         }).RequirePermission(Permissions.CustomersRead);
 }
