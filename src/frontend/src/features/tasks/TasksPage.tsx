@@ -48,7 +48,7 @@ export function TasksPage() {
   )
 }
 
-function GroupedList({ items }: { items: TaskSummary[] }) {
+export function GroupedList({ items }: { items: TaskSummary[] }) {
   const today = todayIso()
   const groups: { title: string; items: TaskSummary[] }[] = [
     { title: 'In ritardo', items: items.filter((t) => t.dueDate && t.dueDate < today) },
@@ -140,7 +140,7 @@ function StatusBoard({ items }: { items: TaskSummary[] }) {
   )
 }
 
-function Calendar({ items }: { items: TaskSummary[] }) {
+export function Calendar({ items }: { items: TaskSummary[] }) {
   const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1) })
   const today = todayIso()
   const days = useMemo(() => {

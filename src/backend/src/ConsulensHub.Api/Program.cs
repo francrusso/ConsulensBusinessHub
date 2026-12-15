@@ -5,6 +5,7 @@ using ConsulensHub.Api.Tasks;
 using ConsulensHub.Api.Customers;
 using ConsulensHub.Api.Infrastructure;
 using ConsulensHub.Api.Organization;
+using ConsulensHub.Api.Projects;
 using ConsulensHub.Api.Support;
 using ConsulensHub.Core.Modules.Support;
 using ConsulensHub.Core;
@@ -76,6 +77,7 @@ api.MapCaseEndpoints();
 api.MapTaskEndpoints();
 api.MapWorkAttachmentEndpoints();
 api.MapCrmEndpoints();
+api.MapProjectEndpoints();
 app.MapLeadFormEndpoints();
 app.MapPlatformEventEndpoints();
 

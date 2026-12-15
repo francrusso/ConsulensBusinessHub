@@ -14,12 +14,13 @@ public static class TaskEndpoints
     {
         var tasks = api.MapGroup("/tasks").RequirePermission(Permissions.TasksRead);
 
-        tasks.MapGet("", async (string? assignee, Guid? microTeamId, int? customerId, long? caseId, long? conversationId, long? opportunityId, string? status,
-            DateOnly? dueFrom, DateOnly? dueTo, string? cursor, int? limit, WorkTaskService service, ClaimsPrincipal user, CancellationToken ct) =>
+        tasks.MapGet("", async (string? assignee, Guid? microTeamId, int? customerId, long? caseId, long? conversationId, long? opportunityId, long? projectId,
+            string? status, DateOnly? dueFrom, DateOnly? dueTo, string? cursor, int? limit, WorkTaskService service, ClaimsPrincipal user, CancellationToken ct) =>
         {
             var (filter, person) = assignee?.ToLowerInvariant() switch
             {
-                null or "" => (caseId is not null || conversationId is not null || customerId is not null || opportunityId is not null ? TaskAssigneeFilter.Anyone : TaskAssigneeFilter.MeAndMyMicroTeams, (Guid?)null),
+                null or "" => (caseId is not null || conversationId is not null || customerId is not null || opportunityId is not null || projectId is not null
+                    ? TaskAssigneeFilter.Anyone : TaskAssigneeFilter.MeAndMyMicroTeams, (Guid?)null),
                 "me" => (TaskAssigneeFilter.Me, null),
                 "mymicroteams" => (TaskAssigneeFilter.MyMicroTeams, null),
                 "anyone" => (TaskAssigneeFilter.Anyone, null),
@@ -34,7 +35,8 @@ public static class TaskEndpoints
                 _ => throw HubException.Validation("Stato non valido: usa open, done o all."),
             };
             return TypedResults.Ok(await service.ListAsync(user.StaffId(),
-                new TaskQuery(filter, person, microTeamId, customerId, caseId, conversationId, statuses, dueFrom, dueTo, opportunityId), cursor, limit ?? 100, ct));
+                new TaskQuery(filter, person, microTeamId, customerId, caseId, conversationId, statuses, dueFrom, dueTo, opportunityId, projectId), cursor,
+                limit ?? 100, ct));
         });
 
         tasks.MapGet("/{id:long}", async (long id, WorkTaskService service, HttpContext http, CancellationToken ct) =>
@@ -42,14 +44,15 @@ public static class TaskEndpoints
 
         tasks.MapPost("", async (CreateTaskRequest body, WorkTaskService service, ClaimsPrincipal user, CancellationToken ct) =>
             TypedResults.Ok(await service.CreateAsync(user.StaffId(), new NewTask(body.Title ?? "", body.Description, body.DueDate, body.DueTime,
-                body.AssigneeStaffUserId, body.AssigneeMicroTeamId, body.CustomerId, body.CaseId, body.ConversationId, body.Checklist, body.OpportunityId), ct)))
+                body.AssigneeStaffUserId, body.AssigneeMicroTeamId, body.CustomerId, body.CaseId, body.ConversationId, body.Checklist, body.OpportunityId,
+                body.ProjectId, body.ProjectStatusId), ct)))
             .RequirePermission(Permissions.TasksWrite).AddEndpointFilter<IdempotencyFilter>();
 
         tasks.MapPatch("/{id:long}", async (long id, UpdateTaskRequest body, WorkTaskService service, ClaimsPrincipal user, HttpContext http,
             CancellationToken ct) =>
             Versioned(http, await service.UpdateAsync(user.StaffId(), id, http.Request.IfMatchVersion(), new TaskChange(body.Title, body.Description,
                 body.ClearDescription == true, body.DueDate, body.DueTime, body.ClearDue == true, body.AssigneeStaffUserId, body.AssigneeMicroTeamId,
-                body.ChangeAssignee == true, body.CustomerId, body.ClearCustomer == true, body.Status), ct)))
+                body.ChangeAssignee == true, body.CustomerId, body.ClearCustomer == true, body.Status, body.ProjectStatusId), ct)))
             .RequirePermission(Permissions.TasksWrite);
 
         tasks.MapDelete("/{id:long}", async (long id, WorkTaskService service, ClaimsPrincipal user, HttpContext http, CancellationToken ct) =>
@@ -98,8 +101,10 @@ public static class TaskEndpoints
 }
 
 public sealed record CreateTaskRequest(string? Title, string? Description, DateOnly? DueDate, TimeOnly? DueTime, Guid? AssigneeStaffUserId,
-    Guid? AssigneeMicroTeamId, int? CustomerId, long? CaseId, long? ConversationId, IReadOnlyList<string>? Checklist, long? OpportunityId = null);
+    Guid? AssigneeMicroTeamId, int? CustomerId, long? CaseId, long? ConversationId, IReadOnlyList<string>? Checklist, long? OpportunityId = null,
+    long? ProjectId = null, Guid? ProjectStatusId = null);
 public sealed record UpdateTaskRequest(string? Title, string? Description, bool? ClearDescription, DateOnly? DueDate, TimeOnly? DueTime, bool? ClearDue,
-    Guid? AssigneeStaffUserId, Guid? AssigneeMicroTeamId, bool? ChangeAssignee, int? CustomerId, bool? ClearCustomer, WorkTaskStatus? Status);
+    Guid? AssigneeStaffUserId, Guid? AssigneeMicroTeamId, bool? ChangeAssignee, int? CustomerId, bool? ClearCustomer, WorkTaskStatus? Status,
+    Guid? ProjectStatusId = null);
 public sealed record ChecklistRequest(string? Text, bool? IsDone);
 public sealed record TaskCommentRequest(string? Body, IReadOnlyCollection<Guid>? Mentions);

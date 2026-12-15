@@ -78,6 +78,7 @@ public static class ServiceCollectionExtensions
         AddWithDatabase<SupportStatsService>(services);
         AddWithDatabase<AttachmentService>(services);
         AddWithDatabase<Modules.Tasks.WorkAttachmentService>(services);
+        AddWithDatabase<Modules.Projects.ProjectService>(services);
         AddWithDatabase<MailboxService>(services);
         AddWithDatabase<OutboundEmailService>(services);
         AddWithDatabase<SupportService>(services);

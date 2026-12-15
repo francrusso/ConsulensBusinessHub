@@ -15,7 +15,8 @@ public sealed record TaskPerson(Guid StaffUserId, string Name);
 
 public sealed record TaskSummary(long Id, string Title, WorkTaskStatus Status, DateOnly? DueDate, TimeOnly? DueTime, TaskPerson? Assignee,
     MicroTeamRefView? AssigneeMicroTeam, CustomerRefView? Customer, long? CaseId, string? CaseNumber, long? ConversationId, int ChecklistDone,
-    int ChecklistTotal, bool Overdue, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt, int Version, long? OpportunityId = null);
+    int ChecklistTotal, bool Overdue, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt, int Version, long? OpportunityId = null, long? ProjectId = null,
+    Guid? ProjectStatusId = null);
 
 public sealed record ChecklistItemView(Guid Id, string Text, bool IsDone, int SortOrder, DateTimeOffset? DoneAt);
 
@@ -33,13 +34,15 @@ public enum TaskAssigneeFilter { MeAndMyMicroTeams, Me, MyMicroTeams, Person, An
 
 public sealed record TaskQuery(TaskAssigneeFilter Assignee = TaskAssigneeFilter.MeAndMyMicroTeams, Guid? PersonId = null, Guid? MicroTeamId = null,
     int? CustomerId = null, long? CaseId = null, long? ConversationId = null, IReadOnlySet<WorkTaskStatus>? Statuses = null, DateOnly? DueFrom = null,
-    DateOnly? DueTo = null, long? OpportunityId = null);
+    DateOnly? DueTo = null, long? OpportunityId = null, long? ProjectId = null);
 
 public sealed record NewTask(string Title, string? Description, DateOnly? DueDate, TimeOnly? DueTime, Guid? AssigneeStaffUserId, Guid? AssigneeMicroTeamId,
-    int? CustomerId, long? CaseId, long? ConversationId, IReadOnlyList<string>? Checklist, long? OpportunityId = null);
+    int? CustomerId, long? CaseId, long? ConversationId, IReadOnlyList<string>? Checklist, long? OpportunityId = null, long? ProjectId = null,
+    Guid? ProjectStatusId = null);
 
 public sealed record TaskChange(string? Title, string? Description, bool ClearDescription, DateOnly? DueDate, TimeOnly? DueTime, bool ClearDue,
-    Guid? AssigneeStaffUserId, Guid? AssigneeMicroTeamId, bool ChangeAssignee, int? CustomerId, bool ClearCustomer, WorkTaskStatus? Status);
+    Guid? AssigneeStaffUserId, Guid? AssigneeMicroTeamId, bool ChangeAssignee, int? CustomerId, bool ClearCustomer, WorkTaskStatus? Status,
+    Guid? ProjectStatusId = null);
 
 /// <summary>
 /// Operational tasks (REQ-ATT-001…007, B.11): structured customer inherited from the case or ticket they come from (D-047), checklist,
@@ -70,6 +73,7 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
         if (f.CaseId is { } caseId) q = q.Where(t => t.CaseId == caseId);
         if (f.ConversationId is { } conversation) q = q.Where(t => t.ConversationId == conversation);
         if (f.OpportunityId is { } opportunity) q = q.Where(t => t.OpportunityId == opportunity);
+        if (f.ProjectId is { } project) q = q.Where(t => t.ProjectId == project);
         var statuses = f.Statuses is { Count: > 0 } s ? s : new HashSet<WorkTaskStatus> { WorkTaskStatus.Todo, WorkTaskStatus.InProgress };
         q = q.Where(t => statuses.Contains(t.Status));
         if (f.DueFrom is { } from) q = q.Where(t => t.DueDate >= from);
@@ -95,12 +99,15 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
             throw HubException.Validation("Un'attività di vendita non si collega anche a cliente, pratica o ticket.");
         if (input.OpportunityId is { } oppId && !await db.Set<Crm.Opportunity>().AnyAsync(o => o.Id == oppId, ct))
             throw HubException.Validation("L'opportunità non esiste.");
+        if (input.ProjectId is not null && input.OpportunityId is not null) throw HubException.Validation("Un'attività di vendita non sta in un progetto.");
+        var projectStatus = input.ProjectId is { } pid ? await ProjectStatusAsync(pid, input.ProjectStatusId, null, ct) : null;
         var customerId = await ResolveCustomerAsync(input.CustomerId, input.CaseId, input.ConversationId, ct);
         await ValidateAssigneeAsync(input.AssigneeStaffUserId, input.AssigneeMicroTeamId, ct);
         var now = clock.GetUtcNow();
         var task = WorkTask.Create(input.Title, input.Description, input.DueDate, input.DueTime, input.AssigneeStaffUserId, input.AssigneeMicroTeamId,
             customerId, input.CaseId, input.ConversationId, me, now, input.OpportunityId);
         foreach (var text in input.Checklist ?? []) task.AddItem(text);
+        if (projectStatus is not null) task.SetProject(projectStatus.ProjectId, projectStatus.Id, projectStatus.Category, me, now);
         db.Set<WorkTask>().Add(task);
         audit.Record(me, "task.created", EntityType, $"{me}:{now.UtcTicks}", after: task.AuditView());
         await db.SaveChangesAsync(ct);
@@ -133,8 +140,21 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
             if (change.CustomerId is { } c) await RequireCustomerAsync(c, ct);
             task.SetCustomer(change.ClearCustomer ? null : change.CustomerId);
         }
-        if (change.Status is { } status)
+        if (change.ProjectStatusId is { } statusId)
         {
+            if (task.ProjectId is not { } projectId) throw HubException.Validation("L'attività non sta in un progetto.");
+            var ps = await ProjectStatusAsync(projectId, statusId, null, ct);
+            task.SetProject(projectId, ps.Id, ps.Category, me, clock.GetUtcNow());
+        }
+        else if (change.Status is { } status && task.ProjectId is { } projectOfTask)
+        {
+            // From the general views (dashboard, task list): the first status of the project in that category.
+            var ps = await ProjectStatusAsync(projectOfTask, null, status, ct);
+            task.SetProject(projectOfTask, ps.Id, ps.Category, me, clock.GetUtcNow());
+        }
+        if (change.Status is { } status2 && change.ProjectStatusId is null)
+        {
+            var status = status2;
             task.SetStatus(status, me, clock.GetUtcNow());
             // A completed sales task is activity on the lead (D-066).
             if (status == WorkTaskStatus.Done && task.OpportunityId is { } oid
@@ -399,8 +419,21 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
             return new TaskSummary(t.Id, t.Title, t.Status, t.DueDate, t.DueTime, t.AssigneeStaffUserId is { } a ? people.GetValueOrDefault(a) : null,
                 t.AssigneeMicroTeamId is { } m ? new MicroTeamRefView(m, teams.GetValueOrDefault(m, "—")) : null, customer, t.CaseId,
                 t.CaseId is { } caseId ? $"{Case.NumberPrefix}{caseId}" : null, t.ConversationId, t.Checklist.Count(i => i.IsDone), t.Checklist.Count,
-                t.Status != WorkTaskStatus.Done && t.DueDate is { } due && due < today, t.CreatedAt, t.CompletedAt, t.Version, t.OpportunityId);
+                t.Status != WorkTaskStatus.Done && t.DueDate is { } due && due < today, t.CreatedAt, t.CompletedAt, t.Version, t.OpportunityId, t.ProjectId,
+                t.ProjectStatusId);
         }).ToList();
+    }
+
+    /// <summary>A status of an active project: the one asked for, else the first one of the category (Todo when none is given).</summary>
+    private async Task<Projects.ProjectStatus> ProjectStatusAsync(long projectId, Guid? statusId, WorkTaskStatus? category, CancellationToken ct)
+    {
+        var project = await db.Set<Projects.Project>().AsNoTracking().SingleOrDefaultAsync(p => p.Id == projectId, ct)
+                      ?? throw HubException.Validation("Il progetto non esiste.");
+        if (project.Status == Projects.ProjectState.Archived) throw HubException.Validation("Il progetto è archiviato.");
+        var statuses = await db.Set<Projects.ProjectStatus>().AsNoTracking().Where(s => s.ProjectId == projectId).OrderBy(s => s.SortOrder).ToListAsync(ct);
+        var found = statusId is { } id ? statuses.SingleOrDefault(s => s.Id == id)
+            : statuses.FirstOrDefault(s => s.Category == (category ?? WorkTaskStatus.Todo)) ?? statuses.FirstOrDefault();
+        return found ?? throw HubException.Validation("Lo stato non appartiene al progetto.");
     }
 
     private async Task<Dictionary<Guid, TaskPerson>> PeopleAsync(IEnumerable<Guid> ids, CancellationToken ct)

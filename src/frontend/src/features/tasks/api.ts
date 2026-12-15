@@ -24,6 +24,9 @@ export type TaskSummary = {
   createdAt: string
   completedAt: string | null
   version: number
+  opportunityId?: number | null
+  projectId?: number | null
+  projectStatusId?: string | null
 }
 
 export type ChecklistItem = { id: string; text: string; isDone: boolean; sortOrder: number; doneAt: string | null }
@@ -32,7 +35,7 @@ export type TaskComment = { id: string; body: string; author: Person | null; men
 export type TaskPage = { items: TaskSummary[]; nextCursor: string | null }
 export type WorkToday = { tasks: TaskSummary[]; lateCases: CaseSummary[]; assignedConversations: number | null }
 
-export type TaskFilters = { assignee: 'default' | 'me' | 'myMicroTeams' | 'anyone'; status: 'open' | 'done' | 'all'; caseId?: number; customerId?: number; conversationId?: number; opportunityId?: number }
+export type TaskFilters = { assignee: 'default' | 'me' | 'myMicroTeams' | 'anyone'; status: 'open' | 'done' | 'all'; caseId?: number; customerId?: number; conversationId?: number; opportunityId?: number; projectId?: number }
 
 export const taskKeys = {
   all: ['tasks'] as const,
@@ -52,6 +55,7 @@ export function useTasks(f: TaskFilters) {
       if (f.customerId) p.set('customerId', String(f.customerId))
       if (f.conversationId) p.set('conversationId', String(f.conversationId))
       if (f.opportunityId) p.set('opportunityId', String(f.opportunityId))
+      if (f.projectId) p.set('projectId', String(f.projectId))
       return apiGet<TaskPage>(`/tasks?${p}`, signal)
     },
   })

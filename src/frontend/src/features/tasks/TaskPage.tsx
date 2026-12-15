@@ -91,6 +91,7 @@ function TaskView({ detail }: { detail: TaskDetail }) {
               {t.customer ? <Link to={`/clienti/${t.customer.customerId}`} className="text-secondary">{t.customer.name}</Link> : <span className="text-muted-foreground">Nessun cliente</span>}
               {t.caseNumber && <Link to={`/pratiche/${t.caseId}`} className="text-secondary">Pratica {t.caseNumber}</Link>}
               {t.conversationId && <Link to={`/assistenza/${t.conversationId}`} className="text-secondary">Ticket #{t.conversationId}</Link>}
+              {t.projectId && <Link to={`/progetti/${t.projectId}`} className="text-secondary">Progetto PJ-{t.projectId}</Link>}
             </div>
           </Field>
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t pt-4 text-[13px]">

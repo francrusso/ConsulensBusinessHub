@@ -266,6 +266,7 @@ Notifiche nuove (D-072): `TaskAssigned`, `TaskDueToday` (alle 8:30 del giorno di
 | `ProjectStatuses` | Id (uuid), ProjectId, Name, Color, SortOrder, Category (`Todo`, `InProgress`, `Done`) | stati personalizzati; il progetto nasce con Da fare / In corso / Fatto; la categoria tiene allineato `WorkTasks.Status` (dashboard, scadenze, completamento) |
 
 - `WorkTasks` (B.11) + `ProjectId` (null), `ProjectStatusId` (null, obbligatorio se `ProjectId`); un'attività sta in al massimo un progetto.
+- *Come realizzato*: un'attività di progetto non può essere anche un'attività di vendita. Se dalla dashboard o dall'elenco attività se ne cambia lo stato generico, va nel primo stato del progetto di quella categoria. Togliere uno stato usato richiede di indicare dove vanno le sue attività (anche quelle eliminate seguono); cambiare la categoria di uno stato aggiorna `Status` delle sue attività. Un progetto archiviato non accetta attività nuove. Permessi `projects.read`, `projects.write` (ruolo Personale) e `projects.manage`; gli spazi li configura solo il Super Amministratore. Migrazione `AddProjects`.
 
 ### B.16 Email (base Fase 6, REQ-EML-001…005) · APPROVATO (D-123)
 **Email 1:1 (Gmail, account dell'operatore, D-071)**

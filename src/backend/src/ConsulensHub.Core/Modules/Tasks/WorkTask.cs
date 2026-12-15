@@ -31,6 +31,9 @@ public sealed class WorkTask : IVersioned
     public long? ConversationId { get; private set; }
     /// <summary>Sale the task belongs to (B.13): its contact is not a customer yet, so no CustomerId comes with it.</summary>
     public long? OpportunityId { get; private set; }
+    /// <summary>Project of the task (B.15): at most one; its status is one of the project's own, and gives Status through its category.</summary>
+    public long? ProjectId { get; private set; }
+    public Guid? ProjectStatusId { get; private set; }
     public Guid CreatedByStaffUserId { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? CompletedAt { get; private set; }
@@ -53,7 +56,8 @@ public sealed class WorkTask : IVersioned
 
     public object AuditView() => new
     {
-        Title, Description, Status, DueDate, DueTime, AssigneeStaffUserId, AssigneeMicroTeamId, CustomerId, CaseId, ConversationId, OpportunityId, DeletedAt,
+        Title, Description, Status, DueDate, DueTime, AssigneeStaffUserId, AssigneeMicroTeamId, CustomerId, CaseId, ConversationId, OpportunityId, ProjectId,
+        ProjectStatusId, DeletedAt,
     };
 
     internal void SetFields(string title, string? description, DateOnly? dueDate, TimeOnly? dueTime)
@@ -97,6 +101,16 @@ public sealed class WorkTask : IVersioned
     internal void Delete(DateTimeOffset now)
     {
         DeletedAt = now;
+        Version++;
+    }
+
+    /// <summary>Into a project, at one of its statuses (or out of it with nulls); Status follows the status's category.</summary>
+    internal void SetProject(long? projectId, Guid? statusId, WorkTaskStatus? category, Guid me, DateTimeOffset now)
+    {
+        if ((projectId is null) != (statusId is null)) throw HubException.Validation("Un'attività di progetto ha uno stato del progetto.");
+        ProjectId = projectId;
+        ProjectStatusId = statusId;
+        if (category is { } c) SetStatus(c, me, now);
         Version++;
     }
 
@@ -229,6 +243,7 @@ internal sealed class WorkTaskModel :
         builder.HasIndex(x => x.CustomerId);
         builder.HasIndex(x => x.CaseId);
         builder.HasIndex(x => x.OpportunityId);
+        builder.HasIndex(x => new { x.ProjectId, x.ProjectStatusId });
         builder.HasIndex(x => x.ConversationId);
         builder.HasOne<StaffUser>().WithMany().HasForeignKey(x => x.AssigneeStaffUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<MicroTeam>().WithMany().HasForeignKey(x => x.AssigneeMicroTeamId).OnDelete(DeleteBehavior.Restrict);
@@ -236,6 +251,8 @@ internal sealed class WorkTaskModel :
         builder.HasOne<StaffUser>().WithMany().HasForeignKey(x => x.CompletedByStaffUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Cases.Case>().WithMany().HasForeignKey(x => x.CaseId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Crm.Opportunity>().WithMany().HasForeignKey(x => x.OpportunityId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Projects.Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Projects.ProjectStatus>().WithMany().HasForeignKey(x => x.ProjectStatusId).OnDelete(DeleteBehavior.Restrict);
         builder.HasMany(x => x.Checklist).WithOne().HasForeignKey(i => i.TaskId);
         builder.Navigation(x => x.Checklist).HasField("_checklist");
     }

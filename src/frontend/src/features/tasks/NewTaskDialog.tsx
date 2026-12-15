@@ -16,8 +16,9 @@ export const textareaClass =
 /**
  * New task (REQ-ATT-001, 003). From a case or a ticket the customer is theirs and cannot be changed (D-047): the server sets it anyway.
  */
-export function NewTaskDialog({ onClose, caseId, conversationId, opportunityId, customer: fixedCustomer, defaultTitle = '' }: {
-  onClose: () => void; caseId?: number; conversationId?: number; opportunityId?: number; customer?: PickedCustomer | null; defaultTitle?: string
+export function NewTaskDialog({ onClose, caseId, conversationId, opportunityId, projectId, projectStatusId, customer: fixedCustomer, defaultTitle = '' }: {
+  onClose: () => void; caseId?: number; conversationId?: number; opportunityId?: number; projectId?: number; projectStatusId?: string
+  customer?: PickedCustomer | null; defaultTitle?: string
 }) {
   const me = useCurrentUser().data
   const staff = useStaff()
@@ -38,6 +39,7 @@ export function NewTaskDialog({ onClose, caseId, conversationId, opportunityId, 
       assigneeStaffUserId: assignee.startsWith('p:') ? assignee.slice(2) : null,
       assigneeMicroTeamId: assignee.startsWith('t:') ? assignee.slice(2) : null,
       customerId: inherited ? null : customer?.customerId ?? null, caseId: caseId ?? null, conversationId: conversationId ?? null, opportunityId: opportunityId ?? null,
+      projectId: projectId ?? null, projectStatusId: projectStatusId ?? null,
       checklist: checklist.split('\n').map((l) => l.trim()).filter(Boolean),
     }, { idempotencyKey: key }),
     'Attività creata',
