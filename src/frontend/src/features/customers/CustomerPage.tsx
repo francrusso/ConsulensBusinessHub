@@ -14,6 +14,7 @@ import { errorMessage } from '@/lib/api'
 import { PersonAutomations, PersonCalls } from '@/features/automations/PersonPanels'
 import { CustomerCommerce } from './CustomerCommerce'
 import { Timeline } from './Timeline'
+import { CustomerTime } from '@/features/time/CustomerTime'
 import { customerName, formatDate, useCustomerHeader, useCustomerLinks, useCustomerTaxProfile } from './api'
 
 function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
@@ -230,6 +231,7 @@ export function CustomerPage() {
               </Section>
               {canCases && <CustomerCases customerId={id} name={customerName(c)} />}
               {canTasks && <CustomerTasks customerId={id} name={customerName(c)} />}
+              {canTasks && <CustomerTime customerId={id} />}
               <PersonCalls customerId={id} />
               <PersonAutomations person={{ customerId: id }} />
               <DirectEmails link={{ customerId: id }} defaultTo={c.email} />

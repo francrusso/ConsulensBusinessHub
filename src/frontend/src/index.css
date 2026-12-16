@@ -124,3 +124,7 @@
     color: var(--title);
   }
 }
+
+/* Gantt (SVAR, REQ-PRJ-202): weekends and today in the Hub's colors. */
+.hub-gantt-weekend { background: rgba(132, 150, 171, 0.08); }
+.hub-gantt-today { background: #2f6fdf; color: #fff; }

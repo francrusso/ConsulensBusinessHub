@@ -16,6 +16,8 @@ public enum NotificationKind
     AutomationNotice, AutomationPaused,
     // Projects, first release of phase 5 (B.18): followed tasks.
     TaskFollowed, TaskFollowedActivity,
+    // Projects, second release (B.19): automatic rescheduling and the timer stopped after 12 hours.
+    TaskRescheduled, TimerAutoStopped,
 }
 
 /// <summary>A notification to one staff member (D-072). Email delivery comes later (EmailSentAt).</summary>

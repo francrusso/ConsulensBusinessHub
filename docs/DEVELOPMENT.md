@@ -231,6 +231,9 @@ coda (`PlatformSyncOutbox`) il messaggio per la Piattaforma, inviato dal Worker 
   dotnet ConsulensHub.Worker.dll clickup-import C:\percorso\clickup-export
   ```
   Si può rilanciare: aggiunge solo ciò che manca (riconosce spazi, cartelle, progetti, attività e commenti dall'id di ClickUp). Il rapporto elenca le attività senza cliente, le persone non riconosciute tra il personale, gli allegati non importati e le disdette saltate; contiene email di clienti e va cancellato con l'esportazione. Il personale va creato nel Hub **prima** dell'import, altrimenti responsabili e partecipanti restano vuoti.
+- **Secondo rilascio "Pianificazione"** (D-144, D-145): migrazione `AddProjectsRelease2` (data di inizio, stima, tempo registrato, timer). Rilanciando `clickup-import` si aggiungono le date di inizio alle attività già importate che non le hanno.
+  - `Modules:Projects:TimeReportEnabled` (predefinito `false`): accende il rapporto mensile del tempo per persona (`/rapporti/tempo`). Va lasciato spento in produzione finché OI-37 non è chiuso; anche acceso, lo vede solo chi ha `time.report` assegnato con un ruolo (non basta essere Super Amministratore).
+  - Il Worker ferma ogni 10 minuti i timer rimasti accesi oltre 12 ore: registra 12 ore e avvisa la persona, che corregge la registrazione.
 - Cartelle dei micro team: il Worker le allinea ogni 15 minuti nello spazio indicato da `Projects:MicroTeamSpaceId` (impostazione del Hub); se manca, usa lo spazio chiamato "Operativo".
 
 ### Email (versione base della Fase 6)

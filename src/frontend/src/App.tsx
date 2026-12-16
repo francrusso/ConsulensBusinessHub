@@ -1,3 +1,5 @@
+import { MyTimePage } from '@/features/time/MyTimePage'
+import { TimeReportPage } from '@/features/time/TimeReportPage'
 import { AutomationPage } from '@/features/automations/AutomationPage'
 import { AutomationsPage } from '@/features/automations/AutomationsPage'
 import { SupportPage } from '@/features/support/SupportPage'
@@ -57,6 +59,8 @@ export default function App() {
           <Route path="email" element={<EmailPage />} />
           <Route path="email/invii/:campaignId" element={<CampaignPage />} />
           <Route path="progetti/:projectId" element={<ProjectPage />} />
+          <Route path="tempo" element={<MyTimePage />} />
+          <Route path="rapporti/tempo" element={<TimeReportPage />} />
           <Route path="automazioni" element={<AutomationsPage />} />
           <Route path="automazioni/:automationId" element={<AutomationPage />} />
           {me.data.modules.support && <Route path="assistenza" element={<SupportPage />} />}

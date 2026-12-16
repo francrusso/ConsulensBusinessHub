@@ -372,6 +372,29 @@ Notifiche nuove (D-072): `TaskAssigned`, `TaskDueToday` (alle 8:30 del giorno di
   - *Come realizzato:* le notifiche di attività ai partecipanti (commenti, cambi di stato) **non** sono deduplicate: ogni evento ne genera una.
   - *Come realizzato (migrazione):* le attività di ClickUp **archiviate e non chiuse** entrano come fatte e compaiono nel rapporto; gli stati delle liste che li ridefiniscono si ricavano dagli stati usati dalle attività (l'esportazione non li riporta), garantendo almeno uno stato "da fare" e uno "fatto"; gli allegati non si importano (106, solo elencati nel rapporto); le note della pratica Disdetta si importano solo quando la pratica viene creata, non ai rilanci.
 
+### B.19 Progetti completi, secondo rilascio "Pianificazione" (Fase 5, REQ-PRJ-201…211) · APPROVATO (D-145)
+| Tabella | Colonne principali | Note |
+|---|---|---|
+| `WorkTasks` (modifiche) | + StartDate (date, null), + EstimateMinutes (int, null) | vincolo StartDate ≤ DueDate; indice (ProjectId, StartDate, DueDate) per il Gantt |
+| `WorkTaskDependencies` (modifiche) | + CreatedByStaffUserId (null per quelle importate) | chiave (TaskId, DependsOnTaskId) invariata; nessun cappio (TaskId ≠ DependsOnTaskId); i cicli si controllano nel servizio prima di salvare |
+| `TimeEntries` | Id (uuid), TaskId, StaffUserId, Day (date), Minutes (int, 1…1440), Note (≤ 500, null), Source (Timer/Manual), CreatedAt, Version | indici (TaskId), (StaffUserId, Day); il cliente non si salva: si ricava dall'attività al momento del calcolo |
+| `RunningTimers` | StaffUserId (chiave), TaskId, StartedAt | un solo timer per persona; fermandolo diventa una `TimeEntry` (ripartita per giorno se scavalca la mezzanotte, ora di Roma); se resta acceso oltre 12 ore si ferma da solo a 12 ore e la persona riceve una notifica |
+
+Regole:
+- **Spostamento automatico** (REQ-PRJ-205): quando cambia la scadenza di A (o l'inizio, se A non ha scadenza), per ogni attività B non fatta che attende A e inizia prima della fine di A, B si sposta in avanti dello scarto, mantenendo la durata; si prosegue a catena, in ampiezza, una sola volta per attività. Tutto in una transazione con la modifica di A: o tutte le date o nessuna. Un'attività senza date non si sposta e ferma la catena su quel ramo.
+- **Anteprima**: lo stesso calcolo senza salvare restituisce l'elenco delle attività che verrebbero spostate; il salvataggio vero lo ricalcola (nel frattempo altri potrebbero aver cambiato date).
+- **Totali per cliente**: tempo delle attività con CustomerId del cliente oppure collegate a una sua pratica; calcolati al momento con una query aggregata, senza tabelle di riepilogo.
+- **Migrazione**: `clickup-import` porta anche `start_date`; rilanciandola aggiorna StartDate solo se nel Hub è vuota.
+- Il registro delle modifiche annota per ogni attività spostata: data precedente, nuova, attività che ha causato lo spostamento.
+
+**Come realizzato** (16/12/2026)
+- Lo spostamento automatico è calcolato da `TaskPlanner`: visita le attività che aspettano (fino a 5.000 raggiungibili) e le sposta in ordine di dipendenza, così ognuna si sposta una volta sola anche quando aspetta più attività. Un'attività può iniziare lo **stesso giorno** in cui finisce quella che aspetta: si sposta solo se inizierebbe prima. Oltre 500 attività da spostare la modifica è rifiutata.
+- Completare un'attività che aspetta attività non fatte chiede conferma (409 `open-dependencies`, come per le sotto-attività).
+- Il timer fermato a cavallo della mezzanotte crea una registrazione per ogni giorno (ora di Roma); un timer acceso oltre 12 ore viene fermato dal Worker a 12 ore, con notifica.
+- Nel Gantt la libreria considera la fine esclusiva: la barra va dall'inizio al giorno dopo la scadenza. Le attività di altri progetti collegate da una dipendenza compaiono in sola lettura, con il nome del progetto. Il doppio clic apre la pagina dell'attività invece dell'editor della libreria.
+- Il timer acceso si vede in basso al centro su ogni pagina, con il link all'attività e "Ferma".
+- Nella scheda cliente la sezione "Tempo dedicato" compare solo se nell'ultimo anno c'è tempo registrato.
+
 ## Punti decisi
 - Stato e metodo di pagamento degli ordini: estensione della sincronizzazione nella Piattaforma (D-081).
 - Tentativi di addebito: la scheda mostra "Prossimo tentativo il …" (D-081).

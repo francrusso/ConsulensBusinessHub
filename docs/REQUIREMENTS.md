@@ -170,7 +170,25 @@ Ordine dei rilasci in D-133; perimetro completo confermato in D-045 e D-137. Dat
 | REQ-PRJ-111 | Lo spazio **Partnership** si migra come spazio di progetti finché la gestione delle partnership non sarà definita (OI-36); lo spazio IT & Bugs si migra con i suoi stati da sviluppo software | D-136, OI-36 · PROPOSTA AI |
 | REQ-PRJ-112 | ClickUp resta attivo in parallelo fino al collaudo del terzo rilascio (D-045); la migrazione si può rilanciare per portare le attività create nel frattempo | D-045, D-133 |
 
-Rinviato al secondo rilascio: Gantt, dipendenze (modifica e vista), tracciamento del tempo. Al terzo: obiettivi e dashboard, chat interna, ricorrenze, automazioni sui progetti.
+Rinviato al terzo rilascio: obiettivi e dashboard, chat interna, ricorrenze, automazioni sui progetti.
+
+#### Progetti completi — secondo rilascio "Pianificazione" (APPROVATO, D-144)
+
+| ID | Requisito | Fonte |
+|---|---|---|
+| REQ-PRJ-201 | **Data di inizio** facoltativa su tutte le attività, accanto alla scadenza; l'inizio non può essere dopo la scadenza. La migrazione da ClickUp porta anche le date di inizio | D-141 · PROPOSTA AI |
+| REQ-PRJ-202 | **Vista Gantt** del progetto: una riga per attività (sotto-attività rientrate sotto la madre), barra dall'inizio alla scadenza; con la sola scadenza barra di un giorno; senza date l'attività non compare ma è contata ("N attività senza date"). Scala giorno, settimana, mese; oggi evidenziato; colore per stato | D-044, D-045 · PROPOSTA AI |
+| REQ-PRJ-203 | Nel Gantt si **trascina** una barra per spostarla e se ne **allunga** il bordo per cambiarne le date; si **collegano** due barre per creare una dipendenza. Chi non può modificare l'attività vede il Gantt in sola lettura | D-044 · PROPOSTA AI |
+| REQ-PRJ-204 | **Dipendenze** di un solo tipo ("B inizia quando A è finita"), anche tra progetti diversi; si aggiungono e tolgono dal Gantt e dalla pagina dell'attività ("Attende" / "Blocca"); non si possono creare cicli. Completare un'attività che attende altre non fatte chiede conferma | D-141 · PROPOSTA AI |
+| REQ-PRJ-205 | **Spostamento automatico**: se un'attività finisce più tardi di quando inizia una che la attende, il Hub sposta in avanti quella successiva mantenendone la durata, e a catena le seguenti. Non sposta all'indietro, non sposta le attività fatte. Prima di salvare mostra quante attività verranno spostate; le persone interessate ricevono una notifica; ogni spostamento è nel registro | D-141 |
+| REQ-PRJ-206 | **Registrazione del tempo** su un'attività: timer (avvia/ferma, uno solo attivo per persona, visibile in alto in ogni pagina) o inserimento manuale (giorno, durata, nota). Ognuno modifica e cancella solo le proprie registrazioni | D-142 · PROPOSTA AI |
+| REQ-PRJ-207 | **Stima** facoltativa sull'attività; l'attività mostra stima, tempo registrato in totale e il proprio | D-142 · PROPOSTA AI |
+| REQ-PRJ-208 | **Totali** senza dettaglio per persona: per attività, per progetto (anche nella Tabella come colonne "Stima" e "Tempo") e per cliente (scheda cliente: tempo del mese e degli ultimi 12 mesi, dalle attività collegate al cliente o alle sue pratiche) | D-142, D-143 |
+| REQ-PRJ-209 | **Il mio tempo**: ognuno vede le proprie registrazioni per settimana e per mese | D-143 · PROPOSTA AI |
+| REQ-PRJ-210 | **Rapporto mensile per persona e per cliente** (pagina Rapporti › Tempo), con esportazione CSV: solo con il permesso dedicato `time.report`, non assegnato a nessun ruolo di default; ogni consultazione ed esportazione va nel registro degli accessi | D-142, D-143 |
+| REQ-PRJ-211 | Prima di attivare il rapporto per persona in produzione vanno chiusi gli adempimenti verso i dipendenti (OI-37) | D-143 |
+
+Esclusi: tempo fatturabile ed esportazione per la fatturazione; altri tipi di dipendenza (inizio-inizio, fine-fine); spostamento automatico all'indietro; percorso critico e linee di base del Gantt.
 
 ### EML — Email (base della Fase 6)
 

@@ -55,7 +55,8 @@ public static class TaskEndpoints
         tasks.MapPost("", async (CreateTaskRequest body, WorkTaskService service, ClaimsPrincipal user, CancellationToken ct) =>
             TypedResults.Ok(await service.CreateAsync(user.StaffId(), new NewTask(body.Title ?? "", body.Description, body.DueDate, body.DueTime,
                 body.AssigneeStaffUserId, body.AssigneeMicroTeamId, body.CustomerId, body.CaseId, body.ConversationId, body.Checklist, body.OpportunityId,
-                body.ProjectId, body.ProjectStatusId, body.ParentTaskId, body.Priority ?? TaskPriority.None, body.Participants), ct)))
+                body.ProjectId, body.ProjectStatusId, body.ParentTaskId, body.Priority ?? TaskPriority.None, body.Participants, body.StartDate,
+                body.EstimateMinutes), ct)))
             .RequirePermission(Permissions.TasksWrite).AddEndpointFilter<IdempotencyFilter>();
 
         tasks.MapPatch("/{id:long}", async (long id, UpdateTaskRequest body, WorkTaskService service, ClaimsPrincipal user, HttpContext http,
@@ -63,7 +64,8 @@ public static class TaskEndpoints
             Versioned(http, await service.UpdateAsync(user.StaffId(), id, http.Request.IfMatchVersion(), new TaskChange(body.Title, body.Description,
                 body.ClearDescription == true, body.DueDate, body.DueTime, body.ClearDue == true, body.AssigneeStaffUserId, body.AssigneeMicroTeamId,
                 body.ChangeAssignee == true, body.CustomerId, body.ClearCustomer == true, body.Status, body.ProjectStatusId, body.Priority,
-                body.ConfirmOpenSubtasks == true), ct)))
+                body.ConfirmOpenSubtasks == true, body.StartDate, body.ClearStart == true, body.EstimateMinutes, body.ClearEstimate == true,
+                body.ConfirmOpenDependencies == true), ct)))
             .RequirePermission(Permissions.TasksWrite);
 
         // Participants (D-138) and custom field values (REQ-PRJ-105).
@@ -117,7 +119,7 @@ public static class TaskEndpoints
             TypedResults.Ok(await service.WorkTodayAsync(user.StaffId(), ct))).RequirePermission(Permissions.TasksRead);
     }
 
-    private static TaskDetail Versioned(HttpContext http, TaskDetail detail)
+    internal static TaskDetail Versioned(HttpContext http, TaskDetail detail)
     {
         http.Response.Headers.ETag = Versioning.ETagOf(detail.Task.Version);
         return detail;
@@ -126,10 +128,12 @@ public static class TaskEndpoints
 
 public sealed record CreateTaskRequest(string? Title, string? Description, DateOnly? DueDate, TimeOnly? DueTime, Guid? AssigneeStaffUserId,
     Guid? AssigneeMicroTeamId, int? CustomerId, long? CaseId, long? ConversationId, IReadOnlyList<string>? Checklist, long? OpportunityId = null,
-    long? ProjectId = null, Guid? ProjectStatusId = null, long? ParentTaskId = null, TaskPriority? Priority = null, IReadOnlyList<Guid>? Participants = null);
+    long? ProjectId = null, Guid? ProjectStatusId = null, long? ParentTaskId = null, TaskPriority? Priority = null, IReadOnlyList<Guid>? Participants = null,
+    DateOnly? StartDate = null, int? EstimateMinutes = null);
 public sealed record UpdateTaskRequest(string? Title, string? Description, bool? ClearDescription, DateOnly? DueDate, TimeOnly? DueTime, bool? ClearDue,
     Guid? AssigneeStaffUserId, Guid? AssigneeMicroTeamId, bool? ChangeAssignee, int? CustomerId, bool? ClearCustomer, WorkTaskStatus? Status,
-    Guid? ProjectStatusId = null, TaskPriority? Priority = null, bool? ConfirmOpenSubtasks = null);
+    Guid? ProjectStatusId = null, TaskPriority? Priority = null, bool? ConfirmOpenSubtasks = null, DateOnly? StartDate = null, bool? ClearStart = null,
+    int? EstimateMinutes = null, bool? ClearEstimate = null, bool? ConfirmOpenDependencies = null);
 /// <summary>The value of a custom field: JSON null empties it.</summary>
 public sealed record FieldValueRequest(System.Text.Json.JsonElement Value);
 public sealed record ChecklistRequest(string? Text, bool? IsDone);

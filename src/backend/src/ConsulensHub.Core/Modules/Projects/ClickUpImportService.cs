@@ -227,7 +227,18 @@ public sealed partial class ClickUpImportService(HubDbContext db, PlatformDbCont
                 await ImportCancellationAsync(t, id, customerId, created, commentsByTask.GetValueOrDefault(id, []), Person, report, dryRun, ct);
                 continue;
             }
-            if (taskMap.ContainsKey(id)) { report.Add("Attività già importate"); continue; }
+            if (taskMap.TryGetValue(id, out var existingId))
+            {
+                report.Add("Attività già importate");
+                // A new run brings the start date (second release) only where the Hub has none (B.19).
+                if (!dryRun && DateFromMs(Str(t, "start_date")) is { } startAgain
+                    && await db.Set<WorkTask>().SingleOrDefaultAsync(x => x.Id == existingId && x.StartDate == null, ct) is { } known)
+                {
+                    known.ImportStart(DateOnly.FromDateTime(startAgain.UtcDateTime));
+                    if (known.StartDate is not null) report.Add("Date di inizio aggiunte ad attività già importate");
+                }
+                continue;
+            }
             if (!projectMap.TryGetValue(listId, out var project)) { report.Skip("Attività di liste non importate"); continue; }
             long? parentId = null;
             if (Str(t, "parent") is { } parentCu)
@@ -264,6 +275,11 @@ public sealed partial class ClickUpImportService(HubDbContext db, PlatformDbCont
                 creator, created, allowUnassigned: true);
             task.SetProject(project.ProjectId, hubStatus.Id, category, creator, created);
             if (parentId is { } pid) task.SetParent(pid);
+            if (DateFromMs(Str(t, "start_date")) is { } start)
+            {
+                task.ImportStart(DateOnly.FromDateTime(start.UtcDateTime));
+                if (task.StartDate is not null) report.Add("Date di inizio");
+            }
             if (PriorityOf(Str(Obj(t, "priority"), "priority")) is { } prio) task.SetPriority(prio);
             var completed = DateFromMs(Str(t, "date_done")) ?? DateFromMs(Str(t, "date_closed")) ?? (archived ? DateFromMs(Str(t, "date_updated")) : null);
             task.MarkImported(id, created, completed);

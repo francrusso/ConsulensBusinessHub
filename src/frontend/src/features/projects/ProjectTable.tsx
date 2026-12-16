@@ -10,14 +10,15 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useCan } from '@/features/auth/useCurrentUser'
 import { FieldInput } from '@/features/tasks/TaskExtras'
-import { type CustomFieldType, type FieldOption, type TaskDetail, formatDue, priorityColors, priorityLabels, useTaskMutation } from '@/features/tasks/api'
+import { type CustomFieldType, type FieldOption, type TaskDetail, formatDay, formatDue, formatMinutes, priorityColors, priorityLabels, useTaskMutation } from '@/features/tasks/api'
 import { ApiError, apiPatch, apiPost, apiPut, errorMessage } from '@/lib/api'
 import {
   type CustomField, type ProjectDetail, type TableFilter, type TableQuery, type TableView, type TemplateSummary, fieldTypeLabels, useProjectFields,
   useProjectMutation, useProjectTable, useTableView, useTemplates,
 } from './api'
 
-const standard = [['title', 'Titolo'], ['status', 'Stato'], ['assignee', 'Responsabile'], ['priority', 'Priorità'], ['due', 'Scadenza']] as const
+const standard = [['title', 'Titolo'], ['status', 'Stato'], ['assignee', 'Responsabile'], ['priority', 'Priorità'], ['start', 'Inizio'], ['due', 'Scadenza'],
+  ['estimate', 'Stima'], ['time', 'Tempo']] as const
 
 /**
  * Table view (REQ-PRJ-106): chosen columns, filters, sorting on the server, values edited in the cell. The layout of the table is kept
@@ -97,6 +98,10 @@ export function ProjectTableView({ project }: { project: ProjectDetail }) {
                             {c === 'assignee' && <span className="text-foreground">{t.assignee?.name ?? t.assigneeMicroTeam?.name ?? '—'}</span>}
                             {c === 'priority' && t.priority && t.priority !== 'None' && <span className="font-medium" style={{ color: priorityColors[t.priority] }}>{priorityLabels[t.priority]}</span>}
                             {c === 'due' && <span className={t.overdue ? 'font-medium text-danger-foreground' : 'text-foreground'}>{t.dueDate ? formatDue(t) : '—'}</span>}
+                            {c === 'start' && <span className="text-foreground">{t.startDate ? formatDay(t.startDate) : '—'}</span>}
+                            {c === 'estimate' && <span className="text-foreground">{t.estimateMinutes ? formatMinutes(t.estimateMinutes) : '—'}</span>}
+                            {c === 'time' && <span className={t.estimateMinutes && (t.timeMinutes ?? 0) > t.estimateMinutes ? 'font-medium text-danger-foreground' : 'text-foreground'}>
+                              {t.timeMinutes ? formatMinutes(t.timeMinutes) : '—'}</span>}
                           </td>
                         )
                       })}

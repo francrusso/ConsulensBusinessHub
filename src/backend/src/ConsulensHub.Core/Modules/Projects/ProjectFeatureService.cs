@@ -245,6 +245,9 @@ public sealed class ProjectFeatureService(HubDbContext db, AuditTrail audit, Tim
         var byTask = values.GroupBy(v => v.TaskId).ToDictionary(g => g.Key, g => g.ToDictionary(v => v.FieldId, v => v.Value));
         var fieldById = fields.ToDictionary(f => f.Id);
         var statusOrder = await db.Set<ProjectStatus>().AsNoTracking().Where(s => s.ProjectId == projectId).ToDictionaryAsync(s => s.Id, s => s.SortOrder, ct);
+        // Total time per task, never by person (REQ-PRJ-208).
+        var time = await db.Set<TimeEntry>().AsNoTracking().Where(e => ids.Contains(e.TaskId)).GroupBy(e => e.TaskId)
+            .Select(g => new { g.Key, Minutes = g.Sum(e => e.Minutes) }).ToDictionaryAsync(x => x.Key, x => x.Minutes, ct);
 
         string? Raw(WorkTask t, string column) => column switch
         {
@@ -253,6 +256,9 @@ public sealed class ProjectFeatureService(HubDbContext db, AuditTrail audit, Tim
             "assignee" => t.AssigneeStaffUserId?.ToString() ?? t.AssigneeMicroTeamId?.ToString(),
             "priority" => t.Priority.ToString(),
             "due" => t.DueDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            "start" => t.StartDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            "estimate" => t.EstimateMinutes?.ToString("D9", CultureInfo.InvariantCulture),
+            "time" => time.TryGetValue(t.Id, out var m) ? m.ToString("D9", CultureInfo.InvariantCulture) : null,
             "created" => t.CreatedAt.ToString("O", CultureInfo.InvariantCulture),
             _ when Guid.TryParse(column, out var fid) => byTask.GetValueOrDefault(t.Id)?.GetValueOrDefault(fid),
             _ => throw HubException.Validation($"Colonna sconosciuta: {column}."),

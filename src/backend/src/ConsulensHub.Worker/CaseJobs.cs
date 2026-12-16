@@ -135,3 +135,30 @@ public sealed class ProjectFolderMonitor(IServiceScopeFactory scopes, ILogger<Pr
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 }
+
+/// <summary>Timers left on longer than 12 hours stop by themselves (B.19): checked every 10 minutes.</summary>
+public sealed class ForgottenTimerMonitor(IServiceScopeFactory scopes, ILogger<ForgottenTimerMonitor> logger) : BackgroundService
+{
+    public static readonly TimeSpan Interval = TimeSpan.FromMinutes(10);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(Interval);
+        do
+        {
+            try
+            {
+                using var scope = scopes.CreateScope();
+                if (scope.ServiceProvider.GetService<HubDbContext>() is null) return;
+                var stopped = await scope.ServiceProvider.GetRequiredService<Core.Modules.Tasks.TimeTrackingService>().StopForgottenTimersAsync(stoppingToken);
+                if (stopped > 0) logger.LogInformation("Timers stopped after 12 hours: {Count}", stopped);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "Forgotten timer check failed; retrying in {Interval}", Interval);
+            }
+        }
+        while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+}
+

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { RiAddLine, RiArrowLeftLine, RiArrowDownLine, RiArrowUpLine, RiCalendarLine, RiDeleteBinLine, RiFileCopyLine, RiInputField, RiLayoutColumnLine, RiListUnordered, RiSettings3Line, RiTableLine } from '@remixicon/react'
+import { RiAddLine, RiArrowLeftLine, RiArrowDownLine, RiArrowUpLine, RiCalendarLine, RiDeleteBinLine, RiFileCopyLine, RiInputField, RiLayoutColumnLine, RiListUnordered, RiSettings3Line, RiTableLine, RiBarChartHorizontalLine } from '@remixicon/react'
 import { ListMessage, StatusChip, TintedButton } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -13,8 +13,9 @@ import { type TaskDetail, type TaskStatus, type TaskSummary, formatDue, priority
 import { apiPatch, apiPut, errorMessage } from '@/lib/api'
 import { type ProjectDetail, type ProjectState, type ProjectStatus, categoryLabels, projectStateLabels, useFolders, useProject, useProjectMutation } from './api'
 import { FieldsEditor, FromTemplateDialog, ProjectTableView, SaveTemplatesDialog } from './ProjectTable'
+import { ProjectGantt } from './ProjectGantt'
 
-type View = 'board' | 'list' | 'table' | 'calendar'
+type View = 'board' | 'list' | 'table' | 'calendar' | 'gantt'
 
 /** A project (REQ-PRJ-002…004): its tasks on a board by the project's own statuses, as a list or on a calendar. */
 export function ProjectPage() {
@@ -87,7 +88,7 @@ export function ProjectPage() {
       <div className="flex items-center px-5 py-3">
         <div className="flex-1" />
         <div role="group" aria-label="Vista" className="flex rounded-[9px] border p-0.5">
-          {([['board', 'Bacheca', RiLayoutColumnLine], ['list', 'Elenco', RiListUnordered], ['table', 'Tabella', RiTableLine], ['calendar', 'Calendario', RiCalendarLine]] as const).map(([v, label, Icon]) => (
+          {([['board', 'Bacheca', RiLayoutColumnLine], ['list', 'Elenco', RiListUnordered], ['table', 'Tabella', RiTableLine], ['calendar', 'Calendario', RiCalendarLine], ['gantt', 'Gantt', RiBarChartHorizontalLine]] as const).map(([v, label, Icon]) => (
             <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}
               className={`flex h-8 items-center gap-1.5 rounded-[7px] px-3 text-sm ${view === v ? 'bg-[#e2edfc] font-medium text-primary' : 'text-foreground hover:text-title'}`}>
               <Icon className="size-4" aria-hidden />{label}
@@ -100,6 +101,7 @@ export function ProjectPage() {
           : view === 'board' ? <ProjectBoard statuses={statuses} items={items} onAdd={!archived && canWriteTasks ? setCreating : undefined} />
             : view === 'list' ? <GroupedList items={items.filter((t) => t.status !== 'Done')} />
               : view === 'table' ? <ProjectTableView project={project.data} />
+              : view === 'gantt' ? <ProjectGantt projectId={id} />
               : <Calendar items={items} />}
       {creating && <NewTaskDialog onClose={() => setCreating(null)} projectId={id} projectStatusId={creating} />}
       {editing && <StatusEditor project={project.data} onClose={() => setEditing(false)} />}

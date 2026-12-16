@@ -1180,3 +1180,32 @@ Vedi `OPEN_ISSUES.md` (OI-01 … OI-16).
 - Data: 2026-12-16
 - Decisione: approvati DATABASE_SCHEMA B.18, API_SPECIFICATION "Progetti completi, primo rilascio" e SECURITY §15. Sviluppo del primo rilascio della Fase 5 sbloccato.
 
+### D-141 — Dipendenze: spostamento automatico delle attività successive
+- Stato: **CONFERMATO** (decisione dell'utente, 2026-12-16).
+- Fatto (dall'esportazione ClickUp): 726 attività, 144 con scadenza, solo 5 con data di inizio; 13 attività con dipendenze, tutte del tipo "attende".
+- Decisione: quando un'attività slitta, il Hub **sposta da solo** le date delle attività che dipendono da lei, mantenendone la durata, e a catena quelle successive. Le persone interessate (responsabili e partecipanti delle attività spostate) ricevono una notifica.
+- Alternativa scartata: segnalare il conflitto senza spostare nulla.
+- Proposte (PROPOSTA AI, da confermare con i requisiti del secondo rilascio): data di inizio facoltativa sulle attività; un solo tipo di dipendenza ("B inizia quando A è finita"); si sposta solo in avanti (se A si anticipa le successive restano dove sono); niente cicli di dipendenze; le attività fatte non si spostano.
+
+### D-142 — Tracciamento del tempo: anche per cliente
+- Stato: **CONFERMATO** (decisione dell'utente, 2026-12-16).
+- Decisione: il tempo si registra sulle attività (timer e inserimento manuale, stima facoltativa) e serve sia all'organizzazione interna (totali per attività e progetto, stima rispetto al reale) sia a capire **quanto tempo richiede ogni cliente**: totale per cliente ricavato dalle attività collegate alla scheda cliente e **rapporto mensile per persona e per cliente**.
+- Escluso: tempo fatturabile ed esportazione per la fatturazione (non ci sono servizi a ore).
+- Visibilità: vedi D-143.
+
+### D-143 — Chi vede il tempo delle singole persone
+- Stato: **CONFERMATO** (decisione dell'utente, 2026-12-16).
+- Decisione: ognuno vede il **proprio** tempo; i totali per attività, progetto e cliente sono visibili a chi vede quelle schede, senza dettaglio per persona. Il **rapporto per persona** lo vede solo chi ha un **permesso dedicato**, non assegnato a nessun ruolo di default; ogni consultazione è registrata nel registro degli accessi.
+- Alternative scartate: solo la persona stessa; tutti vedono tutto.
+- Nota: il rapporto per persona è un dato sull'attività dei dipendenti (Statuto dei lavoratori art. 4, informativa privacy ai dipendenti): da verificare con il consulente del lavoro prima della produzione. Aggiunto a OPEN_ISSUES.
+
+### D-144 — Approvazione dei requisiti del secondo rilascio dei progetti completi
+- Stato: **CONFERMATO** (approvazione dell'utente)
+- Data: 2026-12-16
+- Decisione: approvati REQ-PRJ-201…211 ("Pianificazione": data di inizio, Gantt, dipendenze con spostamento automatico, tracciamento del tempo, totali per cliente, rapporto per persona con permesso dedicato), comprese le proposte. Prossimo passo: modello dati, API e sicurezza.
+
+### D-145 — Approvazione di modello dati, API e sicurezza del secondo rilascio dei progetti completi
+- Stato: **CONFERMATO** (approvazione dell'utente)
+- Data: 2026-12-16
+- Decisione: approvati DATABASE_SCHEMA B.19, API_SPECIFICATION "Progetti completi, secondo rilascio" e SECURITY §16. Sviluppo del secondo rilascio della Fase 5 sbloccato.
+

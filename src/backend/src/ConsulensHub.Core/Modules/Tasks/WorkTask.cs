@@ -27,6 +27,10 @@ public sealed class WorkTask : IVersioned
     public WorkTaskStatus Status { get; private set; }
     public DateOnly? DueDate { get; private set; }
     public TimeOnly? DueTime { get; private set; }
+    /// <summary>Start of the task for the Gantt (REQ-PRJ-201): never after the due date.</summary>
+    public DateOnly? StartDate { get; private set; }
+    /// <summary>Estimate in minutes (REQ-PRJ-207).</summary>
+    public int? EstimateMinutes { get; private set; }
     public Guid? AssigneeStaffUserId { get; private set; }
     public Guid? AssigneeMicroTeamId { get; private set; }
     public int? CustomerId { get; private set; }
@@ -64,7 +68,7 @@ public sealed class WorkTask : IVersioned
 
     public object AuditView() => new
     {
-        Title, Description, Status, DueDate, DueTime, AssigneeStaffUserId, AssigneeMicroTeamId, CustomerId, CaseId, ConversationId, OpportunityId, ProjectId,
+        Title, Description, Status, StartDate, DueDate, DueTime, EstimateMinutes, AssigneeStaffUserId, AssigneeMicroTeamId, CustomerId, CaseId, ConversationId, OpportunityId, ProjectId,
         ProjectStatusId, ParentTaskId, Priority, DeletedAt,
     };
 
@@ -76,6 +80,7 @@ public sealed class WorkTask : IVersioned
         var d = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
         if (d?.Length > MaxDescriptionLength) throw HubException.Validation($"La descrizione supera i {MaxDescriptionLength} caratteri.");
         if (dueTime is not null && dueDate is null) throw HubException.Validation("L'ora di scadenza richiede la data.");
+        if (StartDate is { } start && dueDate is { } due && start > due) throw HubException.Validation("La scadenza non può essere prima della data di inizio.");
         Title = t;
         Description = d;
         DueDate = dueDate;
@@ -137,6 +142,51 @@ public sealed class WorkTask : IVersioned
         Version++;
     }
 
+    public const int MaxEstimateMinutes = 100_000;
+
+    /// <summary>Start and due date together (REQ-PRJ-201): the start is never after the due date.</summary>
+    internal void SetSchedule(DateOnly? start, DateOnly? due, TimeOnly? dueTime)
+    {
+        if (start is { } s && due is { } d && s > d) throw HubException.Validation("La data di inizio non può essere dopo la scadenza.");
+        if (dueTime is not null && due is null) throw HubException.Validation("L'ora di scadenza richiede la data.");
+        StartDate = start;
+        DueDate = due;
+        DueTime = dueTime;
+        Version++;
+    }
+
+    internal void SetEstimate(int? minutes)
+    {
+        if (minutes is < 1 or > MaxEstimateMinutes) throw HubException.Validation("La stima va da 1 minuto a 100.000 minuti.");
+        EstimateMinutes = minutes;
+        Version++;
+    }
+
+    /// <summary>First and last day of the task in the Gantt: a task with one date is one day long; null without dates.</summary>
+    public (DateOnly First, DateOnly Last)? Span => (StartDate, DueDate) switch
+    {
+        ({ } s, { } d) => (s, d),
+        ({ } s, null) => (s, s),
+        (null, { } d) => (d, d),
+        _ => null,
+    };
+
+    /// <summary>Moves the dates forward by some days, keeping the length (REQ-PRJ-205).</summary>
+    internal void Shift(int days)
+    {
+        if (days <= 0) return;
+        StartDate = StartDate?.AddDays(days);
+        DueDate = DueDate?.AddDays(days);
+        Version++;
+    }
+
+    /// <summary>The start date read from ClickUp, only when the Hub has none (REQ-PRJ-109, B.19).</summary>
+    internal void ImportStart(DateOnly start)
+    {
+        if (StartDate is not null || (DueDate is { } d && start > d)) return;
+        StartDate = start;
+    }
+
     internal void SetPriority(TaskPriority priority)
     {
         Priority = priority;
@@ -180,13 +230,15 @@ public sealed class WorkTaskDependency
     public long TaskId { get; private set; }
     public long DependsOnTaskId { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
+    /// <summary>Null for the dependencies imported from ClickUp (B.19).</summary>
+    public Guid? CreatedByStaffUserId { get; private set; }
 
     private WorkTaskDependency() { }
 
-    internal static WorkTaskDependency Create(long taskId, long dependsOn, DateTimeOffset now)
+    internal static WorkTaskDependency Create(long taskId, long dependsOn, DateTimeOffset now, Guid? createdBy = null)
     {
         if (taskId == dependsOn) throw HubException.Validation("Un'attività non dipende da sé stessa.");
-        return new() { TaskId = taskId, DependsOnTaskId = dependsOn, CreatedAt = now };
+        return new() { TaskId = taskId, DependsOnTaskId = dependsOn, CreatedAt = now, CreatedByStaffUserId = createdBy };
     }
 }
 
@@ -315,6 +367,9 @@ internal sealed class WorkTaskModel :
         builder.HasKey(x => new { x.TaskId, x.DependsOnTaskId });
         builder.HasOne<WorkTask>().WithMany().HasForeignKey(x => x.TaskId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<WorkTask>().WithMany().HasForeignKey(x => x.DependsOnTaskId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasIndex(x => x.DependsOnTaskId);
+        builder.HasOne<StaffUser>().WithMany().HasForeignKey(x => x.CreatedByStaffUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.ToTable(t => t.HasCheckConstraint("CK_WorkTaskDependencies_NotSelf", "[TaskId] <> [DependsOnTaskId]"));
     }
 
     public void Configure(EntityTypeBuilder<WorkTask> builder)
@@ -331,6 +386,8 @@ internal sealed class WorkTaskModel :
         builder.HasIndex(x => x.CaseId);
         builder.HasIndex(x => x.OpportunityId);
         builder.HasIndex(x => new { x.ProjectId, x.ProjectStatusId });
+        builder.HasIndex(x => new { x.ProjectId, x.StartDate, x.DueDate });
+        builder.ToTable(t => t.HasCheckConstraint("CK_WorkTasks_StartBeforeDue", "[StartDate] IS NULL OR [DueDate] IS NULL OR [StartDate] <= [DueDate]"));
         builder.Property(x => x.Priority).HasConversion<string>().HasMaxLength(10);
         builder.Property(x => x.ClickUpId).HasMaxLength(30);
         builder.HasIndex(x => x.ClickUpId).IsUnique().HasFilter("[ClickUpId] IS NOT NULL");

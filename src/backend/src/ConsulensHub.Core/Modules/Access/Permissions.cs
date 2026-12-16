@@ -30,6 +30,7 @@ public static class Permissions
     public const string CampaignsManage = "campaigns.manage";
     public const string AutomationsRead = "automations.read";
     public const string AutomationsManage = "automations.manage";
+    public const string TimeReport = "time.report";
 
     public sealed record Definition(string Code, string Group, string Label);
 
@@ -58,10 +59,14 @@ public static class Permissions
         new(CampaignsManage, "Email", "Preparare e inviare email massive (da dare solo esplicitamente)"),
         new(AutomationsRead, "Automazioni", "Vedere le automazioni e le loro esecuzioni"),
         new(AutomationsManage, "Automazioni", "Creare, simulare, attivare e sospendere automazioni (da dare solo esplicitamente)"),
+        new(TimeReport, "Progetti", "Vedere il rapporto del tempo per persona (da dare solo esplicitamente, anche al Super Amministratore)"),
     ];
 
     public static readonly IReadOnlySet<string> Codes = All.Select(p => p.Code).ToHashSet();
 
     /// <summary>Not in the default role "Personale": given with a dedicated role.</summary>
-    public static readonly IReadOnlySet<string> ExplicitOnly = new HashSet<string> { CampaignsManage, AutomationsManage };
+    public static readonly IReadOnlySet<string> ExplicitOnly = new HashSet<string> { CampaignsManage, AutomationsManage, TimeReport };
+
+    /// <summary>Not implied by being a Super Administrator either (SECURITY §16.2): only through a role.</summary>
+    public static readonly IReadOnlySet<string> RoleOnly = new HashSet<string> { TimeReport };
 }

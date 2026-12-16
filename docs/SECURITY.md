@@ -216,3 +216,11 @@ Mitigazioni minime per la Fase 1:
 6. **Migrazione da ClickUp**: si esegue sul server con la configurazione del Worker, leggendo i file di `clickup_export.py`; non serve il token di ClickUp. Autori non riconosciuti salvati solo come nome (nessun account creato). Il rapporto contiene email di clienti: si scrive in una cartella fuori dal repository e si cancella insieme ai file dell'esportazione dopo la verifica. Il token di ClickUp usato per l'esportazione va rigenerato a esportazione finita.
 7. **Disdetta**: stessi permessi delle pratiche (§12); il collegamento all'abbonamento mostra solo stato, piano e date (nessun dato di pagamento).
 
+## 16. Progetti completi, secondo rilascio "Pianificazione" (Fase 5) · APPROVATO (D-145)
+1. **Date e dipendenze**: chi può modificare un'attività può cambiarne le date e le dipendenze. Lo spostamento automatico può cambiare date di attività di altri progetti e altre persone: è ammesso perché deciso (D-141), ma è sempre annotato nel registro e notificato a responsabili e partecipanti delle attività spostate; al massimo 500 attività per singolo spostamento, oltre si rifiuta con un messaggio.
+2. **Tempo delle persone** (D-143): le API restituiscono le registrazioni di una persona solo a lei stessa; i totali per attività, progetto e cliente non contengono mai il dettaglio per persona. Nessuno, nemmeno il Super Amministratore senza `time.report`, vede il tempo altrui.
+3. **Permesso `time.report`**: non assegnato a nessun ruolo di default, si assegna a persone o ruoli nominati; ogni consultazione ed esportazione del rapporto va nel registro degli accessi (chi, quando, quale mese, quale filtro). Il CSV si genera al momento e non resta salvato sul server.
+4. **Prima della produzione** il rapporto per persona resta disattivato (`Modules:Projects:TimeReportEnabled = false`) finché OI-37 non è chiuso; le registrazioni del tempo invece si possono usare subito.
+5. **Conservazione**: le registrazioni del tempo seguono la politica di conservazione dei dati del personale (D-069); in caso di cessazione di una persona restano nei totali.
+6. **Libreria Gantt**: SVAR React Gantt (MIT), aggiunta in DEPENDENCIES con le sue sotto-librerie; nessun caricamento da CDN.
+

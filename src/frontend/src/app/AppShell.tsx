@@ -3,13 +3,14 @@ import { NavLink, Outlet } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   RiArrowDownSLine, RiArrowUpSLine, RiBarChartBoxLine, RiChat3Line, RiChatSettingsLine, RiDashboardLine, RiFilter3Line, RiFlowChart,
-  RiFolderLine, RiFolderSettingsLine, RiKanbanView, RiLayoutGridLine, RiGroupLine, RiLogoutBoxRLine, RiMailLine, RiMenuLine, RiMore2Fill, RiSearchLine, RiTaskLine,
+  RiFolderLine, RiFolderSettingsLine, RiKanbanView, RiLayoutGridLine, RiGroupLine, RiLogoutBoxRLine, RiMailLine, RiMenuLine, RiMore2Fill, RiSearchLine, RiTaskLine, RiTimeLine, RiTimerLine,
   RiHistoryLine, RiShieldUserLine, RiTeamLine, RiUserSettingsLine, RiUserStarLine, type RemixiconComponentType,
 } from '@remixicon/react'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
+import { HeaderTimer } from '@/features/tasks/Planning'
 import { SearchDialog, useSearchShortcut } from '@/features/search/SearchDialog'
 import type { CurrentUser } from '@/features/auth/useCurrentUser'
 import { initials } from '@/features/admin/api'
@@ -103,6 +104,8 @@ function Sidebar({ user, onNavigate, onLogout, loggingOut, onSearch }: {
   const canProjects = user.isSuperAdmin || user.permissions.includes('projects.read')
   const canEmail = user.isSuperAdmin || user.permissions.includes('email.send') || user.permissions.includes('campaigns.manage')
   const canAutomations = user.isSuperAdmin || user.permissions.includes('automations.read')
+  // Not implied by being a Super Administrator (SECURITY §16.2).
+  const canTimeReport = user.permissions.includes('time.report')
   return (
     <div className="flex h-full flex-col bg-[#f0f7ff]">
       <div className="flex items-center gap-3 px-5 pt-5 pb-4">
@@ -130,10 +133,12 @@ function Sidebar({ user, onNavigate, onLogout, loggingOut, onSearch }: {
           <NavItem to="/pratiche" icon={RiFolderLine} onNavigate={onNavigate}>Pratiche</NavItem>
           <NavItem to="/attivita" icon={RiTaskLine} onNavigate={onNavigate}>Attività</NavItem>
           {canProjects && <NavItem to="/progetti" icon={RiKanbanView} onNavigate={onNavigate}>Progetti</NavItem>}
+          <NavItem to="/tempo" icon={RiTimerLine} onNavigate={onNavigate}>Il mio tempo</NavItem>
           {canAutomations && <NavItem to="/automazioni" icon={RiFlowChart} onNavigate={onNavigate}>Automazioni</NavItem>}
         </Section>
         <Section title="Analisi">
           <NavItem to="/statistiche" icon={RiBarChartBoxLine} onNavigate={onNavigate}>Statistiche</NavItem>
+          {canTimeReport && <NavItem to="/rapporti/tempo" icon={RiTimeLine} onNavigate={onNavigate}>Rapporto tempo</NavItem>}
         </Section>
         {!user.modules.support && (
           <Section title="Prossime fasi" defaultOpen={false}>
@@ -188,6 +193,7 @@ export function AppShell({ user }: { user: CurrentUser }) {
           <Outlet />
         </main>
         <SearchDialog open={searchOpen} onOpenChange={setSearchOpen} />
+        <HeaderTimer />
       </div>
     </MobileMenuContext.Provider>
   )

@@ -79,6 +79,7 @@ api.MapSearchEndpoints();
 api.MapRoleEndpoints();
 api.MapCaseEndpoints();
 api.MapTaskEndpoints();
+api.MapPlanningEndpoints();
 api.MapWorkAttachmentEndpoints();
 api.MapCrmEndpoints();
 api.MapProjectEndpoints();

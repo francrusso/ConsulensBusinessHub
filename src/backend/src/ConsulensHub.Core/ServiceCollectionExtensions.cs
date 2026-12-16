@@ -104,7 +104,10 @@ public static class ServiceCollectionExtensions
         AddWithPlatform<CustomerLinks>(services);
         AddWithPlatform<Modules.Cases.CaseService>(services);
         AddWithPlatform<Modules.Cases.CaseOrderImporter>(services);
+        AddWithDatabase<Modules.Tasks.TaskPlanner>(services);
         AddWithPlatform<Modules.Tasks.WorkTaskService>(services);
+        AddWithPlatform<Modules.Tasks.TimeTrackingService>(services);
+        services.AddOptions<Modules.Tasks.ProjectsOptions>().Bind(configuration.GetSection(Modules.Tasks.ProjectsOptions.SectionName));
         AddWithPlatform<Modules.Crm.CrmService>(services);
         AddWithPlatform<Modules.Crm.LeadFormService>(services);
         AddWithPlatform<Modules.Crm.Import.AcImportService>(services);

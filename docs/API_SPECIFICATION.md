@@ -283,6 +283,23 @@ Permessi: come la base (`projects.read`, `projects.write`); campi di spazio e mo
 | `PATCH /api/v1/cases/{id}` con `commerceSubscriptionId`; `GET /api/v1/cases/{id}` con l'abbonamento | Disdetta collegata all'abbonamento; abbonamento annullato o scaduto mostrato nella pratica, evento `SubscriptionCancelled`/`SubscriptionExpired` già esistente per le automazioni | REQ-PRJ-108 |
 | Comando del Worker `clickup-import <cartella di clickup_export.py> [--dry-run]` | Migrazione con rapporto; rilanciabile (aggiunge solo ciò che manca, per `ClickUpId`) | REQ-PRJ-109…112 |
 
+### Progetti completi, secondo rilascio "Pianificazione" (Fase 5) · APPROVATO (D-145)
+Permessi: date e dipendenze con `projects.write` (stesse regole di modifica delle attività); tempo con `projects.read` sulle proprie registrazioni; rapporto per persona con `time.report`. Modifiche con `If-Match`, creazioni con `Idempotency-Key`.
+
+| Metodo e percorso | Scopo | Requisito |
+|---|---|---|
+| `POST/PATCH /api/v1/tasks` con `startDate`, `estimateMinutes` | Data di inizio e stima | REQ-PRJ-201, 207 |
+| `PATCH /api/v1/tasks/{id}` con `startDate`/`dueDate` | Cambio date con spostamento automatico; la risposta elenca le attività spostate | REQ-PRJ-205 |
+| `POST /api/v1/tasks/{id}/reschedule-preview` `{ startDate, dueDate }` | Anteprima: quali attività verrebbero spostate e di quanto, senza salvare | REQ-PRJ-205 |
+| `GET /api/v1/projects/{id}/gantt` | Attività con date, sotto-attività, stato, responsabile e dipendenze (anche verso altri progetti, con nome del progetto); conteggio delle attività senza date | REQ-PRJ-202 |
+| `POST /api/v1/tasks/{id}/dependencies` `{ dependsOnTaskId }`, `DELETE /api/v1/tasks/{id}/dependencies/{dependsOnTaskId}` | Aggiunge o toglie una dipendenza; 409 se crea un ciclo; aggiungendola può scattare lo spostamento automatico | REQ-PRJ-204 |
+| `GET /api/v1/tasks/{id}` con `waitingOn` e `blocking` | Dipendenze nella pagina dell'attività | REQ-PRJ-204 |
+| `POST /api/v1/tasks/{id}/timer/start`, `POST /api/v1/timer/stop`, `GET /api/v1/timer` | Timer della persona (avviarne uno nuovo ferma e salva il precedente) | REQ-PRJ-206 |
+| `GET/POST /api/v1/tasks/{id}/time-entries`, `PATCH/DELETE /api/v1/time-entries/{id}` | Registrazioni: l'elenco mostra solo le proprie più il totale dell'attività; si modificano solo le proprie | REQ-PRJ-206, 207 |
+| `GET /api/v1/me/time?from=&to=` | "Il mio tempo" | REQ-PRJ-209 |
+| `GET /api/v1/customers/{id}/time` | Totale del cliente (mese, ultimi 12 mesi, per progetto), senza persone | REQ-PRJ-208 |
+| `GET /api/v1/reports/time?month=&staffUserId=&customerId=`, `GET /api/v1/reports/time.csv?month=` | Rapporto mensile per persona e per cliente (`time.report`, registrato negli accessi) | REQ-PRJ-210 |
+
 ## 2. API della Piattaforma per il Hub (`ConsulensNew`)
 
 Da sviluppare nella Piattaforma (D-079). Usate **solo** dal backend del Hub.

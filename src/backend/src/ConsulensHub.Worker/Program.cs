@@ -22,6 +22,7 @@ builder.Services.AddHostedService<CaseOrderWorker>();
 builder.Services.AddHostedService<CaseMonitor>();
 builder.Services.AddHostedService<CrmMonitor>();
 builder.Services.AddHostedService<ProjectFolderMonitor>();
+builder.Services.AddHostedService<ForgottenTimerMonitor>();
 builder.Services.AddHostedService<EmailWorker>();
 builder.Services.AddHostedService<CommerceWorker>();
 builder.Services.AddHostedService<ActiveCampaignWorker>();

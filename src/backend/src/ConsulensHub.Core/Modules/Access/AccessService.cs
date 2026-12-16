@@ -16,12 +16,14 @@ public sealed class AccessService(HubDbContext db, AuditTrail audit)
         var staff = await db.StaffUsers.AsNoTracking().Where(s => s.Id == staffId && s.IsActive)
             .Select(s => new { s.IsSuperAdmin }).SingleOrDefaultAsync(ct);
         if (staff is null) return new HashSet<string>();
-        if (staff.IsSuperAdmin) return Permissions.Codes;
         var assigned = db.Set<StaffUserRole>().Where(r => r.StaffUserId == staffId).Select(r => r.RoleId);
-        return (await db.Set<RolePermission>()
+        var fromRoles = (await db.Set<RolePermission>()
                 .Where(p => db.Set<Role>().Any(r => r.Id == p.RoleId && (r.IsDefault || assigned.Contains(r.Id))))
                 .Select(p => p.Permission).Distinct().ToListAsync(ct))
             .Where(Permissions.Codes.Contains).ToHashSet();
+        // A Super Administrator has everything except what only a role gives (time.report, SECURITY §16.2).
+        if (staff.IsSuperAdmin) fromRoles.UnionWith(Permissions.Codes.Except(Permissions.RoleOnly));
+        return fromRoles;
     }
 
     public async Task<IReadOnlyList<RoleView>> ListRolesAsync(CancellationToken ct)

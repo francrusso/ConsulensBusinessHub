@@ -37,6 +37,7 @@ I pacchetti Microsoft sono fissati alla serie **10.0.x** (le versioni 11.x sono 
 | @tanstack/react-table | 9.3.1 | MIT | Tabelle |
 | radix-ui | 1.8.1 | MIT | Componenti accessibili (base di shadcn/ui) |
 | @xyflow/react (React Flow) | 13.1.0 | MIT | Editor visuale delle automazioni (D-070) |
+| @svar-ui/react-gantt (SVAR React Gantt) | 2.8.5 | MIT | Vista Gantt dei progetti (REQ-PRJ-202). Porta con sé i pacchetti `@svar-ui/*` (lib-dom, lib-react, lib-state, grid-store, gantt-store, react-core, react-grid, react-editor, gantt-data-provider, react-comments), tutti MIT, e date-fns 3.6.0 (MIT). Installato da npm, nessun CDN |
 | shadcn | 4.24.0 | MIT | Componenti shadcn/ui (stile `radix-nova`) e loro CSS |
 | class-variance-authority | 0.7.1 | Apache-2.0 | Varianti dei componenti |
 | cn | 0.5.2 | MIT | Unione delle classi Tailwind (progetto shadcn-ui) |

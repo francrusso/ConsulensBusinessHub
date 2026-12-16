@@ -18,7 +18,7 @@ public sealed record TaskSummary(long Id, string Title, WorkTaskStatus Status, D
     MicroTeamRefView? AssigneeMicroTeam, CustomerRefView? Customer, long? CaseId, string? CaseNumber, long? ConversationId, int ChecklistDone,
     int ChecklistTotal, bool Overdue, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt, int Version, long? OpportunityId = null, long? ProjectId = null,
     Guid? ProjectStatusId = null, TaskPriority Priority = TaskPriority.None, long? ParentTaskId = null, int SubtasksDone = 0, int SubtasksTotal = 0,
-    int Participants = 0);
+    int Participants = 0, DateOnly? StartDate = null, int? EstimateMinutes = null, int TimeMinutes = 0);
 
 /// <summary>A custom field of the task's project or space with its value (REQ-PRJ-105).</summary>
 public sealed record TaskFieldView(Guid FieldId, string Name, Projects.CustomFieldType Type, IReadOnlyList<Projects.FieldOption> Options, object? Value);
@@ -29,7 +29,8 @@ public sealed record ChecklistItemView(Guid Id, string Text, bool IsDone, int So
 
 public sealed record TaskDetail(TaskSummary Task, string? Description, IReadOnlyList<ChecklistItemView> Checklist, TaskPerson? CreatedBy,
     TaskPerson? CompletedBy, IReadOnlyList<TaskSummary>? Subtasks = null, IReadOnlyList<TaskPerson>? ParticipantList = null,
-    IReadOnlyList<TaskFieldView>? Fields = null, TaskRef? Parent = null, bool FollowedByMe = false);
+    IReadOnlyList<TaskFieldView>? Fields = null, TaskRef? Parent = null, bool FollowedByMe = false, IReadOnlyList<TaskLinkView>? WaitingOn = null,
+    IReadOnlyList<TaskLinkView>? Blocking = null, IReadOnlyList<ShiftedTask>? Rescheduled = null, int MyTimeMinutes = 0);
 
 public sealed record TaskCommentView(Guid Id, string Body, TaskPerson? Author, IReadOnlyList<TaskPerson> Mentions, DateTimeOffset CreatedAt,
     DateTimeOffset? EditedAt, int Version, string? ImportedAuthorName = null);
@@ -47,18 +48,20 @@ public sealed record TaskQuery(TaskAssigneeFilter Assignee = TaskAssigneeFilter.
 
 public sealed record NewTask(string Title, string? Description, DateOnly? DueDate, TimeOnly? DueTime, Guid? AssigneeStaffUserId, Guid? AssigneeMicroTeamId,
     int? CustomerId, long? CaseId, long? ConversationId, IReadOnlyList<string>? Checklist, long? OpportunityId = null, long? ProjectId = null,
-    Guid? ProjectStatusId = null, long? ParentTaskId = null, TaskPriority Priority = TaskPriority.None, IReadOnlyList<Guid>? Participants = null);
+    Guid? ProjectStatusId = null, long? ParentTaskId = null, TaskPriority Priority = TaskPriority.None, IReadOnlyList<Guid>? Participants = null,
+    DateOnly? StartDate = null, int? EstimateMinutes = null);
 
 public sealed record TaskChange(string? Title, string? Description, bool ClearDescription, DateOnly? DueDate, TimeOnly? DueTime, bool ClearDue,
     Guid? AssigneeStaffUserId, Guid? AssigneeMicroTeamId, bool ChangeAssignee, int? CustomerId, bool ClearCustomer, WorkTaskStatus? Status,
-    Guid? ProjectStatusId = null, TaskPriority? Priority = null, bool ConfirmOpenSubtasks = false);
+    Guid? ProjectStatusId = null, TaskPriority? Priority = null, bool ConfirmOpenSubtasks = false, DateOnly? StartDate = null, bool ClearStart = false,
+    int? EstimateMinutes = null, bool ClearEstimate = false, bool ConfirmOpenDependencies = false);
 
 /// <summary>
 /// Operational tasks (REQ-ATT-001…007, B.11): structured customer inherited from the case or ticket they come from (D-047), checklist,
 /// comments with mentions, reminders, and the "my work today" box of the dashboard. Every change is audited in the same transaction.
 /// </summary>
 public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform, AuditTrail audit, NotificationService notifications, CaseService cases,
-    SupportLinkReader supportLinks, SupportSettingsService calendarSource, IOptions<SupportOptions> supportOptions, TimeProvider clock)
+    SupportLinkReader supportLinks, SupportSettingsService calendarSource, IOptions<SupportOptions> supportOptions, TimeProvider clock, TaskPlanner scheduler)
 {
     public const string EntityType = "WorkTask";
     public const int MaxSubtasks = 100;
@@ -139,6 +142,8 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
         if (projectStatus is not null) task.SetProject(projectStatus.ProjectId, projectStatus.Id, projectStatus.Category, me, now);
         if (parent is not null) task.SetParent(parent.Id);
         if (input.Priority != TaskPriority.None) task.SetPriority(input.Priority);
+        if (input.StartDate is not null) task.SetSchedule(input.StartDate, task.DueDate, task.DueTime);
+        if (input.EstimateMinutes is not null) task.SetEstimate(input.EstimateMinutes);
         db.Set<WorkTask>().Add(task);
         audit.Record(me, "task.created", EntityType, $"{me}:{now.UtcTicks}", after: task.AuditView());
         await db.SaveChangesAsync(ct);
@@ -157,13 +162,16 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
         var wasDone = task.Status == WorkTaskStatus.Done;
         var previousStatus = task.Status;
         var previousAssignee = (task.AssigneeStaffUserId, task.AssigneeMicroTeamId);
-        if (change.Title is not null || change.Description is not null || change.ClearDescription || change.DueDate is not null || change.ClearDue)
-        {
-            task.SetFields(change.Title ?? task.Title,
-                change.ClearDescription ? null : change.Description ?? task.Description,
+        if (change.Title is not null || change.Description is not null || change.ClearDescription)
+            task.SetFields(change.Title ?? task.Title, change.ClearDescription ? null : change.Description ?? task.Description, task.DueDate, task.DueTime);
+        // Start and due date together, so that moving both never trips over the old pair (REQ-PRJ-201).
+        var previousSpan = task.Span;
+        if (change.DueDate is not null || change.ClearDue || change.StartDate is not null || change.ClearStart)
+            task.SetSchedule(change.ClearStart ? null : change.StartDate ?? task.StartDate,
                 change.ClearDue ? null : change.DueDate ?? task.DueDate,
                 change.ClearDue ? null : change.DueDate is not null ? change.DueTime : task.DueTime);
-        }
+        if (change.ClearEstimate) task.SetEstimate(null);
+        else if (change.EstimateMinutes is { } estimate && estimate != task.EstimateMinutes) task.SetEstimate(estimate);
         if (change.ChangeAssignee)
         {
             await ValidateAssigneeAsync(change.AssigneeStaffUserId, change.AssigneeMicroTeamId, ct, allowNone: task.ProjectId is not null);
@@ -206,12 +214,91 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
         if (!wasDone && task.Status == WorkTaskStatus.Done && !change.ConfirmOpenSubtasks
             && await db.Set<WorkTask>().CountAsync(t => t.ParentTaskId == task.Id && t.DeletedAt == null && t.Status != WorkTaskStatus.Done, ct) is var open and > 0)
             throw new HubException(HubErrorKind.Conflict, $"L'attività ha ancora {open} sotto-attività da completare.") { Details = new { code = "open-subtasks", open } };
+        // Completing a task that waits for others not done asks for a confirmation too (REQ-PRJ-204).
+        if (!wasDone && task.Status == WorkTaskStatus.Done && !change.ConfirmOpenDependencies
+            && await db.Set<WorkTaskDependency>().CountAsync(d => d.TaskId == task.Id && db.Set<WorkTask>().Any(t => t.Id == d.DependsOnTaskId
+                && t.DeletedAt == null && t.Status != WorkTaskStatus.Done), ct) is var waiting and > 0)
+            throw new HubException(HubErrorKind.Conflict, $"L'attività attende ancora {waiting} attività non completate.")
+                { Details = new { code = "open-dependencies", open = waiting } };
         audit.Record(me, "task.updated", EntityType, task.Id, before, task.AuditView());
+        var rescheduled = task.Span != previousSpan ? await RescheduleFromAsync(me, task, ct) : [];
         if ((task.AssigneeStaffUserId, task.AssigneeMicroTeamId) != previousAssignee) await NotifyAssignedAsync(me, task, ct);
         if (task.Status != previousStatus) await NotifyFollowersAsync(me, task, $"Stato: {StatusLabel(task)}", ct);
         if (!wasDone && task.Status == WorkTaskStatus.Done) await RaiseCompletedAsync(task, ct);
         await db.SaveChangesAsync(ct);
+        return await DetailAsync(task, ct, me, rescheduled);
+    }
+
+    // ---------------------------------------------------------------- dependencies and rescheduling (REQ-PRJ-204, 205)
+
+    /// <summary>What would move if the task had those dates, without saving (REQ-PRJ-205).</summary>
+    public async Task<IReadOnlyList<ShiftedTask>> PreviewRescheduleAsync(long id, DateOnly? start, DateOnly? due, CancellationToken ct)
+    {
+        var task = await db.Set<WorkTask>().AsNoTracking().SingleOrDefaultAsync(t => t.Id == id && t.DeletedAt == null, ct) ?? throw HubException.NotFound("Attività");
+        if (start is { } s && due is { } d && s > d) throw HubException.Validation("La data di inizio non può essere dopo la scadenza.");
+        (DateOnly First, DateOnly Last)? span = (start, due) switch
+        {
+            ({ } a, { } b) => (a, b), ({ } a, null) => (a, a), (null, { } b) => (b, b), _ => null,
+        };
+        return await scheduler.DescribeAsync(await scheduler.PlanAsync(new Dictionary<long, (DateOnly First, DateOnly Last)?> { [task.Id] = span }, ct), ct);
+    }
+
+    /// <summary>"This task waits for that one" (REQ-PRJ-204): no loops; adding it may move this task and those after it.</summary>
+    public async Task<TaskDetail> AddDependencyAsync(Guid me, long id, long dependsOnId, CancellationToken ct)
+    {
+        var task = await LoadAsync(id, ct);
+        var predecessor = await db.Set<WorkTask>().SingleOrDefaultAsync(t => t.Id == dependsOnId && t.DeletedAt == null, ct)
+                          ?? throw HubException.Validation("L'attività da attendere non esiste.");
+        if (predecessor.Id == task.Id) throw HubException.Validation("Un'attività non dipende da sé stessa.");
+        if (await db.Set<WorkTaskDependency>().AnyAsync(d => d.TaskId == id && d.DependsOnTaskId == dependsOnId, ct)) return await DetailAsync(task, ct, me);
+        if (await scheduler.WouldCycleAsync(id, dependsOnId, ct))
+            throw new HubException(HubErrorKind.Conflict, $"\"{predecessor.Title}\" attende già, direttamente o tramite altre, questa attività: si creerebbe un ciclo.")
+                { Details = new { code = "dependency-cycle" } };
+        db.Set<WorkTaskDependency>().Add(WorkTaskDependency.Create(id, dependsOnId, clock.GetUtcNow(), me));
+        task.Touch();
+        audit.Record(me, "task.dependency_added", EntityType, task.Id, after: new { DependsOnTaskId = dependsOnId, predecessor.Title });
+        await db.SaveChangesAsync(ct);
+        var rescheduled = await RescheduleFromAsync(me, predecessor, ct);
+        if (rescheduled.Count > 0) await db.SaveChangesAsync(ct);
+        return await DetailAsync(task, ct, me, rescheduled);
+    }
+
+    public async Task<TaskDetail> RemoveDependencyAsync(Guid me, long id, long dependsOnId, CancellationToken ct)
+    {
+        var task = await LoadAsync(id, ct);
+        var row = await db.Set<WorkTaskDependency>().SingleOrDefaultAsync(d => d.TaskId == id && d.DependsOnTaskId == dependsOnId, ct);
+        if (row is null) return await DetailAsync(task, ct, me);
+        db.Set<WorkTaskDependency>().Remove(row);
+        task.Touch();
+        audit.Record(me, "task.dependency_removed", EntityType, task.Id, new { DependsOnTaskId = dependsOnId });
+        await db.SaveChangesAsync(ct);
         return await DetailAsync(task, ct, me);
+    }
+
+    /// <summary>
+    /// Moves forward what waits for <paramref name="root"/> (D-141): each move is audited with its cause, and the assignee and participants of the
+    /// moved task hear of it. The caller saves.
+    /// </summary>
+    private async Task<IReadOnlyList<ShiftedTask>> RescheduleFromAsync(Guid me, WorkTask root, CancellationToken ct)
+    {
+        var plan = await scheduler.PlanAsync(new Dictionary<long, (DateOnly First, DateOnly Last)?> { [root.Id] = root.Span }, ct);
+        if (plan.Count == 0) return [];
+        var described = await scheduler.DescribeAsync(plan, ct);
+        var ids = plan.Select(p => p.Task.Id).ToList();
+        var participants = (await db.Set<WorkTaskParticipant>().AsNoTracking().Where(p => ids.Contains(p.TaskId)).ToListAsync(ct))
+            .ToLookup(p => p.TaskId, p => p.StaffUserId);
+        foreach (var (moved, days) in plan)
+        {
+            var before = new { moved.StartDate, moved.DueDate };
+            moved.Shift(days);
+            audit.Record(me, "task.rescheduled", EntityType, moved.Id, before, new { moved.StartDate, moved.DueDate, CausedByTaskId = root.Id, Days = days });
+            var recipients = participants[moved.Id].Concat(moved.AssigneeStaffUserId is { } a ? [a] : []).Where(p => p != me).Distinct();
+            foreach (var person in recipients)
+                await notifications.NotifyAsync(person, NotificationKind.TaskRescheduled, $"Date spostate: {moved.Title}",
+                    $"Spostata avanti di {days} {(days == 1 ? "giorno" : "giorni")} perché \"{root.Title}\" finisce più tardi.", $"/attivita/{moved.Id}",
+                    moved.CustomerId, me, $"task-rescheduled:{moved.Id}:{moved.Version}:{person}", ct);
+        }
+        return described;
     }
 
     /// <summary>Logical deletion (REQ-ATT-001): the author, the assignee or a Super Administrator.</summary>
@@ -555,8 +642,10 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
         _ => "da fare",
     };
 
-    private async Task<TaskDetail> DetailAsync(WorkTask task, CancellationToken ct, Guid? me = null)
+    private async Task<TaskDetail> DetailAsync(WorkTask task, CancellationToken ct, Guid? me = null, IReadOnlyList<ShiftedTask>? rescheduled = null)
     {
+        var (waitingOn, blocking) = await scheduler.LinksAsync(task.Id, ct);
+        var myTime = me is { } who ? await db.Set<TimeEntry>().Where(e => e.TaskId == task.Id && e.StaffUserId == who).SumAsync(e => (int?)e.Minutes, ct) ?? 0 : 0;
         var summary = (await SummariesAsync([task], ct))[0];
         var participantIds = await db.Set<WorkTaskParticipant>().AsNoTracking().Where(p => p.TaskId == task.Id).Select(p => p.StaffUserId).ToListAsync(ct);
         var people = await PeopleAsync(new[] { (Guid?)task.CreatedByStaffUserId, task.CompletedByStaffUserId }.Where(x => x is not null).Select(x => x!.Value)
@@ -579,7 +668,7 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
             task.Checklist.OrderBy(i => i.SortOrder).Select(i => new ChecklistItemView(i.Id, i.Text, i.IsDone, i.SortOrder, i.DoneAt)).ToList(),
             people.GetValueOrDefault(task.CreatedByStaffUserId), task.CompletedByStaffUserId is { } d ? people.GetValueOrDefault(d) : null,
             await SummariesAsync(subtasks, ct), participantIds.Select(p => people.GetValueOrDefault(p)).OfType<TaskPerson>().OrderBy(p => p.Name).ToList(),
-            fields, parent, me is { } m && participantIds.Contains(m));
+            fields, parent, me is { } m && participantIds.Contains(m), waitingOn, blocking, rescheduled, myTime);
     }
 
     /// <summary>The list form of tasks already read (table view of the projects).</summary>
@@ -599,6 +688,9 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
             .ToDictionaryAsync(x => x.Key, ct);
         var followers = await db.Set<WorkTaskParticipant>().AsNoTracking().Where(p => ids.Contains(p.TaskId)).GroupBy(p => p.TaskId)
             .Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
+        // Total time of the task, never by person (D-143).
+        var time = await db.Set<TimeEntry>().AsNoTracking().Where(e => ids.Contains(e.TaskId)).GroupBy(e => e.TaskId)
+            .Select(g => new { g.Key, Minutes = g.Sum(e => e.Minutes) }).ToDictionaryAsync(x => x.Key, x => x.Minutes, ct);
         var today = Today();
         return tasks.Select(t =>
         {
@@ -614,7 +706,7 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
                 t.CaseId is { } caseId ? $"{Case.NumberPrefix}{caseId}" : null, t.ConversationId, t.Checklist.Count(i => i.IsDone), t.Checklist.Count,
                 t.Status != WorkTaskStatus.Done && t.DueDate is { } due && due < today, t.CreatedAt, t.CompletedAt, t.Version, t.OpportunityId, t.ProjectId,
                 t.ProjectStatusId, t.Priority, t.ParentTaskId, subs.GetValueOrDefault(t.Id)?.Done ?? 0, subs.GetValueOrDefault(t.Id)?.Total ?? 0,
-                followers.GetValueOrDefault(t.Id));
+                followers.GetValueOrDefault(t.Id), t.StartDate, t.EstimateMinutes, time.GetValueOrDefault(t.Id));
         }).ToList();
     }
 

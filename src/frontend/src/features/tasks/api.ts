@@ -32,6 +32,17 @@ export type TaskSummary = {
   subtasksDone?: number
   subtasksTotal?: number
   participants?: number
+  startDate?: string | null
+  estimateMinutes?: number | null
+  timeMinutes?: number
+}
+
+/** A task at the other end of a dependency (REQ-PRJ-204). */
+export type TaskLink = { id: number; title: string; status: TaskStatus; projectId: number | null; projectName: string | null; startDate: string | null; dueDate: string | null }
+/** A task moved by the automatic rescheduling (REQ-PRJ-205). */
+export type ShiftedTask = {
+  id: number; title: string; projectId: number | null; projectName: string | null; oldStart: string | null; oldDue: string | null
+  newStart: string | null; newDue: string | null; days: number
 }
 
 export type TaskPriority = 'None' | 'Low' | 'Normal' | 'High' | 'Urgent'
@@ -45,6 +56,7 @@ export type ChecklistItem = { id: string; text: string; isDone: boolean; sortOrd
 export type TaskDetail = {
   task: TaskSummary; description: string | null; checklist: ChecklistItem[]; createdBy: Person | null; completedBy: Person | null
   subtasks?: TaskSummary[] | null; participantList?: Person[] | null; fields?: TaskField[] | null; parent?: { id: number; title: string } | null; followedByMe?: boolean
+  waitingOn?: TaskLink[] | null; blocking?: TaskLink[] | null; rescheduled?: ShiftedTask[] | null; myTimeMinutes?: number
 }
 export type TaskComment = {
   id: string; body: string; author: Person | null; mentions: Person[]; createdAt: string; editedAt: string | null; version: number; importedAuthorName?: string | null
@@ -103,8 +115,8 @@ export function useTaskMutation<TVars, TResult>(fn: (vars: TVars) => Promise<TRe
     },
     onError: async (error) => {
       if (error instanceof ApiError && error.status === 412) await queryClient.invalidateQueries({ queryKey: taskKeys.all })
-      // The open-subtasks refusal is not an error for the user: the page asks for a confirmation instead.
-      if (openSubtasksOf(error) === null) toast.error(errorMessage(error))
+      // The open-subtasks and open-dependencies refusals are not errors for the user: the page asks for a confirmation instead.
+      if (openSubtasksOf(error) === null && openDependenciesOf(error) === null) toast.error(errorMessage(error))
     },
   })
 }
@@ -118,6 +130,39 @@ export function openSubtasksOf(error: unknown): number | null {
   if (!(error instanceof ApiError) || error.status !== 409) return null
   const details = (error.problem as { problems?: { code?: string; open?: number } }).problems
   return details?.code === 'open-subtasks' ? details.open ?? 0 : null
+}
+
+/** The refusal to complete a task that still waits for others (409 "open-dependencies", REQ-PRJ-204). */
+export function openDependenciesOf(error: unknown): number | null {
+  if (!(error instanceof ApiError) || error.status !== 409) return null
+  const details = (error.problem as { problems?: { code?: string; open?: number } }).problems
+  return details?.code === 'open-dependencies' ? details.open ?? 0 : null
+}
+
+/** Minutes as "2 h 05" / "45 min". */
+export function formatMinutes(minutes: number | null | undefined) {
+  const m = Math.max(0, Math.round(minutes ?? 0))
+  if (m < 60) return `${m} min`
+  return `${Math.floor(m / 60)} h${m % 60 ? ` ${String(m % 60).padStart(2, '0')}` : ''}`
+}
+
+/** "1h 30", "90", "1,5" or "1:30" typed by a person, in minutes; null when not readable. */
+export function parseDuration(text: string): number | null {
+  const t = text.trim().toLowerCase().replace(',', '.')
+  if (!t) return null
+  const colon = /^(\d+):(\d{1,2})$/.exec(t)
+  if (colon) return Number(colon[1]) * 60 + Number(colon[2])
+  const hm = /^(?:(\d+(?:\.\d+)?)\s*h)?\s*(?:(\d+)\s*(?:m|min)?)?$/.exec(t)
+  if (hm && (hm[1] || hm[2])) {
+    if (!hm[1] && !t.includes('m')) return Number(hm[2]) // a bare number is minutes
+    return Math.round(Number(hm[1] ?? 0) * 60 + Number(hm[2] ?? 0))
+  }
+  const hours = /^(\d+(?:\.\d+)?)$/.exec(t)
+  return hours ? Math.round(Number(hours[1]) * 60) : null
+}
+
+export function formatDay(day: string | null | undefined) {
+  return day ? new Date(`${day}T00:00:00`).toLocaleDateString('it-IT', { day: '2-digit', month: 'short' }) : '—'
 }
 
 /** Today in the office time zone, as yyyy-mm-dd (the API compares dates without time). */

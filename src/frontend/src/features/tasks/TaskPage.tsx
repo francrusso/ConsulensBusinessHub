@@ -11,6 +11,7 @@ import { formatDateTime, useMicroTeams, useStaff } from '@/features/admin/api'
 import { useCan, useCurrentUser } from '@/features/auth/useCurrentUser'
 import { CustomFields, Participants, PrioritySelect, Subtasks } from './TaskExtras'
 import { useStatusChange } from './useStatusChange'
+import { Dependencies, ScheduleFields, TaskTimeSection } from './Planning'
 import { WorkAttachments } from './WorkAttachments'
 import { apiDelete, apiPatch, apiPost, errorMessage } from '@/lib/api'
 import { textareaClass } from './NewTaskDialog'
@@ -64,6 +65,8 @@ function TaskView({ detail }: { detail: TaskDetail }) {
           </div>
           <Subtasks detail={detail} canWrite={canWrite} />
           <Checklist detail={detail} canWrite={canWrite} />
+          <Dependencies detail={detail} canWrite={canWrite} />
+          <TaskTimeSection taskId={t.id} canWrite={canWrite} />
           <WorkAttachments owner="tasks" ownerId={t.id} canWrite={canWrite} variant="section" />
           <Comments taskId={t.id} canWrite={canWrite} />
         </div>
@@ -93,15 +96,7 @@ function TaskView({ detail }: { detail: TaskDetail }) {
           <Field label="Partecipanti">
             <Participants detail={detail} canWrite={canWrite} meId={me?.id} />
           </Field>
-          <Field label="Scadenza">
-            <div className="flex gap-2">
-              <Input type="date" aria-label="Data di scadenza" value={t.dueDate ?? ''} disabled={!canWrite}
-                onChange={(e) => update.mutate(e.target.value ? { dueDate: e.target.value, dueTime: t.dueTime } : { clearDue: true })} />
-              <Input type="time" aria-label="Ora di scadenza" className="w-28" value={t.dueTime?.slice(0, 5) ?? ''} disabled={!canWrite || !t.dueDate}
-                onChange={(e) => t.dueDate && update.mutate({ dueDate: t.dueDate, dueTime: e.target.value || null })} />
-            </div>
-            {t.overdue && <p className="mt-1 text-[13px] font-medium text-danger-foreground">In ritardo</p>}
-          </Field>
+          <ScheduleFields key={`${t.id}:${t.version}`} detail={detail} canWrite={canWrite} />
           <Field label="Collegata a">
             <div className="flex flex-col gap-1">
               {t.customer ? <Link to={`/clienti/${t.customer.customerId}`} className="text-secondary">{t.customer.name}</Link> : <span className="text-muted-foreground">Nessun cliente</span>}

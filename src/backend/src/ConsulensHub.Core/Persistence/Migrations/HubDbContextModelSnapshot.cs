@@ -4020,6 +4020,70 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.ToTable("SupportWidgetSessions", (string)null);
                 });
 
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Tasks.RunningTimer", b =>
+                {
+                    b.Property<Guid>("StaffUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("StartedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<long>("TaskId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("StaffUserId");
+
+                    b.HasIndex("TaskId");
+
+                    b.ToTable("RunningTimers", (string)null);
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Tasks.TimeEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Minutes")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<Guid>("StaffUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("TaskId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TaskId");
+
+                    b.HasIndex("StaffUserId", "Day");
+
+                    b.ToTable("TimeEntries", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TimeEntries_Minutes", "[Minutes] BETWEEN 1 AND 1440");
+                        });
+                });
+
             modelBuilder.Entity("ConsulensHub.Core.Modules.Tasks.WorkAttachment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -4140,6 +4204,9 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.Property<TimeOnly?>("DueTime")
                         .HasColumnType("time");
 
+                    b.Property<int?>("EstimateMinutes")
+                        .HasColumnType("int");
+
                     b.Property<long?>("OpportunityId")
                         .HasColumnType("bigint");
 
@@ -4156,6 +4223,9 @@ namespace ConsulensHub.Core.Persistence.Migrations
 
                     b.Property<Guid?>("ProjectStatusId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("StartDate")
+                        .HasColumnType("date");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -4199,7 +4269,12 @@ namespace ConsulensHub.Core.Persistence.Migrations
 
                     b.HasIndex("AssigneeStaffUserId", "Status", "DueDate");
 
-                    b.ToTable("WorkTasks", (string)null);
+                    b.HasIndex("ProjectId", "StartDate", "DueDate");
+
+                    b.ToTable("WorkTasks", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_WorkTasks_StartBeforeDue", "[StartDate] IS NULL OR [DueDate] IS NULL OR [StartDate] <= [DueDate]");
+                        });
                 });
 
             modelBuilder.Entity("ConsulensHub.Core.Modules.Tasks.WorkTaskChecklistItem", b =>
@@ -4312,11 +4387,19 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<Guid?>("CreatedByStaffUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("TaskId", "DependsOnTaskId");
+
+                    b.HasIndex("CreatedByStaffUserId");
 
                     b.HasIndex("DependsOnTaskId");
 
-                    b.ToTable("WorkTaskDependencies", (string)null);
+                    b.ToTable("WorkTaskDependencies", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_WorkTaskDependencies_NotSelf", "[TaskId] <> [DependsOnTaskId]");
+                        });
                 });
 
             modelBuilder.Entity("ConsulensHub.Core.Modules.Tasks.WorkTaskParticipant", b =>
@@ -5031,6 +5114,36 @@ namespace ConsulensHub.Core.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Tasks.RunningTimer", b =>
+                {
+                    b.HasOne("ConsulensHub.Core.Modules.Organization.StaffUser", null)
+                        .WithMany()
+                        .HasForeignKey("StaffUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConsulensHub.Core.Modules.Tasks.WorkTask", null)
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Tasks.TimeEntry", b =>
+                {
+                    b.HasOne("ConsulensHub.Core.Modules.Organization.StaffUser", null)
+                        .WithMany()
+                        .HasForeignKey("StaffUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConsulensHub.Core.Modules.Tasks.WorkTask", null)
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("ConsulensHub.Core.Modules.Tasks.WorkTask", b =>
                 {
                     b.HasOne("ConsulensHub.Core.Modules.Organization.MicroTeam", null)
@@ -5120,6 +5233,11 @@ namespace ConsulensHub.Core.Persistence.Migrations
 
             modelBuilder.Entity("ConsulensHub.Core.Modules.Tasks.WorkTaskDependency", b =>
                 {
+                    b.HasOne("ConsulensHub.Core.Modules.Organization.StaffUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByStaffUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ConsulensHub.Core.Modules.Tasks.WorkTask", null)
                         .WithMany()
                         .HasForeignKey("DependsOnTaskId")
