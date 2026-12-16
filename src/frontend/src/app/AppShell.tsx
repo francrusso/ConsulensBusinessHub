@@ -102,6 +102,7 @@ function Sidebar({ user, onNavigate, onLogout, loggingOut, onSearch }: {
   const canSell = user.isSuperAdmin || user.permissions.includes('crm.read')
   const canProjects = user.isSuperAdmin || user.permissions.includes('projects.read')
   const canEmail = user.isSuperAdmin || user.permissions.includes('email.send') || user.permissions.includes('campaigns.manage')
+  const canAutomations = user.isSuperAdmin || user.permissions.includes('automations.read')
   return (
     <div className="flex h-full flex-col bg-[#f0f7ff]">
       <div className="flex items-center gap-3 px-5 pt-5 pb-4">
@@ -129,14 +130,16 @@ function Sidebar({ user, onNavigate, onLogout, loggingOut, onSearch }: {
           <NavItem to="/pratiche" icon={RiFolderLine} onNavigate={onNavigate}>Pratiche</NavItem>
           <NavItem to="/attivita" icon={RiTaskLine} onNavigate={onNavigate}>Attività</NavItem>
           {canProjects && <NavItem to="/progetti" icon={RiKanbanView} onNavigate={onNavigate}>Progetti</NavItem>}
+          {canAutomations && <NavItem to="/automazioni" icon={RiFlowChart} onNavigate={onNavigate}>Automazioni</NavItem>}
         </Section>
         <Section title="Analisi">
           <NavItem to="/statistiche" icon={RiBarChartBoxLine} onNavigate={onNavigate}>Statistiche</NavItem>
         </Section>
-        <Section title="Prossime fasi" defaultOpen={false}>
-          {!user.modules.support && <LaterItem icon={RiChat3Line} label="Assistenza" phase={2} />}
-          <LaterItem icon={RiFlowChart} label="Automazioni" phase={4} />
-        </Section>
+        {!user.modules.support && (
+          <Section title="Prossime fasi" defaultOpen={false}>
+            <LaterItem icon={RiChat3Line} label="Assistenza" phase={2} />
+          </Section>
+        )}
         <Section title="Amministrazione">
           <NavItem to="/amministrazione/personale" icon={RiUserSettingsLine} onNavigate={onNavigate}>Personale</NavItem>
           <NavItem to="/amministrazione/team" icon={RiGroupLine} onNavigate={onNavigate}>Team</NavItem>

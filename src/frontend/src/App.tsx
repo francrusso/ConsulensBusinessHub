@@ -1,3 +1,5 @@
+import { AutomationPage } from '@/features/automations/AutomationPage'
+import { AutomationsPage } from '@/features/automations/AutomationsPage'
 import { SupportPage } from '@/features/support/SupportPage'
 import { SupportSettingsPage } from '@/features/support/SupportSettingsPage'
 import { SupportStatsPage } from '@/features/support/SupportStatsPage'
@@ -55,6 +57,8 @@ export default function App() {
           <Route path="email" element={<EmailPage />} />
           <Route path="email/invii/:campaignId" element={<CampaignPage />} />
           <Route path="progetti/:projectId" element={<ProjectPage />} />
+          <Route path="automazioni" element={<AutomationsPage />} />
+          <Route path="automazioni/:automationId" element={<AutomationPage />} />
           {me.data.modules.support && <Route path="assistenza" element={<SupportPage />} />}
           {me.data.modules.support && <Route path="assistenza/:conversationId" element={<SupportPage />} />}
           <Route path="statistiche" element={me.data.modules.support ? <SupportStatsPage />
