@@ -24,8 +24,9 @@ namespace ConsulensHub.Tests.Api;
 /// </summary>
 public sealed class HubApiFactory(bool supportEnabled = false, bool automationEngine = false) : WebApplicationFactory<Program>
 {
-    // Starts at the real time; tests may move it anywhere (cookies are made session cookies, see below).
-    public FakeTimeProvider Clock { get; } = new(DateTimeOffset.UtcNow);
+    // Starts at a fixed date before every date the tests set, so a test written today still runs tomorrow (a fake clock cannot go back);
+    // tests may move it forward anywhere (cookies are made session cookies, see below).
+    public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero));
     private readonly string _databaseName = Guid.NewGuid().ToString();
 
     /// <summary>Antivirus answer for the next uploads (Defender cannot run in tests).</summary>
@@ -37,6 +38,10 @@ public sealed class HubApiFactory(bool supportEnabled = false, bool automationEn
     /// <summary>Brevo of the tests: the bulk emails sent, in memory.</summary>
     public FakeBulkSender Bulk { get; } = new();
     public FakeCommerceFeed Commerce { get; } = new();
+
+    /// <summary>ActiveCampaign and Calendly of the tests (their APIs cannot be reached from tests).</summary>
+    public FakeActiveCampaign ActiveCampaign { get; } = new();
+    public FakeCalendly Calendly { get; } = new();
 
     /// <summary>Files the Tidio chats link to (the Tidio storage cannot be reached from tests): address → content.</summary>
     public FakeTidioFiles TidioFiles { get; } = new();
@@ -63,6 +68,12 @@ public sealed class HubApiFactory(bool supportEnabled = false, bool automationEn
         builder.UseSetting("Modules:Email:PublicBaseUrl", "https://hub.consulens.test");
         builder.UseSetting("Modules:Email:BatchSize", "2");
         builder.UseSetting("Modules:Commerce:WooWebhookSecret", "segreto-woo-di-prova");
+        builder.UseSetting("Modules:ActiveCampaign:BaseUrl", "https://prova.api-us1.com");
+        builder.UseSetting("Modules:ActiveCampaign:ApiToken", "chiave-ac-di-prova");
+        builder.UseSetting("Modules:ActiveCampaign:WebhookSecret", "segreto-ac-di-prova");
+        builder.UseSetting("Modules:ActiveCampaign:RenewalDateFieldId", "41");
+        builder.UseSetting("Modules:ActiveCampaign:SubscriptionStatusFieldId", "42");
+        builder.UseSetting("Modules:Calendly:WebhookSigningKey", "chiave-calendly-di-prova");
         builder.ConfigureServices(services =>
         {
             services.AddDbContext<HubDbContext>(o => o.UseInMemoryDatabase(_databaseName));
@@ -73,6 +84,8 @@ public sealed class HubApiFactory(bool supportEnabled = false, bool automationEn
             services.AddSingleton<ConsulensHub.Core.Modules.Email.IBulkEmailSender>(Bulk);
             services.AddSingleton<ConsulensHub.Core.Modules.Commerce.ICommerceFeed>(Commerce);
             services.AddSingleton<ITidioFileSource>(TidioFiles);
+            services.AddSingleton<ConsulensHub.Core.Modules.ActiveCampaign.IActiveCampaignClient>(ActiveCampaign);
+            services.AddSingleton<ConsulensHub.Core.Modules.Calendly.ICalendlyClient>(Calendly);
             services.AddSingleton<IStartupFilter, TestSignInStartupFilter>();
             // Elsa runs only in the Worker; tests that need it add it here, in memory.
             if (automationEngine) worker::ConsulensHub.Worker.Automations.AutomationElsa.AddAutomationEngine(services, null, runDispatcher: false);
@@ -83,6 +96,44 @@ public sealed class HubApiFactory(bool supportEnabled = false, bool automationEn
     {
         base.Dispose(disposing);
         if (disposing && Directory.Exists(AttachmentsPath)) Directory.Delete(AttachmentsPath, recursive: true);
+    }
+
+    /// <summary>ActiveCampaign in memory: contacts by email, the calls made, and a switch that makes the next calls fail.</summary>
+    public sealed class FakeActiveCampaign : ConsulensHub.Core.Modules.ActiveCampaign.IActiveCampaignClient
+    {
+        public Dictionary<string, long> Contacts { get; } = [];
+        public Dictionary<long, HashSet<string>> Tags { get; } = [];
+        public List<string> Calls { get; } = [];
+        public Dictionary<string, List<ConsulensHub.Core.Modules.ActiveCampaign.AcNamedItem>> Lists { get; } = [];
+        /// <summary>Set: every call throws it (e.g. a 503 to test the retries).</summary>
+        public Exception? FailWith { get; set; }
+        public bool IsConfigured => true;
+
+        private void Call(string text) { if (FailWith is { } e) throw e; Calls.Add(text); }
+        private long Id(string email) => Contacts.TryGetValue(email, out var id) ? id : Contacts[email] = 1000 + Contacts.Count;
+
+        public Task<long> SyncContactAsync(string email, ConsulensHub.Core.Modules.ActiveCampaign.AcContactData? data, CancellationToken ct)
+        { Call($"sync {email} {data?.FirstName}"); return Task.FromResult(Id(email)); }
+        public Task SetFieldAsync(string email, string fieldId, string value, CancellationToken ct) { Call($"field {email} {fieldId}={value}"); Id(email); return Task.CompletedTask; }
+        public Task AddTagAsync(long contactId, string tagId, CancellationToken ct)
+        { Call($"tag+ {contactId} {tagId}"); (Tags.TryGetValue(contactId, out var t) ? t : Tags[contactId] = []).Add(tagId); return Task.CompletedTask; }
+        public Task RemoveTagAsync(long contactId, string tagId, CancellationToken ct)
+        { Call($"tag- {contactId} {tagId}"); if (Tags.TryGetValue(contactId, out var t)) t.Remove(tagId); return Task.CompletedTask; }
+        public Task<bool> HasTagAsync(long contactId, string tagId, CancellationToken ct) =>
+            Task.FromResult(Tags.TryGetValue(contactId, out var t) && t.Contains(tagId));
+        public Task SetListStatusAsync(long contactId, string listId, bool subscribed, CancellationToken ct) { Call($"list {contactId} {listId} {subscribed}"); return Task.CompletedTask; }
+        public Task AddToAutomationAsync(long contactId, string automationId, CancellationToken ct) { Call($"automation {contactId} {automationId}"); return Task.CompletedTask; }
+        public Task<long?> FindContactAsync(string email, CancellationToken ct) => Task.FromResult(Contacts.TryGetValue(email, out var id) ? id : (long?)null);
+        public Task<IReadOnlyList<ConsulensHub.Core.Modules.ActiveCampaign.AcNamedItem>> ListAsync(string resource, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<ConsulensHub.Core.Modules.ActiveCampaign.AcNamedItem>>(Lists.TryGetValue(resource, out var l) ? l : []);
+    }
+
+    public sealed class FakeCalendly : ConsulensHub.Core.Modules.Calendly.ICalendlyClient
+    {
+        public List<ConsulensHub.Core.Modules.Calendly.CalendlyEventType> EventTypes { get; } = [];
+        public bool IsConfigured => EventTypes.Count > 0;
+        public Task<IReadOnlyList<ConsulensHub.Core.Modules.Calendly.CalendlyEventType>> EventTypesAsync(CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<ConsulensHub.Core.Modules.Calendly.CalendlyEventType>>(EventTypes);
     }
 
     /// <summary>WooCommerce in memory: the "modified after" pages are computed from the lists, as the REST API does.</summary>

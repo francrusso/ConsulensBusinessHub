@@ -1,3 +1,4 @@
+using ConsulensHub.Core.Modules.ActiveCampaign;
 using ConsulensHub.Core.Modules.Automations;
 using System.Diagnostics;
 using System.Globalization;
@@ -18,7 +19,7 @@ namespace ConsulensHub.Core.Modules.Crm;
 /// audited in the same transaction.
 /// </summary>
 public sealed class CrmService(HubDbContext db, PlatformDbContext platform, AuditTrail audit, NotificationService notifications, CaseService cases,
-    TimeProvider clock)
+    TimeProvider clock, AcOutbox acOutbox)
 {
     public const string EntityType = "Opportunity";
     internal const string RoundRobinKey = "Crm:RoundRobin:LastStaffUserId";
@@ -78,6 +79,9 @@ public sealed class CrmService(HubDbContext db, PlatformDbContext platform, Audi
                 ["channel"] = input.Source.Channel.ToString(), ["campaign"] = input.Source.Campaign, ["taxRegime"] = input.TaxRegime?.ToString(),
                 ["email"] = email, ["marketingConsent"] = contact.MarketingConsent,
             }, now, () => contact.Id);
+        // The lead reaches ActiveCampaign too (REQ-AUT-007): contact data only, no list or automation.
+        if (acOutbox.IsConfigured && acOutbox.Options.SyncLeads)
+            acOutbox.Upsert(email, contact.FirstName, contact.LastName, contact.Phone, false, null);
         await db.SaveChangesAsync(ct); // the note needs the opportunity id
         if (!string.IsNullOrWhiteSpace(input.Note))
             db.Set<CrmNote>().Add(CrmNote.Create(contact.Id, o.Id, me, input.Note, me is null ? CrmNoteSource.WebsiteForm : CrmNoteSource.Hub, now));

@@ -228,6 +228,26 @@ coda (`PlatformSyncOutbox`) il messaggio per la Piattaforma, inviato dal Worker 
 - Il permesso `campaigns.manage` non è nel ruolo "Personale": va dato con un ruolo dedicato (o Super Amministratore).
 - Migrazione `AddEmail`. Prima del primo invio: accordo sul trattamento dei dati (DPA) con Brevo e registro dei trattamenti (SECURITY §13.5).
 
+### Automazioni e integrazioni (Fase 4 completa)
+- **Motore (Elsa Workflows 3.11, D-132):** gira solo nel Worker, con le sue tabelle nel database del Hub (create dalle migrazioni di Elsa all'avvio del Worker). Nessuna interfaccia di Elsa è esposta. Migrazione del Hub `AddAutomations`.
+- **WooCommerce** (D-129), sezione `Modules:Commerce`, solo nei segreti del server:
+  - `WooBaseUrl`, `WooConsumerKey`, `WooConsumerSecret`: chiave REST **in sola lettura**. Senza, la copia di ordini e abbonamenti non si aggiorna;
+  - `WooWebhookSecret`: segreto dei webhook. In WooCommerce i webhook "Ordine aggiornato" e "Abbonamento aggiornato" vanno su `https://<hub pubblico>/api/public/v1/woocommerce/webhook`;
+  - `RenewalDueDays` (7): quanti giorni prima del rinnovo parte l'evento "rinnovo in arrivo".
+- **ActiveCampaign** (D-125), sezione `Modules:ActiveCampaign`:
+  - `BaseUrl` e `ApiToken` (segreto): senza, la coda non parte e l'editor non mostra tag, liste, campi e automazioni AC;
+  - `WebhookSecret` (segreto lungo e casuale): in AC il webhook "Disiscrizione" e "Rimbalzo" va su `https://<hub pubblico>/api/public/v1/activecampaign/webhook/<segreto>`;
+  - `RenewalDateFieldId`, `SubscriptionStatusFieldId`: id dei campi AC con la data del prossimo rinnovo e lo stato dell'abbonamento (REQ-AUT-014); vuoti = non aggiornati;
+  - `SyncLeads` (true): i lead nuovi del Hub vanno anche in AC (solo dati di contatto);
+  - `MaxRequestsPerSecond` (4).
+- **Calendly** (D-128), sezione `Modules:Calendly`:
+  - `ApiToken` (segreto, token personale): serve solo a leggere i tipi di evento per l'editor;
+  - `WebhookSigningKey` (segreto): la chiave scelta quando si crea l'abbonamento al webhook (piano Teams) su `https://<hub pubblico>/api/public/v1/calendly/webhook`, eventi `invitee.created`, `invitee.canceled`, `invitee_no_show.created`, `invitee_no_show.deleted`;
+  - `OrganizationUri`: facoltativo, altrimenti quella del token.
+- **Da esporre su Internet**: i tre webhook sopra. Il resto del Hub resta interno.
+- Il Worker invia la coda AC ogni 2 secondi e riaggiorna gli elenchi di AC e Calendly ogni 6 ore (anche a mano dall'editor, "Aggiorna elenchi").
+- Il permesso `automations.manage` non è nel ruolo "Personale": va dato con un ruolo dedicato.
+
 ## Regole di lavoro
 - Prima di scrivere codice di un modulo: requisiti approvati in `docs/DECISIONS.md` (Fase 1: D-080).
 - Nuova dipendenza → verificare la licenza e annotarla in `docs/DEPENDENCIES.md`.

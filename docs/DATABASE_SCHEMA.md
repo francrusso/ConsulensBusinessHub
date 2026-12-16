@@ -339,6 +339,13 @@ Notifiche nuove (D-072): `TaskAssigned`, `TaskDueToday` (alle 8:30 del giorno di
 - Eventi di automazione generati dal confronto con lo stato precedente: `OrderPaid`, `SubscriptionRenewalDue` (N giorni prima di `NextPaymentDate`, calcolato ogni ora), `SubscriptionRenewalFailed`, `SubscriptionOnHold`, `SubscriptionExpired`, `SubscriptionCancelled`.
 - Rinnovi verso AC (REQ-AUT-014): a ogni cambio di `NextPaymentDate` o `Status` il Hub accoda `SetField` sui campi AC "Prossimo Rinnovo" e stato abbonamento (campi configurabili).
 
+**Note di realizzazione (ActiveCampaign e Calendly)**
+- `AcCommands`: un `UpsertContact` porta nome, cognome e telefono nel valore (JSON); se i dati sono uguali all'ultimo invio (`AcContacts.LastPushedHash`) non si richiama AC. I comandi di una stessa email partono in ordine: uno in attesa di nuovo tentativo trattiene i successivi. I comandi di marketing si ricontrollano al momento dell'invio (consenso del contatto vendite, nessuna esclusione): se manca, il comando si chiude con l'errore "consenso".
+- `SetField` usa `contact/sync` con il campo, così non serve conoscere prima l'id del valore. Le rimozioni (tag, lista) non creano il contatto in AC se non esiste.
+- Rinnovi verso AC: solo per i cambi visti dal Hub; la prima lettura di WooCommerce (storico) non accoda nulla.
+- `CalendlyBookings`: un annullamento fatto per spostare la call (`rescheduled`) non genera "Call annullata"; la nuova prenotazione arriva come "Call prenotata". Un no-show annullato riporta la prenotazione a "prenotata" senza evento.
+- `ExternalCatalog`: sostituito tipo per tipo; un tipo che non si riesce a leggere tiene i nomi precedenti.
+
 ## Punti decisi
 - Stato e metodo di pagamento degli ordini: estensione della sincronizzazione nella Piattaforma (D-081).
 - Tentativi di addebito: la scheda mostra "Prossimo tentativo il …" (D-081).

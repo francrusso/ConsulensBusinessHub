@@ -37,7 +37,7 @@ public interface IAcTagLookup
 /// </summary>
 public sealed class AutomationExecutor(HubDbContext db, TimeProvider clock, AuditTrail audit, AutomationFactsLoader factsLoader,
     WorkTaskService tasks, CaseService cases, CrmService crm, NotesService notes, NotificationService notifications,
-    IEnumerable<IAcTagLookup> tagLookups, ILogger<AutomationExecutor> log)
+    IEnumerable<IAcTagLookup> tagLookups, AcOutbox acOutbox, ILogger<AutomationExecutor> log)
 {
     public static readonly TimeSpan PausedRecheck = TimeSpan.FromMinutes(15);
     public static readonly TimeSpan[] RetryDelays = [TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(5), TimeSpan.FromMinutes(15)];
@@ -341,10 +341,9 @@ public sealed class AutomationExecutor(HubDbContext db, TimeProvider clock, Audi
         if (f.Email is not { Length: > 0 } email) return (StepOutcome.Skipped, "La persona non ha un'email");
         var marketing = node.Str("purpose") == "Marketing";
         if (marketing && !f.MarketingConsent) return (StepOutcome.Skipped, "Saltata: la persona non ha il consenso marketing");
-        var now = clock.GetUtcNow();
         if (kind is not (AcCommandKind.RemoveTag or AcCommandKind.RemoveFromList))
-            db.Set<AcCommand>().Add(AcCommand.Create(email, AcCommandKind.UpsertContact, null, null, marketing, run.Id, now));
-        db.Set<AcCommand>().Add(AcCommand.Create(email, kind, target, value, marketing, run.Id, now));
+            acOutbox.Upsert(email, f.FirstName, f.LastName, f.Phone, marketing, run.Id);
+        acOutbox.Add(email, kind, target, value, marketing, run.Id);
         await db.SaveChangesAsync(ct);
         return (StepOutcome.Done, "Inviata ad ActiveCampaign (in coda)");
     }

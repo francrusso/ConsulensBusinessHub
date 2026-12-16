@@ -1,4 +1,5 @@
 using System.Globalization;
+using ConsulensHub.Core.Modules.ActiveCampaign;
 using ConsulensHub.Core.Modules.Automations;
 using ConsulensHub.Core.Modules.Crm;
 using ConsulensHub.Core.Modules.Customers;
@@ -24,7 +25,7 @@ public sealed record CustomerCommerce(bool Configured, DateTimeOffset? SyncedAt,
 /// webhooks refresh one object at once. Applying the same object twice changes nothing and raises no event twice.
 /// </summary>
 public sealed class CommerceSyncService(HubDbContext db, PlatformDbContext platform, ICommerceFeed feed, CrmService crm, IOptions<CommerceOptions> options,
-    TimeProvider clock)
+    TimeProvider clock, AcOutbox acOutbox)
 {
     public const string Job = "CommerceSync";
     internal const string OrdersMark = "Commerce:Orders:ModifiedAfter";
@@ -135,7 +136,9 @@ public sealed class CommerceSyncService(HubDbContext db, PlatformDbContext platf
         sub ??= WooSubscription.Create(d.Id);
         if (isNew) db.Set<WooSubscription>().Add(sub);
         var now = clock.GetUtcNow();
+        var nextBefore = sub.NextPaymentDate;
         var before = sub.Apply(d, await CustomerOfAsync(d.WooCustomerId, d.Email, ct), isNew, now);
+        if (!_history && (before != sub.Status || nextBefore != sub.NextPaymentDate)) QueueRenewalFields(sub);
         if (d.ParentOrderId is { } parent && await db.Set<WooOrder>().SingleOrDefaultAsync(o => o.Id == parent, ct) is { } order) order.LinkSubscription(sub.Id);
         if (before == sub.Status) return 0;
 
@@ -171,6 +174,25 @@ public sealed class CommerceSyncService(HubDbContext db, PlatformDbContext platf
         }
         return due.Count;
     }
+
+    /// <summary>
+    /// Keeps the renewal fields of ActiveCampaign up to date (REQ-AUT-014), so its renewal automations keep working. Only the fields configured;
+    /// the imported history sends nothing.
+    /// </summary>
+    private void QueueRenewalFields(WooSubscription s)
+    {
+        var o = acOutbox.Options;
+        if (!acOutbox.IsConfigured || string.IsNullOrWhiteSpace(s.Email)
+            || (string.IsNullOrWhiteSpace(o.RenewalDateFieldId) && string.IsNullOrWhiteSpace(o.SubscriptionStatusFieldId))) return;
+        acOutbox.Upsert(s.Email, null, null, null, false, null);
+        if (!string.IsNullOrWhiteSpace(o.RenewalDateFieldId))
+            acOutbox.Add(s.Email, AcCommandKind.SetField, o.RenewalDateFieldId, s.NextPaymentDate is { } d
+                ? TimeZoneInfo.ConvertTime(d, ItalianTime).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "", false, null);
+        if (!string.IsNullOrWhiteSpace(o.SubscriptionStatusFieldId))
+            acOutbox.Add(s.Email, AcCommandKind.SetField, o.SubscriptionStatusFieldId, s.Status, false, null);
+    }
+
+    private static readonly TimeZoneInfo ItalianTime = TimeZoneInfo.FindSystemTimeZoneById("Europe/Rome");
 
     private static Dictionary<string, object?> Payload(WooSubscription s) => new()
     {

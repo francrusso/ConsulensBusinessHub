@@ -113,6 +113,20 @@ public static class ServiceCollectionExtensions
         AddWithPlatform<Modules.Automations.AutomationService>(services);
         AddWithPlatform<Modules.Automations.AutomationExecutor>(services);
         AddWithDatabase<Modules.Automations.AutomationDispatcher>(services);
+        services.AddOptions<Modules.ActiveCampaign.ActiveCampaignOptions>().Bind(configuration.GetSection(Modules.ActiveCampaign.ActiveCampaignOptions.SectionName));
+        services.TryAddSingleton<Modules.ActiveCampaign.IActiveCampaignClient>(sp => new Modules.ActiveCampaign.ActiveCampaignClient(
+            new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, sp.GetRequiredService<IOptions<Modules.ActiveCampaign.ActiveCampaignOptions>>(),
+            sp.GetRequiredService<TimeProvider>()));
+        services.AddOptions<Modules.Calendly.CalendlyOptions>().Bind(configuration.GetSection(Modules.Calendly.CalendlyOptions.SectionName));
+        services.TryAddSingleton<Modules.Calendly.ICalendlyClient>(sp => new Modules.Calendly.CalendlyClient(
+            new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, sp.GetRequiredService<IOptions<Modules.Calendly.CalendlyOptions>>()));
+        AddWithDatabase<Modules.ActiveCampaign.AcOutbox>(services);
+        AddWithDatabase<Modules.ActiveCampaign.AcCommandSender>(services);
+        AddWithDatabase<Modules.ActiveCampaign.AcWebhookService>(services);
+        AddWithPlatform<Modules.Calendly.CalendlyService>(services);
+        AddWithDatabase<Modules.Automations.ExternalCatalogSource>(services);
+        services.AddScoped<Modules.Automations.IExternalCatalogSource>(sp => sp.GetRequiredService<Modules.Automations.ExternalCatalogSource>());
+        services.AddScoped<Modules.Automations.IAcTagLookup>(sp => sp.GetRequiredService<Modules.Automations.ExternalCatalogSource>());
 
         return services;
     }
