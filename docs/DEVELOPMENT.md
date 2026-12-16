@@ -1,6 +1,6 @@
 # Sviluppo in locale
 
-Guida pratica per avviare e modificare il Business Hub sul proprio computer.
+Guida pratica per avviare e modificare il Business Hub sul proprio computer. Per installarlo sul server .21 vedi [DEPLOYMENT.md](DEPLOYMENT.md).
 
 ## Requisiti
 - **.NET SDK 10** (la versione è fissata in `global.json`).

@@ -36,3 +36,6 @@ Thumbs.db
 
 # --- Local Claude settings ---
 .claude/settings.local.json
+
+# Pacchetti e script generati per il server (docs/DEPLOYMENT.md)
+/publish/
