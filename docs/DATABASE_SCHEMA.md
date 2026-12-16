@@ -395,6 +395,41 @@ Regole:
 - Il timer acceso si vede in basso al centro su ogni pagina, con il link all'attività e "Ferma".
 - Nella scheda cliente la sezione "Tempo dedicato" compare solo se nell'ultimo anno c'è tempo registrato.
 
+
+### B.20 Progetti completi, terzo rilascio "Il resto" (Fase 5, REQ-PRJ-301…312) · APPROVATO (D-153)
+| Tabella | Colonne principali | Note |
+|---|---|---|
+| `ChatChannels` | Id (guid), Kind (General, Space, Project, Free, Direct), Name (null per i diretti), SpaceId (null), ProjectId (null), IsPrivate, CreatedByStaffUserId, CreatedAt, ArchivedAt (null), LastMessageAt, Version | uno per spazio e uno per progetto (indici unici filtrati su SpaceId e ProjectId); il canale di un progetto archiviato diventa di sola lettura |
+| `ChatMembers` | ChannelId, StaffUserId (chiave doppia), JoinedAt, LastReadMessageId (null), Muted, IsAdmin | nei canali di spazio e progetto i membri seguono chi può vedere lo spazio; nei diretti al massimo 9; indice (StaffUserId) |
+| `ChatMessages` | Id (bigint, identità: ordina i messaggi), ChannelId, ParentMessageId (null, filo), AuthorStaffUserId, Body (testo, max 10.000), Mentions (json: persone, @canale), CreatedAt, EditedAt (null), DeletedAt (null), TaskId (null, attività creata dal messaggio), ReplyCount, LastReplyAt, Version | indice (ChannelId, Id); un messaggio cancellato perde il testo e resta come "messaggio cancellato"; ricerca full-text sul testo (catalogo esistente) |
+| `ChatReactions` | MessageId, StaffUserId, Emoji (max 16) (chiave tripla), CreatedAt | |
+| `ChatPins` | ChannelId, MessageId (chiave doppia), PinnedByStaffUserId, PinnedAt | al massimo 50 per canale |
+| `WorkAttachments` (modifiche) | OwnerType + `ChatMessage` | stessi limiti, antivirus e archiviazione degli allegati di attività e pratiche |
+| `GoalFolders` | Id (guid), Name, SortOrder, IsArchived, Version | |
+| `Goals` | Id (guid), FolderId (null), Name, Description (null), OwnerStaffUserId, DueDate (null), IsArchived, CreatedByStaffUserId, CreatedAt, Version | |
+| `GoalTargets` | Id (guid), GoalId, Name, Kind (Number, Currency, Boolean, Tasks, Project), StartValue, CurrentValue, TargetValue (decimal 18,2, null per Boolean/Tasks/Project), Done (bit, per Boolean), ProjectId (null), SortOrder, Version | avanzamento del traguardo: numero e valuta (attuale − iniziale)/(obiettivo − iniziale) limitato a 0–100%; sì/no 0 o 100%; attività e progetto = attività fatte / totali (calcolato alla lettura) |
+| `GoalTargetTasks` | TargetId, TaskId (chiave doppia) | per i traguardi di tipo Tasks |
+| `GoalTargetUpdates` | Id, TargetId, OldValue, NewValue, Note (null), StaffUserId, At | storico dei valori dei traguardi numerici |
+| `TaskRecurrences` | TaskId (chiave: l'attività che porta la ricorrenza), Unit (Day, Week, Month, Year, DayOfMonth), Interval (1–365), DayOfMonth (1–31, null), Mode (OnCompletion, OnSchedule), LeadDays (0–60, per OnSchedule), EndsOn (null), NextDueDate, LastSpawnedTaskId (null), Version | la ricorrenza passa alla copia: la nuova attività diventa la portatrice e la precedente la perde; il giorno 31 nei mesi più corti diventa l'ultimo giorno del mese |
+| `WorkTasks` (modifiche) | + RecurrenceSourceTaskId (null) | l'attività da cui è nata la copia |
+| `AutomationEvents` | nuovi tipi di evento: task.created, task.status_changed, task.assignee_changed, task.priority_changed, task.commented, task.due_soon, task.overdue (soggetto Task, già previsto) | task.due_soon e task.overdue li genera il Worker una volta per attività e per scadenza |
+
+Regole:
+- Canali e messaggi diretti: chi non è membro non legge e non scrive; l'API lo controlla su ogni richiesta e il canale in tempo reale manda i messaggi solo ai membri (gruppo SignalR per canale, iscrizione verificata sul database).
+- Non letti: calcolati da LastReadMessageId; il contatore totale è nel menu.
+- Accesso eccezionale (D-147): una riga in `AccessLogEntry` (Section "ChatAudit", motivo obbligatorio, conversazione aperta); l'apertura dà la lettura per 60 minuti e non rende membri.
+- Dashboard: nessuna tabella; calcolate alla lettura dalle attività, dal tempo (solo totali) e dagli obiettivi collegati.
+- Conservazione: messaggi e allegati della chat secondo la politica di conservazione (D-069); in attesa, nessuna cancellazione automatica.
+
+**Come realizzato** (16/12/2026)
+- Canale generale (D-154): `Kind = General`, nome "Consulens", uno solo (se due nascono insieme si usa il più vecchio); ognuno ci entra alla prima apertura della chat, i Super Amministratori come amministratori; uscita e rimozione dei membri rifiutate. Nessuna colonna nuova: `Kind` è già testo.
+- Iscrizione ai canali di spazio e generale: avviene alla lettura dell'elenco dei canali, non con un processo a parte; chi ha in carico un progetto entra anche nel canale del progetto.
+- Menzioni: nel testo salvato sono `<@id-della-persona>`; il client le mostra come "@Nome".
+- Ricorrenze: la ricorrenza passa alla copia appena creata (l'attività chiusa non la porta più), così ce n'è sempre una sola attiva per serie.
+- Obiettivi: il valore dei traguardi lo aggiorna il responsabile dell'obiettivo o un **Super Amministratore**, non chi ha `projects.manage` (che è nel ruolo Personale).
+- Eventi di scadenza delle automazioni (task.due_soon, task.overdue): una volta sola per attività e per scadenza; il Worker li controlla ogni 15 minuti insieme alle copie a calendario delle ricorrenze.
+- Accesso eccezionale: l'API c'è, la pagina no. Chi ha `chat.audit` apre una conversazione conoscendone l'identificativo; la pagina si farà quando OI-37 sarà chiuso.
+
 ## Punti decisi
 - Stato e metodo di pagamento degli ordini: estensione della sincronizzazione nella Piattaforma (D-081).
 - Tentativi di addebito: la scheda mostra "Prossimo tentativo il …" (D-081).

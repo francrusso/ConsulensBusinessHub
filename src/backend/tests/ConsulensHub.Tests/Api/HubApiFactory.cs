@@ -22,7 +22,7 @@ namespace ConsulensHub.Tests.Api;
 /// The API with an in-memory database, a controllable clock and a test-only sign-in endpoint
 /// (Google cannot be reached from tests: the session cookie is issued exactly as after a Google sign-in).
 /// </summary>
-public sealed class HubApiFactory(bool supportEnabled = false, bool automationEngine = false, bool timeReport = false) : WebApplicationFactory<Program>
+public sealed class HubApiFactory(bool supportEnabled = false, bool automationEngine = false, bool timeReport = false, bool chatAudit = false) : WebApplicationFactory<Program>
 {
     // Starts at a fixed date before every date the tests set, so a test written today still runs tomorrow (a fake clock cannot go back);
     // tests may move it forward anywhere (cookies are made session cookies, see below).
@@ -75,6 +75,7 @@ public sealed class HubApiFactory(bool supportEnabled = false, bool automationEn
         builder.UseSetting("Modules:ActiveCampaign:SubscriptionStatusFieldId", "42");
         builder.UseSetting("Modules:Calendly:WebhookSigningKey", "chiave-calendly-di-prova");
         builder.UseSetting("Modules:Projects:TimeReportEnabled", timeReport ? "true" : "false");
+        builder.UseSetting("Modules:Chat:AuditEnabled", chatAudit ? "true" : "false");
         builder.ConfigureServices(services =>
         {
             services.AddDbContext<HubDbContext>(o => o.UseInMemoryDatabase(_databaseName));

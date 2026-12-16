@@ -7,6 +7,8 @@ using ConsulensHub.Core.Modules.Commerce;
 using ConsulensHub.Core.Modules.Crm;
 using ConsulensHub.Core.Modules.Customers;
 using ConsulensHub.Core.Modules.Organization;
+using ConsulensHub.Core.Modules.Projects;
+using ConsulensHub.Core.Modules.Tasks;
 using ConsulensHub.Core.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -143,6 +145,12 @@ public sealed class AutomationService(HubDbContext db, PlatformDbContext platfor
             [AutomationCatalog.Options.EventKinds] = AutomationCatalog.Starts.Where(s => s.Key != AutomationEventKinds.ManualStart)
                 .Select(s => new CatalogOption(s.Key, s.Label)).ToList(),
         };
+        o[AutomationCatalog.Options.Priorities] = Enum.GetValues<TaskPriority>().Where(p => p != TaskPriority.None)
+            .Select(p => new CatalogOption(p.ToString(), WorkTaskService.PriorityLabel(p))).ToList();
+        o[AutomationCatalog.Options.Projects] = (await db.Set<Project>().AsNoTracking().Where(p => p.Status != ProjectState.Archived).OrderBy(p => p.Name)
+            .Select(p => new { p.Id, p.Name }).ToListAsync(ct)).Select(p => new CatalogOption(p.Id.ToString(CultureInfo.InvariantCulture), p.Name)).ToList();
+        o[AutomationCatalog.Options.TaskTemplates] = (await db.Set<WorkTemplate>().AsNoTracking().Where(t => t.Kind == TemplateKind.Task && !t.IsArchived)
+            .OrderBy(t => t.Name).Select(t => new { t.Id, t.Name }).ToListAsync(ct)).Select(t => new CatalogOption(t.Id.ToString(), t.Name)).ToList();
         var types = await db.Set<CaseType>().AsNoTracking().Where(t => t.IsActive).OrderBy(t => t.Name).Select(t => new { t.Id, t.Name }).ToListAsync(ct);
         o[AutomationCatalog.Options.CaseTypes] = types.Select(t => new CatalogOption(t.Id.ToString(), t.Name)).ToList();
         var stages = await db.Set<CaseStage>().AsNoTracking().Where(s => s.IsActive).OrderBy(s => s.SortOrder).Select(s => new { s.Id, s.CaseTypeId, s.Name }).ToListAsync(ct);

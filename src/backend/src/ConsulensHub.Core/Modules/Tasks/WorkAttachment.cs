@@ -4,7 +4,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace ConsulensHub.Core.Modules.Tasks;
 
-public enum WorkAttachmentOwner { Case, WorkTask }
+public enum WorkAttachmentOwner { Case, WorkTask, ChatMessage }
 
 /// <summary>
 /// A file of a case or a task (REQ-PRA-008, REQ-ATT-005, DATABASE_SCHEMA B.12): the same rules as chat and ticket attachments
@@ -33,7 +33,7 @@ public sealed class WorkAttachment
 
     private WorkAttachment() { }
 
-    internal static WorkAttachment Create(Guid id, WorkAttachmentOwner ownerType, long ownerId, Guid uploadedBy, string fileName, string? contentType,
+    internal static WorkAttachment Create(Guid id, WorkAttachmentOwner ownerType, long? ownerId, Guid uploadedBy, string fileName, string? contentType,
         StoredFile stored, DateTimeOffset now) => new()
     {
         Id = id,
@@ -53,6 +53,9 @@ public sealed class WorkAttachment
     internal void Scanned(AttachmentScanStatus status, DateTimeOffset now) => (ScanStatus, ScannedAt) = (status, now);
 
     internal void Delete(Guid by, DateTimeOffset now) => (DeletedAt, DeletedByStaffUserId) = (now, by);
+
+    /// <summary>A chat file uploaded before its message is sent: tied when the message is saved (B.20).</summary>
+    internal void TieTo(long ownerId) => OwnerId ??= ownerId;
 }
 
 /// <summary>What the Hub shows of a work attachment: never the storage path.</summary>

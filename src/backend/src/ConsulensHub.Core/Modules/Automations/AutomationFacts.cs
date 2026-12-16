@@ -31,6 +31,8 @@ public sealed class SubjectFacts
     public LeadChannel? Channel { get; set; }
     public Guid? OwnerStaffUserId { get; set; }
     public long? CaseId { get; set; }
+    public long? TaskId { get; set; }
+    public long? ProjectId { get; set; }
     public Guid? CaseTypeId { get; set; }
     public Guid? CaseStageId { get; set; }
     public Guid? MicroTeamId { get; set; }
@@ -63,6 +65,8 @@ public sealed class AutomationFactsLoader(HubDbContext db, PlatformDbContext pla
                 if (await db.Set<WorkTask>().AsNoTracking().SingleOrDefaultAsync(t => t.Id == id, ct) is { } t)
                 {
                     f.CustomerId ??= t.CustomerId;
+                    f.TaskId = t.Id;
+                    f.ProjectId = t.ProjectId;
                     if (t.OpportunityId is { } oid && await db.Set<Opportunity>().AsNoTracking().SingleOrDefaultAsync(o => o.Id == oid, ct) is { } to) Opportunity(f, to);
                     if (t.CaseId is { } cid && await db.Set<Case>().AsNoTracking().SingleOrDefaultAsync(c => c.Id == cid, ct) is { } tc)
                     { f.CaseId = tc.Id; f.CaseTypeId = tc.CaseTypeId; f.CaseStageId = tc.StageId; f.CustomerId ??= tc.CustomerId; }
@@ -152,6 +156,10 @@ public static class AutomationRules
             AutomationEventKinds.SubscriptionRenewalDue or AutomationEventKinds.SubscriptionRenewalFailed or AutomationEventKinds.SubscriptionExpired
                 or AutomationEventKinds.SubscriptionCancelled => In("productIds", "productId"),
             AutomationEventKinds.CallBooked or AutomationEventKinds.CallCanceled or AutomationEventKinds.CallNoShow => In("eventTypes", "eventTypeUri"),
+            AutomationEventKinds.TaskStatusChanged => In("projectIds", "projectId")
+                && (start.Str("toStatus") is not { Length: > 0 } st || string.Equals(Str(v, "status")?.Trim(), st.Trim(), StringComparison.OrdinalIgnoreCase)),
+            AutomationEventKinds.TaskPriorityChanged => In("projectIds", "projectId") && In("priorities", "priority"),
+            _ when AutomationEventKinds.IsProjectTask(e.Kind) => In("projectIds", "projectId"),
             _ => true,
         };
     }

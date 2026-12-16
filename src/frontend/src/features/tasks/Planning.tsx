@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router'
 import { toast } from 'sonner'
 import { RiCloseLine, RiDeleteBinLine, RiPlayFill, RiStopFill, RiTimerLine } from '@remixicon/react'
@@ -6,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { ApiError, apiDelete, apiPatch, apiPost, errorMessage } from '@/lib/api'
+import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiPut, errorMessage } from '@/lib/api'
 import { useElapsed, useTaskTime, useTimeRefresh, useTimer } from './time'
 import {
   type ShiftedTask, type TaskDetail, type TaskLink, formatDay, formatMinutes, parseDuration, statusLabels, todayIso, useTaskMutation, useTasks,
@@ -247,5 +248,68 @@ export function TaskTimeSection({ taskId, canWrite }: { taskId: number; canWrite
         </form>
       )}
     </section>
+  )
+}
+
+/* ---------------------------------------------------------------- recurrence (REQ-PRJ-310, D-150) */
+
+type RecurrenceUnit = 'Day' | 'Week' | 'Month' | 'Year' | 'DayOfMonth'
+type RecurrenceMode = 'OnCompletion' | 'OnSchedule'
+type Recurrence = { unit: RecurrenceUnit; interval: number; dayOfMonth: number | null; mode: RecurrenceMode; leadDays: number; endsOn: string | null; nextDueDate: string; version: number }
+const unitLabels: Record<RecurrenceUnit, string> = { Day: 'giorni', Week: 'settimane', Month: 'mesi', Year: 'anni', DayOfMonth: 'mesi, il giorno' }
+
+export function RecurrenceField({ detail, canWrite }: { detail: TaskDetail; canWrite: boolean }) {
+  const t = detail.task
+  const queryClient = useQueryClient()
+  const key = ['tasks', 'recurrence', t.id]
+  const rec = useQuery({ queryKey: key, enabled: !t.parentTaskId, queryFn: ({ signal }) => apiGet<{ recurrence: Recurrence | null }>(`/tasks/${t.id}/recurrence`, signal) })
+  const [editing, setEditing] = useState(false)
+  const r = rec.data?.recurrence ?? null
+  const [unit, setUnit] = useState<RecurrenceUnit>('Week')
+  const [interval, setInterval] = useState('1')
+  const [day, setDay] = useState('1')
+  const [mode, setMode] = useState<RecurrenceMode>('OnCompletion')
+  const [lead, setLead] = useState('3')
+  const [ends, setEnds] = useState('')
+  const done = () => { void queryClient.invalidateQueries({ queryKey: key }); setEditing(false) }
+  const save = useMutation({
+    mutationFn: () => apiPut<Recurrence>(`/tasks/${t.id}/recurrence`, {
+      unit, interval: Number(interval), dayOfMonth: unit === 'DayOfMonth' ? Number(day) : null, mode, leadDays: mode === 'OnSchedule' ? Number(lead) : null, endsOn: ends || null,
+    }, r?.version),
+    onSuccess: () => { toast.success('Ricorrenza salvata.'); done() }, onError: (e) => toast.error(errorMessage(e)),
+  })
+  const remove = useMutation({ mutationFn: () => apiDelete(`/tasks/${t.id}/recurrence`), onSuccess: () => { toast.success('Non si ripete più.'); done() }, onError: (e) => toast.error(errorMessage(e)) })
+  if (t.parentTaskId) return null
+  const start = () => {
+    setUnit(r?.unit ?? 'Week'); setInterval(String(r?.interval ?? 1)); setDay(String(r?.dayOfMonth ?? 1)); setMode(r?.mode ?? 'OnCompletion')
+    setLead(String(r?.leadDays ?? 3)); setEnds(r?.endsOn ?? ''); setEditing(true)
+  }
+  const describe = (x: Recurrence) => `Ogni ${x.interval > 1 || x.unit === 'DayOfMonth' ? `${x.interval} ` : ''}${x.interval === 1 && x.unit !== 'DayOfMonth' ? { Day: 'giorno', Week: 'settimana', Month: 'mese', Year: 'anno', DayOfMonth: '' }[x.unit] : unitLabels[x.unit]}${x.unit === 'DayOfMonth' ? ` ${x.dayOfMonth}` : ''}`
+  return (
+    <div className="grid gap-1.5">
+      <span className="text-[13px] text-muted-foreground">Si ripete</span>
+      {!editing ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          {r ? <span className="text-title">{describe(r)} · {r.mode === 'OnCompletion' ? 'alla chiusura' : 'a calendario'} · prossima {new Date(`${r.nextDueDate}T00:00:00`).toLocaleDateString('it-IT')}</span>
+            : <span className="text-muted-foreground">No</span>}
+          {canWrite && <Button size="sm" variant="outline" onClick={start} disabled={!t.dueDate} title={t.dueDate ? undefined : 'Serve una scadenza'}>{r ? 'Modifica' : 'Imposta'}</Button>}
+          {canWrite && r && <Button size="sm" variant="ghost" onClick={() => remove.mutate()}>Togli</Button>}
+        </div>
+      ) : (
+        <form className="grid gap-2 rounded-[9px] border p-3 text-sm" onSubmit={(e) => { e.preventDefault(); save.mutate() }}>
+          <div className="flex flex-wrap items-center gap-2">
+            Ogni <Input aria-label="Intervallo" type="number" min={1} max={365} value={interval} onChange={(e) => setInterval(e.target.value)} className="h-8 w-16" />
+            <Select value={unit} onValueChange={(v) => setUnit(v as RecurrenceUnit)}><SelectTrigger aria-label="Unità" className="h-8 w-40"><SelectValue /></SelectTrigger>
+              <SelectContent>{(Object.keys(unitLabels) as RecurrenceUnit[]).map((u) => <SelectItem key={u} value={u}>{unitLabels[u]}</SelectItem>)}</SelectContent></Select>
+            {unit === 'DayOfMonth' && <Input aria-label="Giorno del mese" type="number" min={1} max={31} value={day} onChange={(e) => setDay(e.target.value)} className="h-8 w-16" />}
+          </div>
+          <Select value={mode} onValueChange={(v) => setMode(v as RecurrenceMode)}><SelectTrigger aria-label="Quando nasce la copia" className="h-8"><SelectValue /></SelectTrigger>
+            <SelectContent><SelectItem value="OnCompletion">Alla chiusura della precedente</SelectItem><SelectItem value="OnSchedule">A calendario, anche se la precedente è aperta</SelectItem></SelectContent></Select>
+          {mode === 'OnSchedule' && <label className="flex items-center gap-2">Crea la copia <Input aria-label="Giorni prima" type="number" min={0} max={60} value={lead} onChange={(e) => setLead(e.target.value)} className="h-8 w-16" /> giorni prima della scadenza</label>}
+          <label className="flex items-center gap-2">Fino al <Input aria-label="Fine della ricorrenza" type="date" value={ends} onChange={(e) => setEnds(e.target.value)} className="h-8 w-40" /> <span className="text-muted-foreground">(facoltativo)</span></label>
+          <div className="flex gap-2"><Button size="sm" type="submit" disabled={save.isPending}>Salva</Button><Button size="sm" variant="outline" type="button" onClick={() => setEditing(false)}>Annulla</Button></div>
+        </form>
+      )}
+    </div>
   )
 }

@@ -190,6 +190,26 @@ Rinviato al terzo rilascio: obiettivi e dashboard, chat interna, ricorrenze, aut
 
 Esclusi: tempo fatturabile ed esportazione per la fatturazione; altri tipi di dipendenza (inizio-inizio, fine-fine); spostamento automatico all'indietro; percorso critico e linee di base del Gantt.
 
+#### Progetti completi — terzo rilascio "Il resto" (APPROVATO, D-152)
+Dopo il collaudo di questo rilascio ClickUp si può spegnere (D-045, D-133).
+
+| ID | Requisito | Fonte |
+|---|---|---|
+| REQ-PRJ-301 | **Chat — canali**: un **canale generale "Consulens"** per tutto il personale (D-154); un canale per ogni spazio e per ogni progetto, creato da solo, con i membri dello spazio o tutto il personale (spazi condivisi); **canali liberi** creati da chi ha `projects.write`, pubblici (tutti possono entrare) o privati (solo invitati) | D-146 · PROPOSTA AI |
+| REQ-PRJ-302 | **Chat — messaggi diretti** tra due persone o in gruppo (fino a 9 persone); li leggono solo i partecipanti | D-146, D-147 |
+| REQ-PRJ-303 | **Chat — messaggi**: in tempo reale; testo con formattazione semplice e link; menzioni (@persona, @canale); risposte in un filo; reazioni; modifica e cancellazione dei propri messaggi (resta "messaggio cancellato"); allegati fino a 25 MB con antivirus come nelle attività; messaggi fissati; ricerca nei canali a cui si partecipa | D-146 · PROPOSTA AI |
+| REQ-PRJ-304 | **Chat — non letti e notifiche**: contatore dei non letti per canale e in totale nel menu; notifica per menzioni e messaggi diretti; ogni canale si può silenziare | D-146 · PROPOSTA AI |
+| REQ-PRJ-305 | **Trasforma in attività**: da un messaggio si crea un'attività (titolo e descrizione dal messaggio, progetto del canale se c'è) con il link al messaggio, e nel filo compare il link all'attività | D-146 |
+| REQ-PRJ-306 | **Accesso eccezionale ai messaggi diretti**: chi ha il permesso dedicato `chat.audit` (non dato a nessun ruolo di default, non compreso nel Super Amministratore) apre una conversazione solo scrivendo il motivo; ogni apertura nel registro degli accessi; spento in produzione finché OI-37 non è chiuso | D-147 |
+| REQ-PRJ-307 | **Dashboard** già pronte, una per spazio e una per progetto: attività per stato, in ritardo, in scadenza questa settimana, carico per responsabile (attività aperte), tempo registrato rispetto alla stima (totali, senza persone), avanzamento degli obiettivi collegati; filtri per periodo e per responsabile | D-148 |
+| REQ-PRJ-308 | **Obiettivi**: nome, descrizione, responsabile, scadenza, cartella di obiettivi; traguardi di tipo numero (valore iniziale, attuale e da raggiungere, aggiornato a mano con lo storico), sì/no, completamento di attività scelte o di un progetto (calcolato); avanzamento = media dei traguardi | D-149 |
+| REQ-PRJ-309 | **Obiettivi — visibilità**: tutti vedono gli obiettivi; li crea e modifica chi ha `projects.write`; il valore di un traguardo lo aggiorna il responsabile dell'obiettivo o chi ha `projects.manage` | D-149 · PROPOSTA AI |
+| REQ-PRJ-310 | **Attività ricorrenti**: su un'attività con scadenza si imposta la ricorrenza (ogni N giorni, settimane, mesi, anni; giorno preciso del mese; data di fine facoltativa) e se la copia nasce **alla chiusura** (predefinito) o **a calendario** (creata dal Worker N giorni prima della scadenza successiva); la copia porta descrizione, checklist, sotto-attività, responsabile, partecipanti, campi; la ricorrenza si toglie o si cambia in ogni momento | D-150 |
+| REQ-PRJ-311 | **Automazioni sui progetti**: nuovi inizi (attività creata, cambio di stato, cambio di responsabile, scadenza tra N giorni o passata, commento aggiunto, priorità cambiata; filtrabili per spazio e progetto) e azioni (cambia stato, assegna, aggiungi partecipante, cambia priorità o scadenza, crea sotto-attività, commenta, applica un modello) nello stesso editor; le crea solo chi ha `automations.manage`; stesse protezioni (simulazione, una volta per evento, blocco dei cicli, limite orario) | D-151 |
+| REQ-PRJ-312 | **Migrazione**: dalla chat e dalle dashboard di ClickUp non si migra nulla (la chat non è esportabile, le dashboard si rifanno); gli obiettivi esportati sono zero | D-134 · PROPOSTA AI |
+
+Esclusi: dashboard componibili; chiamate audio e video nella chat; chat con i clienti (è l'assistenza, Fase 2); integrazione con Google Chat; creazione massiva da modello (D-049).
+
 ### EML — Email (base della Fase 6)
 
 | ID | Requisito | Fonte |

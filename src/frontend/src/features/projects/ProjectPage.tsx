@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { RiAddLine, RiArrowLeftLine, RiArrowDownLine, RiArrowUpLine, RiCalendarLine, RiDeleteBinLine, RiFileCopyLine, RiInputField, RiLayoutColumnLine, RiListUnordered, RiSettings3Line, RiTableLine, RiBarChartHorizontalLine } from '@remixicon/react'
+import { RiAddLine, RiArrowLeftLine, RiArrowDownLine, RiArrowUpLine, RiCalendarLine, RiDeleteBinLine, RiFileCopyLine, RiInputField, RiLayoutColumnLine, RiListUnordered, RiSettings3Line, RiTableLine, RiBarChartHorizontalLine, RiChat3Line, RiDashboardLine } from '@remixicon/react'
 import { ListMessage, StatusChip, TintedButton } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -56,6 +56,8 @@ export function ProjectPage() {
             </Select>
           ) : <StatusChip>{projectStateLabels[p.status]}</StatusChip>}
           <div className="flex-1" />
+          <Button variant="outline" asChild><Link to={`/chat?project=${p.id}`}><RiChat3Line aria-hidden /> Chat</Link></Button>
+          <Button variant="outline" asChild><Link to={`/progetti/${p.id}/dashboard`}><RiDashboardLine aria-hidden /> Dashboard</Link></Button>
           {canWrite && <Button variant="outline" onClick={() => setEditing(true)}><RiSettings3Line aria-hidden /> Stati</Button>}
           {canWrite && <Button variant="outline" onClick={() => setDialog('fields')}><RiInputField aria-hidden /> Campi</Button>}
           {canWrite && <Button variant="outline" onClick={() => setDialog('templates')}><RiFileCopyLine aria-hidden /> Modelli</Button>}

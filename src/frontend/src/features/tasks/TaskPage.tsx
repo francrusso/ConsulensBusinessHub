@@ -11,7 +11,7 @@ import { formatDateTime, useMicroTeams, useStaff } from '@/features/admin/api'
 import { useCan, useCurrentUser } from '@/features/auth/useCurrentUser'
 import { CustomFields, Participants, PrioritySelect, Subtasks } from './TaskExtras'
 import { useStatusChange } from './useStatusChange'
-import { Dependencies, ScheduleFields, TaskTimeSection } from './Planning'
+import { Dependencies, RecurrenceField, ScheduleFields, TaskTimeSection } from './Planning'
 import { WorkAttachments } from './WorkAttachments'
 import { apiDelete, apiPatch, apiPost, errorMessage } from '@/lib/api'
 import { textareaClass } from './NewTaskDialog'
@@ -97,6 +97,7 @@ function TaskView({ detail }: { detail: TaskDetail }) {
             <Participants detail={detail} canWrite={canWrite} meId={me?.id} />
           </Field>
           <ScheduleFields key={`${t.id}:${t.version}`} detail={detail} canWrite={canWrite} />
+          <RecurrenceField detail={detail} canWrite={canWrite} />
           <Field label="Collegata a">
             <div className="flex flex-col gap-1">
               {t.customer ? <Link to={`/clienti/${t.customer.customerId}`} className="text-secondary">{t.customer.name}</Link> : <span className="text-muted-foreground">Nessun cliente</span>}

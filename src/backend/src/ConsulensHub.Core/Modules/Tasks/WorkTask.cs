@@ -43,6 +43,8 @@ public sealed class WorkTask : IVersioned
     public Guid? ProjectStatusId { get; private set; }
     /// <summary>Parent of a subtask (REQ-PRJ-102): one level only, in the same project as the parent.</summary>
     public long? ParentTaskId { get; private set; }
+    /// <summary>The task this one was copied from by a recurrence (B.20).</summary>
+    public long? RecurrenceSourceTaskId { get; private set; }
     public TaskPriority Priority { get; private set; }
     /// <summary>Task of ClickUp it was imported from (REQ-PRJ-109): a new import run skips it.</summary>
     public string? ClickUpId { get; private set; }
@@ -102,6 +104,8 @@ public sealed class WorkTask : IVersioned
         CustomerId = customerId;
         Version++;
     }
+
+    internal void MarkRecurrenceOf(long sourceTaskId) => RecurrenceSourceTaskId = sourceTaskId;
 
     internal void SetStatus(WorkTaskStatus status, Guid me, DateTimeOffset now)
     {

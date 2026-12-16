@@ -51,6 +51,7 @@ public static class ServiceCollectionExtensions
         services.AddOptions<SupportOptions>().Bind(configuration.GetSection(SupportOptions.SectionName))
             .Validate(o => o.AutoCloseDays is >= 1 and <= 90, "Modules:Support:AutoCloseDays deve essere tra 1 e 90.");
         services.TryAddSingleton<ISupportRealtime, NoSupportRealtime>();
+        services.TryAddSingleton<Modules.Chat.IChatRealtime, Modules.Chat.NoChatRealtime>();
         // Mailboxes (D-097, D-100): the Google client of the staff sign-in unless a dedicated one is configured.
         services.AddOptions<SupportEmailOptions>().Bind(configuration.GetSection(SupportEmailOptions.SectionName)).PostConfigure(o =>
         {
@@ -107,6 +108,11 @@ public static class ServiceCollectionExtensions
         AddWithDatabase<Modules.Tasks.TaskPlanner>(services);
         AddWithPlatform<Modules.Tasks.WorkTaskService>(services);
         AddWithPlatform<Modules.Tasks.TimeTrackingService>(services);
+        AddWithDatabase<Modules.Chat.ChatService>(services);
+        AddWithDatabase<Modules.Tasks.RecurrenceService>(services);
+        AddWithDatabase<Modules.Projects.GoalService>(services);
+        AddWithPlatform<Modules.Projects.DashboardService>(services);
+        services.AddOptions<Modules.Chat.ChatOptions>().Bind(configuration.GetSection(Modules.Chat.ChatOptions.SectionName));
         services.AddOptions<Modules.Tasks.ProjectsOptions>().Bind(configuration.GetSection(Modules.Tasks.ProjectsOptions.SectionName));
         AddWithPlatform<Modules.Crm.CrmService>(services);
         AddWithPlatform<Modules.Crm.LeadFormService>(services);

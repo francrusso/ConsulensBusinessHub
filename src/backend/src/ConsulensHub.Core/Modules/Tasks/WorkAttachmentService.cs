@@ -46,6 +46,30 @@ public sealed class WorkAttachmentService(HubDbContext db, IAttachmentScanner sc
         return WorkAttachmentView.Of(attachment);
     }
 
+    /// <summary>A file for a chat message not yet sent (REQ-PRJ-303): same limits and antivirus; tied to the message when it is posted.</summary>
+    public async Task<WorkAttachmentView> UploadForChatAsync(Guid me, string? fileName, string? contentType, Stream content, CancellationToken ct)
+    {
+        var since = clock.GetUtcNow().AddHours(-1);
+        if (await db.Set<WorkAttachment>().CountAsync(a => a.UploadedByStaffUserId == me && a.OwnerType == WorkAttachmentOwner.ChatMessage && a.OwnerId == null
+            && a.UploadedAt > since, ct) >= WorkAttachment.MaxPerOwner)
+            throw HubException.Validation("Troppi file non inviati: invia o annulla i messaggi in corso.");
+        var id = Guid.CreateVersion7();
+        var name = AttachmentService.CleanFileName(fileName);
+        var stored = await AttachmentService.StoreAsync(Folder, id, content, logger, ct);
+        var path = Path.Combine(Folder, stored.StoragePath);
+        var attachment = WorkAttachment.Create(id, WorkAttachmentOwner.ChatMessage, null, me, name, contentType, stored, clock.GetUtcNow());
+        var status = await scanner.ScanAsync(path, ct);
+        attachment.Scanned(status, clock.GetUtcNow());
+        if (status == AttachmentScanStatus.Infected)
+        {
+            logger.LogWarning("Allegato della chat {AttachmentId} bloccato dall'antivirus.", id);
+            AttachmentService.TryDelete(path, logger);
+        }
+        db.Set<WorkAttachment>().Add(attachment);
+        await db.SaveChangesAsync(ct);
+        return WorkAttachmentView.Of(attachment);
+    }
+
     public async Task<IReadOnlyList<WorkAttachmentView>> ListAsync(WorkAttachmentOwner ownerType, long ownerId, CancellationToken ct)
     {
         await CustomerOfOwnerAsync(ownerType, ownerId, ct);
@@ -85,6 +109,7 @@ public sealed class WorkAttachmentService(HubDbContext db, IAttachmentScanner sc
 
     private async Task<int?> CustomerOfOwnerAsync(WorkAttachmentOwner ownerType, long ownerId, CancellationToken ct)
     {
+        if (ownerType == WorkAttachmentOwner.ChatMessage) return null; // the channel is checked by ChatService first
         if (ownerType == WorkAttachmentOwner.Case)
         {
             var c = await db.Set<Case>().AsNoTracking().Where(x => x.Id == ownerId).Select(x => new { x.CustomerId }).SingleOrDefaultAsync(ct)

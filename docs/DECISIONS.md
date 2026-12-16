@@ -1209,3 +1209,58 @@ Vedi `OPEN_ISSUES.md` (OI-01 … OI-16).
 - Data: 2026-12-16
 - Decisione: approvati DATABASE_SCHEMA B.19, API_SPECIFICATION "Progetti completi, secondo rilascio" e SECURITY §16. Sviluppo del secondo rilascio della Fase 5 sbloccato.
 
+### D-146 — Chat interna: completa nel Hub
+- Stato: **CONFERMATO** (decisione dell'utente)
+- Data: 2026-12-16
+- Decisione: il terzo rilascio dei progetti (D-133) comprende una **chat interna completa nel Hub**: canali per spazio e per progetto, messaggi diretti tra colleghi, in tempo reale, con menzioni, notifiche e allegati; un messaggio si può trasformare in attività.
+- Alternative scartate: discussione solo per progetto (con Google Chat per il resto); nessuna chat nel Hub, con gli avvisi del Hub mandati in Google Chat.
+- Da decidere con i requisiti: canali liberi oltre a quelli di spazio e progetto, gruppi nei messaggi diretti, conservazione dei messaggi.
+
+### D-147 — Messaggi diretti: privati, con accesso eccezionale motivato
+- Stato: **CONFERMATO** (decisione dell'utente)
+- Data: 2026-12-16
+- Decisione: i messaggi diretti della chat (D-146) li leggono solo i partecipanti alla conversazione. Una persona con un **permesso dedicato**, non dato a nessun ruolo di default e non compreso nel Super Amministratore, può aprire una conversazione solo **scrivendo il motivo**; ogni apertura finisce nel registro degli accessi.
+- Alternative scartate: nessun accesso oltre ai partecipanti; lettura libera per gli amministratori.
+- Nota: l'accesso alle comunicazioni dei dipendenti va verificato con il consulente del lavoro prima della produzione (aggiunto a OI-37).
+
+### D-148 — Dashboard dei progetti: già pronte
+- Stato: **CONFERMATO** (decisione dell'utente)
+- Data: 2026-12-16
+- Decisione: nel terzo rilascio (D-133) le dashboard sono **già pronte**, una per spazio e una per progetto, con riquadri fissi: attività per stato, in ritardo, in scadenza questa settimana, carico per responsabile (numero di attività aperte, non il tempo), tempo rispetto alla stima, avanzamento degli obiettivi. Filtri per periodo e per persona; non si compongono.
+- Alternativa scartata: dashboard componibili da ogni persona con riquadri a scelta (possibile evoluzione futura).
+- Nota: il tempo per persona resta solo nel rapporto con permesso dedicato (D-143).
+
+### D-149 — Obiettivi: come in ClickUp
+- Stato: **CONFERMATO** (decisione dell'utente)
+- Data: 2026-12-16
+- Decisione: un obiettivo ha responsabile, scadenza e più **traguardi** di tipo numero (aggiornato a mano), sì/no, completamento di attività o progetti scelti (calcolato); l'avanzamento è la media dei traguardi. Gli obiettivi si raggruppano in cartelle di obiettivi.
+- Alternativa scartata: obiettivi collegati solo a progetti e attività, senza traguardi numerici.
+
+### D-150 — Attività ricorrenti: alla chiusura o a calendario, scelto per attività
+- Stato: **CONFERMATO** (decisione dell'utente)
+- Data: 2026-12-16
+- Decisione: per ogni attività ricorrente si sceglie se la copia successiva nasce **alla chiusura** della precedente (predefinito, come in ClickUp: niente copie accumulate) o **a calendario** (creata dal Worker alla data, anche se la precedente è aperta). Intervalli: giorni, settimane, mesi, anni, giorno preciso del mese. La copia porta descrizione, checklist, sotto-attività, responsabile, partecipanti e campi.
+- Nota: oggi non ci sono attività ricorrenti (D-048).
+
+### D-151 — Automazioni sui progetti: solo con il permesso delle automazioni
+- Stato: **CONFERMATO** (decisione dell'utente)
+- Data: 2026-12-16
+- Decisione: le automazioni sui progetti usano lo stesso motore ed editor delle altre automazioni (D-070, D-133) e le crea solo chi ha `automations.manage` (D-126). Si aggiungono inizi (attività creata, cambio di stato, cambio di responsabile, scadenza vicina o passata, commento aggiunto, priorità cambiata) e azioni (cambia stato, assegna, aggiungi partecipante, cambia priorità o scadenza, crea sotto-attività, commenta, applica un modello).
+- Alternativa scartata: automazioni create da chi gestisce il progetto, limitate a quel progetto.
+
+### D-152 — Approvazione dei requisiti del terzo rilascio dei progetti
+- Stato: **CONFERMATO** (approvazione dell'utente)
+- Data: 2026-12-16
+- Decisione: approvati REQ-PRJ-301…312 (chat interna, accesso eccezionale ai messaggi diretti, dashboard, obiettivi, attività ricorrenti, automazioni sui progetti, migrazione), comprese le proposte: canali liberi pubblici o privati, gruppi di messaggi diretti fino a 9 persone, funzioni dei messaggi, aggiornamento dei traguardi da parte del responsabile, copie a calendario create prima della scadenza.
+- Conseguenze: si scrivono modello dati, API e sicurezza del terzo rilascio da approvare insieme.
+
+### D-153 — Approvazione di modello dati, API e sicurezza del terzo rilascio dei progetti
+- Stato: **CONFERMATO** (approvazione dell'utente)
+- Data: 2026-12-16
+- Decisione: approvati DATABASE_SCHEMA B.20, la sezione API "Progetti completi, terzo rilascio" e SECURITY §17. Lo sviluppo del terzo rilascio è sbloccato.
+
+### D-154 — Chat: canale generale di tutta Consulens
+- Stato: **CONFERMATO** (richiesta dell'utente, 16/12/2026)
+- Decisione: la chat interna ha tre livelli: (1) il **canale dello spazio**, accessibile a tutto il team dello spazio (a tutti per gli spazi condivisi); (2) i **messaggi privati** tra colleghi, visibili solo ai partecipanti (D-147); (3) un **canale generale "Consulens"** per tutti i team e tutto il personale.
+- Conseguenze: il canale generale è uno solo, si crea da solo e ci entra ogni collega attivo che usa la chat; non si lascia e nessuno ne toglie i membri (si può silenziare); i Super Amministratori ne sono amministratori, quindi solo loro scrivono @canale a tutti (regola dei canali con più di 20 membri, SECURITY §17). Integra REQ-PRJ-301.
+

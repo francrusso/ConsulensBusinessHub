@@ -31,7 +31,10 @@ public sealed class CaseOrderWorker(IServiceScopeFactory scopes, ILogger<CaseOrd
     }
 }
 
-/// <summary>Every 15 minutes: open cases follow the advisor's micro team (D-017), the SLA alerts (D-036), the task reminders (B.11).</summary>
+/// <summary>
+/// Every 15 minutes: open cases follow the advisor's micro team (D-017), the SLA alerts (D-036), the task reminders (B.11), the deadline events of the
+/// project tasks and the recurring tasks on a calendar (REQ-PRJ-310, 311).
+/// </summary>
 public sealed class CaseMonitor(IServiceScopeFactory scopes, ILogger<CaseMonitor> logger) : BackgroundService
 {
     public static readonly TimeSpan Interval = TimeSpan.FromMinutes(15);
@@ -58,6 +61,17 @@ public sealed class CaseMonitor(IServiceScopeFactory scopes, ILogger<CaseMonitor
                 {
                     var sent = await scope.ServiceProvider.GetRequiredService<WorkTaskService>().SendRemindersAsync(stoppingToken);
                     if (sent > 0) logger.LogInformation("Sent {Count} task reminders", sent);
+                }
+                using (var scope = scopes.CreateScope())
+                {
+                    var raised = await scope.ServiceProvider.GetRequiredService<WorkTaskService>().RaiseDeadlineEventsAsync(stoppingToken);
+                    if (raised > 0) logger.LogInformation("{Count} task deadline events for the automations", raised);
+                }
+                using (var scope = scopes.CreateScope())
+                {
+                    var spawned = await scope.ServiceProvider.GetRequiredService<RecurrenceService>().SpawnScheduledAsync(
+                        scope.ServiceProvider.GetRequiredService<WorkTaskService>(), stoppingToken);
+                    if (spawned > 0) logger.LogInformation("{Count} recurring tasks created", spawned);
                 }
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

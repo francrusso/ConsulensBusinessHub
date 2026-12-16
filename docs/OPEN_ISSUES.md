@@ -42,7 +42,8 @@
 | OI-33 | Produzione del Hub sul server di test .21 | Il .21 ospita oggi l'ambiente di TESTING della Piattaforma e il suo SQL Server di collaudo. Mettere lì anche la produzione del Hub significa: dati reali dei clienti su una macchina di test (accessi e controlli tipicamente più laschi); test e produzione del Hub sulla stessa macchina (un test pesante o un errore di configurazione colpisce la produzione); backup e monitoraggio da portare a livello produzione. La guardia di avvio della Piattaforma vieta proprio `Production` sul .21. | Confermato dall'utente: produzione inclusa sul .21 (rischio accettato). Mitigazioni in D-061. | C |
 | OI-16 | Ordine delle fasi | Sostituire ActiveCampaign prima di ClickUp implica costruire il motore di automazioni senza il modulo Task, che è una delle azioni principali. | Chiuso con D-063. | C |
 
-### OI-37 — Tracciamento del tempo e controllo dei lavoratori
+### OI-37 — Tracciamento del tempo, messaggi diretti e controllo dei lavoratori
 - Stato: APERTO · da chiudere prima della produzione del secondo rilascio dei progetti.
 - Il rapporto del tempo per persona (D-142, D-143) è un dato sull'attività dei dipendenti. Verificare con il consulente del lavoro gli adempimenti (Statuto dei lavoratori art. 4, informativa privacy ai dipendenti, eventuale accordo sindacale o autorizzazione) prima di attivarlo.
+- Stesso parere per l'**accesso eccezionale ai messaggi diretti** della chat interna (D-147): finché non è chiuso, il permesso di accesso eccezionale resta spento in produzione.
 

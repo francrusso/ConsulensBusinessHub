@@ -56,6 +56,7 @@ export function ProjectsPage() {
                       <h2 className="flex items-center gap-2 bg-muted/60 px-5 py-2 text-[13px] font-medium tracking-[.06em] text-muted-foreground uppercase">
                         <span className="size-2.5 rounded-full" style={{ background: g.space.color ?? '#8496ab' }} aria-hidden />
                         {g.space.name} <span className="font-normal">{g.items.length}</span>
+                        <Link to={`/spazi/${g.space.id}/dashboard`} className="ml-auto text-[12px] font-normal tracking-normal normal-case">Dashboard</Link>
                       </h2>
                       <SpaceProjects items={g.items} />
                       {canWrite && (

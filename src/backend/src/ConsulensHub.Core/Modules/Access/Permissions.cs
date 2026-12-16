@@ -31,6 +31,7 @@ public static class Permissions
     public const string AutomationsRead = "automations.read";
     public const string AutomationsManage = "automations.manage";
     public const string TimeReport = "time.report";
+    public const string ChatAudit = "chat.audit";
 
     public sealed record Definition(string Code, string Group, string Label);
 
@@ -60,13 +61,14 @@ public static class Permissions
         new(AutomationsRead, "Automazioni", "Vedere le automazioni e le loro esecuzioni"),
         new(AutomationsManage, "Automazioni", "Creare, simulare, attivare e sospendere automazioni (da dare solo esplicitamente)"),
         new(TimeReport, "Progetti", "Vedere il rapporto del tempo per persona (da dare solo esplicitamente, anche al Super Amministratore)"),
+        new(ChatAudit, "Progetti", "Aprire in via eccezionale una conversazione diretta della chat, con motivo (da dare solo esplicitamente)"),
     ];
 
     public static readonly IReadOnlySet<string> Codes = All.Select(p => p.Code).ToHashSet();
 
     /// <summary>Not in the default role "Personale": given with a dedicated role.</summary>
-    public static readonly IReadOnlySet<string> ExplicitOnly = new HashSet<string> { CampaignsManage, AutomationsManage, TimeReport };
+    public static readonly IReadOnlySet<string> ExplicitOnly = new HashSet<string> { CampaignsManage, AutomationsManage, TimeReport, ChatAudit };
 
     /// <summary>Not implied by being a Super Administrator either (SECURITY §16.2): only through a role.</summary>
-    public static readonly IReadOnlySet<string> RoleOnly = new HashSet<string> { TimeReport };
+    public static readonly IReadOnlySet<string> RoleOnly = new HashSet<string> { TimeReport, ChatAudit };
 }

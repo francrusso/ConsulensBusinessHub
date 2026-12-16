@@ -70,6 +70,7 @@ public static class AutomationValidator
         AutomationEventKinds.LeadCreated or AutomationEventKinds.OpportunityStageChanged => AutomationSubject.Opportunity,
         AutomationEventKinds.CaseCreated or AutomationEventKinds.CaseStageChanged => AutomationSubject.Case,
         AutomationEventKinds.TaskCompleted => AutomationSubject.Task,
+        _ when AutomationEventKinds.IsProjectTask(eventKind) => AutomationSubject.Task,
         AutomationEventKinds.OrderPaid => AutomationSubject.Order,
         AutomationEventKinds.CallBooked or AutomationEventKinds.CallCanceled or AutomationEventKinds.CallNoShow => AutomationSubject.CalendlyBooking,
         AutomationEventKinds.ManualStart => AutomationSubject.Customer,

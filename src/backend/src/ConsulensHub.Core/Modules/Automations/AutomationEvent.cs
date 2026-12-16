@@ -22,6 +22,17 @@ public static class AutomationEventKinds
     public const string CallCanceled = "CallCanceled";
     public const string CallNoShow = "CallNoShow";
     public const string ManualStart = "ManualStart";
+    // Projects (REQ-PRJ-311): only tasks that belong to a project raise them.
+    public const string TaskCreated = "TaskCreated";
+    public const string TaskStatusChanged = "TaskStatusChanged";
+    public const string TaskAssigneeChanged = "TaskAssigneeChanged";
+    public const string TaskPriorityChanged = "TaskPriorityChanged";
+    public const string TaskCommented = "TaskCommented";
+    public const string TaskDueSoon = "TaskDueSoon";
+    public const string TaskOverdue = "TaskOverdue";
+
+    public static bool IsProjectTask(string kind) => kind is TaskCreated or TaskStatusChanged or TaskAssigneeChanged or TaskPriorityChanged
+        or TaskCommented or TaskDueSoon or TaskOverdue;
 }
 
 public enum AutomationSubject { Customer, Contact, Opportunity, Case, Task, Order, Subscription, CalendlyBooking }

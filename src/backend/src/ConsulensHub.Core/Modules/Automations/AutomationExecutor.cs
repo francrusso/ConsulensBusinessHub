@@ -36,7 +36,7 @@ public interface IAcTagLookup
 /// 5 failed runs in a row pause the automation.
 /// </summary>
 public sealed class AutomationExecutor(HubDbContext db, TimeProvider clock, AuditTrail audit, AutomationFactsLoader factsLoader,
-    WorkTaskService tasks, CaseService cases, CrmService crm, NotesService notes, NotificationService notifications,
+    WorkTaskService tasks, Projects.TemplateService templates, CaseService cases, CrmService crm, NotesService notes, NotificationService notifications,
     IEnumerable<IAcTagLookup> tagLookups, AcOutbox acOutbox, ILogger<AutomationExecutor> log)
 {
     public static readonly TimeSpan PausedRecheck = TimeSpan.FromMinutes(15);
@@ -329,6 +329,9 @@ public sealed class AutomationExecutor(HubDbContext db, TimeProvider clock, Audi
             case "acAddToList": return await QueueAcAsync(run, node, f, AcCommandKind.AddToList, node.Str("listId"), null, ct);
             case "acRemoveFromList": return await QueueAcAsync(run, node, f, AcCommandKind.RemoveFromList, node.Str("listId"), null, ct);
             case "acAddToAutomation": return await QueueAcAsync(run, node, f, AcCommandKind.AddToAutomation, node.Str("automationId"), null, ct);
+            case "taskSetStatus" or "taskAssign" or "taskAddParticipant" or "taskSetPriority" or "taskSetDue" or "taskAddSubtask" or "taskComment"
+                or "taskApplyTemplate":
+                return await ActOnTaskAsync(automation, node, f, ct);
             default:
                 return (StepOutcome.Skipped, "Azione non riconosciuta");
         }
@@ -373,6 +376,78 @@ public sealed class AutomationExecutor(HubDbContext db, TimeProvider clock, Audi
         if (o is null) throw HubException.Conflict("La persona non ha un'opportunità aperta.");
         if (!includeClosed && o.Stage is OpportunityStage.Won or OpportunityStage.Lost) throw HubException.Conflict("L'opportunità è già chiusa.");
         return o;
+    }
+
+    /// <summary>Project actions (REQ-PRJ-311): on the task that started the automation, never on a task outside a project.</summary>
+    private async Task<(StepOutcome, string)> ActOnTaskAsync(Automation automation, AutomationNode node, SubjectFacts f, CancellationToken ct)
+    {
+        if (f.TaskId is not { } taskId || f.ProjectId is not { } projectId) return (StepOutcome.Skipped, "Nessuna attività di progetto");
+        var task = await db.Set<WorkTask>().AsNoTracking().SingleOrDefaultAsync(t => t.Id == taskId && t.DeletedAt == null, ct);
+        if (task is null) return (StepOutcome.Skipped, "L'attività non c'è più");
+        var actor = automation.CreatedByStaffUserId;
+        DateOnly Today() => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), ItalianTime).Date);
+        TaskChange Change() => new(null, null, false, null, null, false, null, null, false, null, false, null);
+        switch (node.Str("action"))
+        {
+            case "taskSetStatus":
+            {
+                var name = node.Str("status")!.Trim();
+                var status = await db.Set<Projects.ProjectStatus>().AsNoTracking().Where(s => s.ProjectId == projectId).ToListAsync(ct);
+                var target = status.FirstOrDefault(s => string.Equals(s.Name, name, StringComparison.OrdinalIgnoreCase));
+                if (target is null) return (StepOutcome.Skipped, $"Il progetto non ha lo stato \"{name}\"");
+                if (task.ProjectStatusId == target.Id) return (StepOutcome.Skipped, "Era già in quello stato");
+                await tasks.UpdateAsync(actor, taskId, null, Change() with { ProjectStatusId = target.Id, ConfirmOpenSubtasks = true, ConfirmOpenDependencies = true }, ct);
+                return (StepOutcome.Done, $"Stato: {target.Name}");
+            }
+            case "taskAssign":
+            {
+                var staff = Guid.Parse(node.Str("staffId")!);
+                if (task.AssigneeStaffUserId == staff) return (StepOutcome.Skipped, "Era già il responsabile");
+                await tasks.UpdateAsync(actor, taskId, null, Change() with { AssigneeStaffUserId = staff, ChangeAssignee = true }, ct);
+                return (StepOutcome.Done, "Responsabile cambiato");
+            }
+            case "taskAddParticipant":
+            {
+                var staff = Guid.Parse(node.Str("staffId")!);
+                var current = await db.Set<WorkTaskParticipant>().Where(p => p.TaskId == taskId).Select(p => p.StaffUserId).ToListAsync(ct);
+                if (current.Contains(staff) || task.AssigneeStaffUserId == staff) return (StepOutcome.Skipped, "Segue già l'attività");
+                await tasks.SetParticipantsAsync(actor, taskId, null, [.. current, staff], ct);
+                return (StepOutcome.Done, "Partecipante aggiunto");
+            }
+            case "taskSetPriority":
+            {
+                var priority = Enum.Parse<TaskPriority>(node.Str("priority")!);
+                if (task.Priority == priority) return (StepOutcome.Skipped, "Aveva già quella priorità");
+                await tasks.UpdateAsync(actor, taskId, null, Change() with { Priority = priority }, ct);
+                return (StepOutcome.Done, $"Priorità: {WorkTaskService.PriorityLabel(priority)}");
+            }
+            case "taskSetDue":
+            {
+                var due = Today().AddDays(node.Int("dueInDays") ?? 0);
+                if (task.DueDate == due) return (StepOutcome.Skipped, "Aveva già quella scadenza");
+                await tasks.UpdateAsync(actor, taskId, null, Change() with { DueDate = due }, ct);
+                return (StepOutcome.Done, $"Scadenza: {due:dd/MM/yyyy}");
+            }
+            case "taskAddSubtask":
+            {
+                if (task.ParentTaskId is not null) return (StepOutcome.Skipped, "Le sotto-attività non hanno a loro volta sotto-attività");
+                var due = node.Int("dueInDays") is { } d ? Today().AddDays(d) : (DateOnly?)null;
+                var created = await tasks.CreateAsync(actor, new NewTask(Fill(node.Str("title")!, f), null, due, null, task.AssigneeStaffUserId, null,
+                    null, null, null, null, ParentTaskId: taskId), ct);
+                return (StepOutcome.Done, $"Sotto-attività creata: {created.Task.Title}");
+            }
+            case "taskComment":
+                await tasks.AddCommentAsync(actor, taskId, $"[{automation.Number}] " + Fill(node.Str("text")!, f), null, ct);
+                return (StepOutcome.Done, "Commento aggiunto");
+            case "taskApplyTemplate":
+            {
+                var created = await templates.InstantiateTaskAsync(actor, Guid.Parse(node.Str("templateId")!),
+                    new Projects.TemplateTarget(projectId, CustomerId: task.CustomerId, StartDate: Today()), ct);
+                return (StepOutcome.Done, $"Attività creata: {created.Task.Title}");
+            }
+            default:
+                return (StepOutcome.Skipped, "Azione non riconosciuta");
+        }
     }
 
     private async Task<(Guid? Staff, Guid? Team)> AssigneeAsync(string? who, Automation a, SubjectFacts f, CancellationToken ct) => who switch

@@ -29,6 +29,7 @@ builder.Services.AddSignalR();
 builder.Services.AddWidgetRateLimits();
 builder.Services.AddLeadFormRateLimit();
 builder.Services.AddSingleton<ISupportRealtime, SignalRSupportRealtime>();
+builder.Services.AddSingleton<ConsulensHub.Core.Modules.Chat.IChatRealtime, ConsulensHub.Api.Chat.SignalRChatRealtime>();
 
 // Behind the reverse proxy (D-061): trust forwarded scheme/IP only from the configured proxies.
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
@@ -80,6 +81,8 @@ api.MapRoleEndpoints();
 api.MapCaseEndpoints();
 api.MapTaskEndpoints();
 api.MapPlanningEndpoints();
+ConsulensHub.Api.Chat.ChatEndpoints.MapChatEndpoints(api);
+ConsulensHub.Api.Projects.GoalEndpoints.MapGoalEndpoints(api);
 api.MapWorkAttachmentEndpoints();
 api.MapCrmEndpoints();
 api.MapProjectEndpoints();
@@ -101,6 +104,7 @@ if (app.Configuration.GetValue<bool>($"{SupportOptions.SectionName}:Enabled"))
     app.MapWidgetEndpoints();
     app.MapHub<SupportHub>("/hubs/support").RequireAuthorization();
     app.MapHub<WidgetHub>("/hubs/widget");
+    app.MapHub<ConsulensHub.Api.Chat.ChatHub>("/hubs/chat").RequireAuthorization();
 }
 
 // Unknown /api paths return 404; every other path serves the SPA.

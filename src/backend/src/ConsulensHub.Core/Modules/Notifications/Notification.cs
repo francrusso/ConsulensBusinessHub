@@ -18,6 +18,8 @@ public enum NotificationKind
     TaskFollowed, TaskFollowedActivity,
     // Projects, second release (B.19): automatic rescheduling and the timer stopped after 12 hours.
     TaskRescheduled, TimerAutoStopped,
+    // Projects, third release (B.20): chat, recurring tasks, goals.
+    ChatMessage, RecurringTaskCreated, GoalDue,
 }
 
 /// <summary>A notification to one staff member (D-072). Email delivery comes later (EmailSentAt).</summary>

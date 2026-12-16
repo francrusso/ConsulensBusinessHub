@@ -224,3 +224,15 @@ Mitigazioni minime per la Fase 1:
 5. **Conservazione**: le registrazioni del tempo seguono la politica di conservazione dei dati del personale (D-069); in caso di cessazione di una persona restano nei totali.
 6. **Libreria Gantt**: SVAR React Gantt (MIT), aggiunta in DEPENDENCIES con le sue sotto-librerie; nessun caricamento da CDN.
 
+## 17. Progetti completi, terzo rilascio "Il resto" (Fase 5) · APPROVATO (D-153)
+1. **Riservatezza della chat**: canali privati e messaggi diretti li leggono solo i membri, anche per il Super Amministratore. Il controllo è sul server su ogni richiesta e sull'iscrizione ai gruppi in tempo reale; la ricerca cerca solo nei canali di cui si è membri; le notifiche non riportano il testo dei diretti oltre l'anteprima.
+2. **Accesso eccezionale** (D-147): permesso `chat.audit`, non compreso nel Super Amministratore e non dato a nessun ruolo di default; motivo obbligatorio; lettura per 60 minuti, senza diventare membri e senza poter scrivere; ogni apertura nel registro degli accessi con il motivo; nessuna notifica ai partecipanti (da confermare con il consulente). Spento in produzione (`Modules:Chat:AuditEnabled=false`) finché OI-37 non è chiuso.
+2bis. **Canale generale "Consulens"** (D-154): lo leggono tutti i colleghi attivi con la chat; non è privato, quindi non va usato per dati di clienti che non servono a tutti; @canale a tutti solo per i Super Amministratori.
+3. **Contenuti**: i messaggi si mostrano come testo con una formattazione semplice resa dal client (grassetto, corsivo, codice, link), mai HTML; i link sono cliccabili solo se `http`/`https`, con `rel="noopener noreferrer"`; nessuna anteprima automatica dei link (eviterebbe richieste verso siti esterni dal server).
+4. **Allegati della chat**: stessi controlli degli allegati delle attività (25 MB, antivirus prima del download, download registrato).
+5. **Abusi**: al massimo 30 messaggi al minuto per persona; messaggi fino a 10.000 caratteri; @canale nei canali con più di 20 membri solo per gli amministratori del canale.
+6. **Obiettivi e dashboard**: le dashboard mostrano il tempo solo come totali, mai per persona (D-143); il carico per responsabile conta le attività aperte, non il tempo.
+7. **Ricorrenze**: il Worker crea al massimo una copia per attività e per scadenza (idempotente); una ricorrenza non può creare più di 366 copie in un anno.
+8. **Automazioni sui progetti**: solo con `automations.manage` (D-151); valgono le protezioni della §14; le azioni sui progetti non escono dal Hub.
+9. **Conservazione**: messaggi, reazioni, allegati della chat e storico dei traguardi seguono la politica di conservazione (D-069); in attesa del testo, nessuna cancellazione automatica. La chat entra nell'esportazione dei dati di un dipendente solo per i messaggi scritti da lui.
+

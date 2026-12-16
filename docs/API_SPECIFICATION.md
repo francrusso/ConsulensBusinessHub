@@ -300,6 +300,51 @@ Permessi: date e dipendenze con `projects.write` (stesse regole di modifica dell
 | `GET /api/v1/customers/{id}/time` | Totale del cliente (mese, ultimi 12 mesi, per progetto), senza persone | REQ-PRJ-208 |
 | `GET /api/v1/reports/time?month=&staffUserId=&customerId=`, `GET /api/v1/reports/time.csv?month=` | Rapporto mensile per persona e per cliente (`time.report`, registrato negli accessi) | REQ-PRJ-210 |
 
+### Progetti completi, terzo rilascio "Il resto" (Fase 5) · APPROVATO (D-153)
+Stessa convenzione delle altre API (`/api/v1`, If-Match sulle modifiche, Idempotency-Key sulle creazioni, errori problem+json).
+
+**Chat** (permesso `projects.read` per leggere e scrivere nei canali di cui si è membri; `projects.write` per creare canali liberi)
+| Metodo | Percorso | Note |
+|---|---|---|
+| GET | `/chat/channels` | i propri canali e diretti, con non letti, ultimo messaggio, silenziato |
+| GET | `/chat/channels/browse` | canali pubblici in cui entrare |
+| POST | `/chat/channels` | canale libero `{ name, isPrivate, memberIds }` |
+| POST | `/chat/direct` | `{ staffUserIds }` (1–8 altre persone): restituisce la conversazione esistente con le stesse persone o ne crea una |
+| PATCH | `/chat/channels/{id}` | nome, privato, archiviazione (amministratori del canale) |
+| POST / DELETE | `/chat/channels/{id}/members[/{staffUserId}]` | invitare, uscire, togliere (solo canali liberi e diretti di gruppo) |
+| PUT | `/chat/channels/{id}/read` | `{ messageId }`: segna letto fino a lì |
+| PUT | `/chat/channels/{id}/mute` | `{ muted }` |
+| GET | `/chat/channels/{id}/messages?before=&after=&limit=` | a pagine per Id; `?thread={messageId}` per un filo |
+| POST | `/chat/channels/{id}/messages` | `{ body, parentMessageId?, attachmentIds? }`; menzioni ricavate dal testo |
+| PATCH / DELETE | `/chat/messages/{id}` | solo l'autore |
+| PUT / DELETE | `/chat/messages/{id}/reactions/{emoji}` | |
+| PUT / DELETE | `/chat/channels/{id}/pins/{messageId}` | |
+| POST | `/chat/messages/{id}/task` | "Trasforma in attività": `{ title?, projectId?, assignee? }`; richiede `tasks.write` |
+| GET | `/chat/search?q=` | solo nei canali di cui si è membri |
+| POST | `/chat/attachments` | come gli allegati delle attività |
+| POST | `/chat/audit/{channelId}` | accesso eccezionale a un diretto: `{ reason }` (min 20 caratteri); permesso `chat.audit`; 503 se spento |
+| GET | `/chat/audit/{channelId}/messages` | lettura durante i 60 minuti concessi |
+
+Tempo reale: hub SignalR `/hubs/chat` (autenticato); eventi `message`, `messageUpdated`, `messageDeleted`, `reaction`, `typing`, `read`, `channelUpdated`. Il client si iscrive ai propri canali alla connessione; il server verifica l'iscrizione.
+
+**Dashboard** (`projects.read`)
+| GET | `/spaces/{id}/dashboard?from=&to=&assignee=` · `/projects/{id}/dashboard?…` | attività per stato, in ritardo, in scadenza nella settimana, carico per responsabile (attività aperte), tempo registrato e stimato (totali), obiettivi collegati |
+
+**Obiettivi** (`projects.read` per leggere; `projects.write` per creare e modificare)
+| Metodo | Percorso | Note |
+|---|---|---|
+| GET / POST | `/goal-folders` · PATCH `/goal-folders/{id}` | |
+| GET | `/goals?folderId=&owner=&includeArchived=` | con avanzamento calcolato |
+| POST / GET / PATCH | `/goals` · `/goals/{id}` | |
+| POST / PATCH / DELETE | `/goals/{id}/targets[/{targetId}]` | |
+| POST | `/goals/{id}/targets/{targetId}/value` | `{ value | done, note? }`: responsabile dell'obiettivo o un Super Amministratore; scrive lo storico |
+| GET | `/goals/{id}/targets/{targetId}/history` | |
+
+**Attività ricorrenti** (`tasks.write`)
+| PUT / DELETE | `/tasks/{id}/recurrence` | `{ unit, interval, dayOfMonth?, mode, leadDays?, endsOn? }`; richiede una scadenza |
+
+**Automazioni**: il catalogo (`/automations/catalog`) espone i nuovi inizi e azioni dei progetti; nessun nuovo percorso.
+
 ## 2. API della Piattaforma per il Hub (`ConsulensNew`)
 
 Da sviluppare nella Piattaforma (D-079). Usate **solo** dal backend del Hub.

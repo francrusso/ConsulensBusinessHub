@@ -10,6 +10,7 @@ Versione base delle Fasi 4–6 (CRM, ATV, PRJ, EML): requisiti (D-122), modello 
 Automazioni (Fase 4 completa): requisiti (D-130), modello dati, API e sicurezza (D-131) approvati: sviluppo sbloccato.
 Progetti completi, primo rilascio (Fase 5): requisiti (D-139), modello dati, API e sicurezza (D-140) approvati: sviluppo sbloccato.
 Progetti completi, secondo rilascio (Fase 5): requisiti (D-144), modello dati, API e sicurezza (D-145) approvati: sviluppo sbloccato.
+Progetti completi, terzo rilascio (Fase 5): requisiti (D-152), modello dati, API e sicurezza (D-153) approvati: sviluppo sbloccato.
 Prima della produzione della Fase 1: testo della politica di conservazione (D-069) e prova di ripristino.
 
 ## Documenti da leggere prima di lavorare

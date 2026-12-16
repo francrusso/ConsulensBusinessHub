@@ -3,7 +3,7 @@ import { NavLink, Outlet } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   RiArrowDownSLine, RiArrowUpSLine, RiBarChartBoxLine, RiChat3Line, RiChatSettingsLine, RiDashboardLine, RiFilter3Line, RiFlowChart,
-  RiFolderLine, RiFolderSettingsLine, RiKanbanView, RiLayoutGridLine, RiGroupLine, RiLogoutBoxRLine, RiMailLine, RiMenuLine, RiMore2Fill, RiSearchLine, RiTaskLine, RiTimeLine, RiTimerLine,
+  RiFolderLine, RiFolderSettingsLine, RiKanbanView, RiLayoutGridLine, RiGroupLine, RiLogoutBoxRLine, RiMailLine, RiMenuLine, RiMore2Fill, RiSearchLine, RiTaskLine, RiTimeLine, RiTimerLine, RiFlagLine,
   RiHistoryLine, RiShieldUserLine, RiTeamLine, RiUserSettingsLine, RiUserStarLine, type RemixiconComponentType,
 } from '@remixicon/react'
 import {
@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet'
 import { HeaderTimer } from '@/features/tasks/Planning'
+import { useChatUnread } from '@/features/chat/api'
 import { SearchDialog, useSearchShortcut } from '@/features/search/SearchDialog'
 import type { CurrentUser } from '@/features/auth/useCurrentUser'
 import { initials } from '@/features/admin/api'
@@ -24,7 +25,7 @@ import { MobileMenuContext } from './MobileMenu'
 
 type Icon = RemixiconComponentType
 
-function NavItem({ to, icon: Icon, children, onNavigate }: { to: string; icon: Icon; children: ReactNode; onNavigate?: () => void }) {
+function NavItem({ to, icon: Icon, children, onNavigate, badge }: { to: string; icon: Icon; children: ReactNode; onNavigate?: () => void; badge?: number }) {
   return (
     <NavLink to={to} onClick={onNavigate}
       className={({ isActive }) =>
@@ -35,6 +36,7 @@ function NavItem({ to, icon: Icon, children, onNavigate }: { to: string; icon: I
         }`}>
       <Icon className="size-5 shrink-0" aria-hidden />
       <span className="truncate">{children}</span>
+      {!!badge && <span className="ml-auto rounded-full bg-primary px-1.5 text-[11px] font-medium text-white" aria-label={`${badge} non letti`}>{badge > 99 ? '99+' : badge}</span>}
     </NavLink>
   )
 }
@@ -102,6 +104,7 @@ function Sidebar({ user, onNavigate, onLogout, loggingOut, onSearch }: {
   const canReadAudit = user.isSuperAdmin || user.permissions.includes('audit.read')
   const canSell = user.isSuperAdmin || user.permissions.includes('crm.read')
   const canProjects = user.isSuperAdmin || user.permissions.includes('projects.read')
+  const chatUnread = useChatUnread(canProjects)
   const canEmail = user.isSuperAdmin || user.permissions.includes('email.send') || user.permissions.includes('campaigns.manage')
   const canAutomations = user.isSuperAdmin || user.permissions.includes('automations.read')
   // Not implied by being a Super Administrator (SECURITY §16.2).
@@ -133,6 +136,8 @@ function Sidebar({ user, onNavigate, onLogout, loggingOut, onSearch }: {
           <NavItem to="/pratiche" icon={RiFolderLine} onNavigate={onNavigate}>Pratiche</NavItem>
           <NavItem to="/attivita" icon={RiTaskLine} onNavigate={onNavigate}>Attività</NavItem>
           {canProjects && <NavItem to="/progetti" icon={RiKanbanView} onNavigate={onNavigate}>Progetti</NavItem>}
+          {canProjects && <NavItem to="/obiettivi" icon={RiFlagLine} onNavigate={onNavigate}>Obiettivi</NavItem>}
+          {canProjects && <NavItem to="/chat" icon={RiChat3Line} onNavigate={onNavigate} badge={chatUnread.data?.count}>Chat</NavItem>}
           <NavItem to="/tempo" icon={RiTimerLine} onNavigate={onNavigate}>Il mio tempo</NavItem>
           {canAutomations && <NavItem to="/automazioni" icon={RiFlowChart} onNavigate={onNavigate}>Automazioni</NavItem>}
         </Section>

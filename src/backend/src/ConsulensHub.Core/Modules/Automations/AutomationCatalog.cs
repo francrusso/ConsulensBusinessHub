@@ -20,10 +20,13 @@ public static class AutomationCatalog
         public const string Channels = "channels", TaxRegimes = "taxRegimes", OpportunityStages = "opportunityStages", LostReasons = "lostReasons",
             CaseTypes = "caseTypes", CaseStages = "caseStages:{caseTypeId}", Products = "products", Staff = "staff", MicroTeams = "microTeams",
             AcTags = "acTags", AcLists = "acLists", AcFields = "acFields", AcAutomations = "acAutomations", CalendlyEventTypes = "calendlyEventTypes",
-            Purposes = "purposes", Assignees = "assignees", EventKinds = "waitEvents", DateFields = "dateFields";
+            Purposes = "purposes", Assignees = "assignees", EventKinds = "waitEvents", DateFields = "dateFields",
+            Projects = "projects", Priorities = "priorities", TaskTemplates = "taskTemplates";
     }
 
     private static readonly BlockField Products = new("productIds", "Prodotti (vuoto: tutti)", FieldKind.MultiSelect, Options: Options.Products);
+    private static readonly BlockField InProjects = new("projectIds", "Progetti (vuoto: tutti)", FieldKind.MultiSelect, Options: Options.Projects);
+    private static readonly AutomationSubject[] OnTask = [AutomationSubject.Task];
 
     public static readonly IReadOnlyList<BlockDefinition> Starts =
     [
@@ -54,6 +57,15 @@ public static class AutomationCatalog
             [new("eventTypes", "Tipi di call (vuoto: tutti)", FieldKind.MultiSelect, Options: Options.CalendlyEventTypes)]),
         new(AutomationEventKinds.CallNoShow, "Call non svolta (Calendly)", "Call",
             [new("eventTypes", "Tipi di call (vuoto: tutti)", FieldKind.MultiSelect, Options: Options.CalendlyEventTypes)]),
+        new(AutomationEventKinds.TaskCreated, "Attività creata in un progetto", "Progetti", [InProjects]),
+        new(AutomationEventKinds.TaskStatusChanged, "Attività cambia stato", "Progetti",
+            [InProjects, new("toStatus", "Nuovo stato (nome, vuoto: qualsiasi)", FieldKind.Text)]),
+        new(AutomationEventKinds.TaskAssigneeChanged, "Cambia il responsabile", "Progetti", [InProjects]),
+        new(AutomationEventKinds.TaskPriorityChanged, "Cambia la priorità", "Progetti",
+            [InProjects, new("priorities", "Nuova priorità (vuoto: qualsiasi)", FieldKind.MultiSelect, Options: Options.Priorities)]),
+        new(AutomationEventKinds.TaskCommented, "Nuovo commento", "Progetti", [InProjects]),
+        new(AutomationEventKinds.TaskDueSoon, "Scadenza domani", "Progetti", [InProjects], "Parte il giorno prima della scadenza, per le attività non fatte."),
+        new(AutomationEventKinds.TaskOverdue, "Scadenza passata", "Progetti", [InProjects], "Parte il giorno dopo la scadenza, per le attività non fatte."),
         new(AutomationEventKinds.ManualStart, "Avvio manuale", "Altro", [], "Si avvia dalla scheda di un cliente o di un'opportunità."),
     ];
 
@@ -110,6 +122,17 @@ public static class AutomationCatalog
         new("acAddToAutomation", "Inserisce in un'automazione di ActiveCampaign", "ActiveCampaign",
             [new("automationId", "Automazione AC", FieldKind.Select, true, Options.AcAutomations),
              new("purpose", "Scopo", FieldKind.Select, true, Options.Purposes, "Marketing: solo a chi ha il consenso.")], External: true),
+        // Projects (REQ-PRJ-311, D-151): on the task that started the automation.
+        new("taskSetStatus", "Cambia lo stato dell'attività", "Progetti", [new("status", "Stato (nome come nel progetto)", FieldKind.Text, true)], Subjects: OnTask),
+        new("taskAssign", "Assegna l'attività", "Progetti", [new("staffId", "Responsabile", FieldKind.Select, true, Options.Staff)], Subjects: OnTask),
+        new("taskAddParticipant", "Aggiunge un partecipante", "Progetti", [new("staffId", "Persona", FieldKind.Select, true, Options.Staff)], Subjects: OnTask),
+        new("taskSetPriority", "Cambia la priorità", "Progetti", [new("priority", "Priorità", FieldKind.Select, true, Options.Priorities)], Subjects: OnTask),
+        new("taskSetDue", "Cambia la scadenza", "Progetti", [new("dueInDays", "Scadenza tra giorni", FieldKind.Number, true, Min: 0, Max: 365)], Subjects: OnTask),
+        new("taskAddSubtask", "Crea una sotto-attività", "Progetti",
+            [new("title", "Titolo", FieldKind.Text, true), new("dueInDays", "Scadenza tra giorni (vuoto: nessuna)", FieldKind.Number, Min: 0, Max: 365)], Subjects: OnTask),
+        new("taskComment", "Scrive un commento", "Progetti", [new("text", "Testo", FieldKind.TextArea, true)], Subjects: OnTask),
+        new("taskApplyTemplate", "Crea un'attività da modello", "Progetti", [new("templateId", "Modello", FieldKind.Select, true, Options.TaskTemplates)],
+            "Nello stesso progetto, con scadenze calcolate da oggi.", Subjects: OnTask),
     ];
 
     /// <summary>Wait modes (REQ-AUT-001): a time, until a date of the subject, until an event with a maximum time.</summary>

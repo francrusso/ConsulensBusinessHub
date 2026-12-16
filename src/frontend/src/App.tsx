@@ -1,4 +1,7 @@
 import { MyTimePage } from '@/features/time/MyTimePage'
+import { ChatPage } from '@/features/chat/ChatPage'
+import { GoalPage, GoalsPage } from '@/features/projects/Goals'
+import { ProjectDashboardPage, SpaceDashboardPage } from '@/features/projects/Dashboard'
 import { TimeReportPage } from '@/features/time/TimeReportPage'
 import { AutomationPage } from '@/features/automations/AutomationPage'
 import { AutomationsPage } from '@/features/automations/AutomationsPage'
@@ -59,7 +62,13 @@ export default function App() {
           <Route path="email" element={<EmailPage />} />
           <Route path="email/invii/:campaignId" element={<CampaignPage />} />
           <Route path="progetti/:projectId" element={<ProjectPage />} />
+          <Route path="progetti/:projectId/dashboard" element={<ProjectDashboardPage />} />
+          <Route path="spazi/:spaceId/dashboard" element={<SpaceDashboardPage />} />
+          <Route path="obiettivi" element={<GoalsPage />} />
+          <Route path="obiettivi/:goalId" element={<GoalPage />} />
           <Route path="tempo" element={<MyTimePage />} />
+          <Route path="chat" element={<ChatPage />} />
+          <Route path="chat/:channelId" element={<ChatPage />} />
           <Route path="rapporti/tempo" element={<TimeReportPage />} />
           <Route path="automazioni" element={<AutomationsPage />} />
           <Route path="automazioni/:automationId" element={<AutomationPage />} />

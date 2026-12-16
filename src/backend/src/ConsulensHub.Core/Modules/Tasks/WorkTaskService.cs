@@ -61,7 +61,8 @@ public sealed record TaskChange(string? Title, string? Description, bool ClearDe
 /// comments with mentions, reminders, and the "my work today" box of the dashboard. Every change is audited in the same transaction.
 /// </summary>
 public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform, AuditTrail audit, NotificationService notifications, CaseService cases,
-    SupportLinkReader supportLinks, SupportSettingsService calendarSource, IOptions<SupportOptions> supportOptions, TimeProvider clock, TaskPlanner scheduler)
+    SupportLinkReader supportLinks, SupportSettingsService calendarSource, IOptions<SupportOptions> supportOptions, TimeProvider clock, TaskPlanner scheduler,
+    RecurrenceService recurrences)
 {
     public const string EntityType = "WorkTask";
     public const int MaxSubtasks = 100;
@@ -150,7 +151,8 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
         foreach (var p in participants) db.Set<WorkTaskParticipant>().Add(WorkTaskParticipant.Create(task.Id, p, me, now));
         var notified = await NotifyAssignedAsync(me, task, ct);
         foreach (var p in participants) notified |= await NotifyFollowAsync(me, task, p, ct);
-        if (participants.Count > 0 || notified) await db.SaveChangesAsync(ct);
+        if (task.ProjectId is not null) RaiseProjectEvent(AutomationEventKinds.TaskCreated, task);
+        if (participants.Count > 0 || notified || task.ProjectId is not null) await db.SaveChangesAsync(ct);
         return await DetailAsync(task, ct, me);
     }
 
@@ -162,6 +164,8 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
         var wasDone = task.Status == WorkTaskStatus.Done;
         var previousStatus = task.Status;
         var previousAssignee = (task.AssigneeStaffUserId, task.AssigneeMicroTeamId);
+        var previousProjectStatus = task.ProjectStatusId;
+        var previousPriority = task.Priority;
         if (change.Title is not null || change.Description is not null || change.ClearDescription)
             task.SetFields(change.Title ?? task.Title, change.ClearDescription ? null : change.Description ?? task.Description, task.DueDate, task.DueTime);
         // Start and due date together, so that moving both never trips over the old pair (REQ-PRJ-201).
@@ -225,7 +229,15 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
         if ((task.AssigneeStaffUserId, task.AssigneeMicroTeamId) != previousAssignee) await NotifyAssignedAsync(me, task, ct);
         if (task.Status != previousStatus) await NotifyFollowersAsync(me, task, $"Stato: {StatusLabel(task)}", ct);
         if (!wasDone && task.Status == WorkTaskStatus.Done) await RaiseCompletedAsync(task, ct);
+        if (task.ProjectId is not null)
+        {
+            if (task.ProjectStatusId != previousProjectStatus || task.Status != previousStatus) RaiseProjectEvent(AutomationEventKinds.TaskStatusChanged, task);
+            if ((task.AssigneeStaffUserId, task.AssigneeMicroTeamId) != previousAssignee) RaiseProjectEvent(AutomationEventKinds.TaskAssigneeChanged, task);
+            if (task.Priority != previousPriority) RaiseProjectEvent(AutomationEventKinds.TaskPriorityChanged, task);
+        }
         await db.SaveChangesAsync(ct);
+        // A recurring task completed: the next copy (REQ-PRJ-310).
+        if (!wasDone && task.Status == WorkTaskStatus.Done) await recurrences.OnCompletedAsync(me, task, this, ct);
         return await DetailAsync(task, ct, me, rescheduled);
     }
 
@@ -327,6 +339,50 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
         {
             ["caseId"] = task.CaseId, ["opportunityId"] = task.OpportunityId, ["projectId"] = task.ProjectId, ["title"] = task.Title,
         }, clock.GetUtcNow());
+    }
+
+    public static string PriorityLabel(TaskPriority p) => p switch
+    {
+        TaskPriority.Urgent => "Urgente", TaskPriority.High => "Alta", TaskPriority.Normal => "Normale", TaskPriority.Low => "Bassa", _ => "Nessuna",
+    };
+
+    /// <summary>Events of a project task for the automations (REQ-PRJ-311): the status name, the assignee and the priority the filters use.</summary>
+    private void RaiseProjectEvent(string kind, WorkTask task, Dictionary<string, object?>? extra = null)
+    {
+        var status = task.ProjectStatusId is { } sid ? db.Set<Projects.ProjectStatus>().Local.FirstOrDefault(s => s.Id == sid)?.Name
+            ?? db.Set<Projects.ProjectStatus>().AsNoTracking().Where(s => s.Id == sid).Select(s => s.Name).FirstOrDefault() : null;
+        var payload = new Dictionary<string, object?>
+        {
+            ["projectId"] = task.ProjectId, ["title"] = task.Title, ["status"] = status, ["statusCategory"] = task.Status.ToString(),
+            ["assignee"] = task.AssigneeStaffUserId, ["priority"] = task.Priority.ToString(), ["dueDate"] = task.DueDate,
+        };
+        foreach (var (k, v) in extra ?? []) payload[k] = v;
+        db.Raise(kind, AutomationSubject.Task, task.Id, task.CustomerId, null, payload, clock.GetUtcNow());
+    }
+
+    /// <summary>
+    /// "Due tomorrow" and "due date passed" for the open tasks of the projects (REQ-PRJ-311): once per task and due date, whatever how often it runs.
+    /// </summary>
+    public async Task<int> RaiseDeadlineEventsAsync(CancellationToken ct)
+    {
+        var today = Today();
+        var tomorrow = today.AddDays(1);
+        var candidates = await db.Set<WorkTask>().Where(t => t.ProjectId != null && t.DeletedAt == null && t.Status != WorkTaskStatus.Done
+            && t.DueDate != null && t.DueDate <= tomorrow && t.DueDate >= today.AddDays(-30)).ToListAsync(ct);
+        var raised = 0;
+        foreach (var task in candidates)
+        {
+            var kind = task.DueDate == tomorrow ? AutomationEventKinds.TaskDueSoon : task.DueDate < today ? AutomationEventKinds.TaskOverdue : null;
+            if (kind is null) continue;
+            var subject = task.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var marker = $"\"dueDate\":\"{task.DueDate:yyyy-MM-dd}\"";
+            if (await db.Set<AutomationEvent>().AnyAsync(e => e.Kind == kind && e.SubjectType == AutomationSubject.Task && e.SubjectId == subject
+                    && e.Payload.Contains(marker), ct)) continue;
+            RaiseProjectEvent(kind, task);
+            raised++;
+        }
+        if (raised > 0) await db.SaveChangesAsync(ct);
+        return raised;
     }
 
     // ---------------------------------------------------------------- participants (D-138, REQ-PRJ-103)
@@ -450,6 +506,7 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
         audit.Record(me, "task.comment_added", "WorkTaskComment", comment.Id, after: comment.AuditView());
         await NotifyMentionedAsync(me, task, comment, added, ct);
         await NotifyFollowersAsync(me, task, "Nuovo commento", ct, skip: added);
+        if (task.ProjectId is not null) RaiseProjectEvent(AutomationEventKinds.TaskCommented, task, new() { ["commentBy"] = me });
         await db.SaveChangesAsync(ct);
         return CommentView(comment, await PeopleAsync(comment.Mentions.Select(m => m.StaffUserId).Append(me), ct));
     }
