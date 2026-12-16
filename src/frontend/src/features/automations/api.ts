@@ -44,7 +44,7 @@ export type Catalog = {
 export type RunView = {
   id: number; automationId: number; automationName: string; versionNumber: number; state: RunState; currentStep: string | null
   startedAt: string; finishedAt: string | null; waitingUntil: string | null; error: string | null; customerId: number | null; contactId: number | null
-  subjectType: string; subjectId: string
+  subjectType: string; subjectId: string; personLabel: string | null
 }
 export type RunStep = { stepKey: string; blockKind: BlockType; label: string | null; at: string; outcome: StepOutcome; detail: string | null }
 export type RunDetail = { run: RunView; steps: RunStep[] }

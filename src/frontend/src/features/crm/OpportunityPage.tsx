@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
+import { PersonAutomations, PersonCalls } from '@/features/automations/PersonPanels'
 import { DirectEmails } from '@/features/email/DirectEmails'
 import { Link, useParams } from 'react-router'
 import { RiAddLine, RiCheckLine, RiCloseLine, RiTimeLine } from '@remixicon/react'
@@ -62,6 +63,8 @@ function OpportunityView({ detail }: { detail: OpportunityDetail }) {
         </div>
         <aside className="flex flex-col">
           <DetailsSection o={o} canWrite={canWrite} />
+          <PersonCalls contactId={c.id} heading="h3" />
+          <PersonAutomations person={{ opportunityId: o.id }} heading="h3" />
           <Panel title="Contatto">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
               <dt className="text-muted-foreground">Consenso offerte</dt>

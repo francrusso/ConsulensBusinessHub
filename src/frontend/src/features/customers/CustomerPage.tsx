@@ -11,6 +11,8 @@ import { NewTaskDialog } from '@/features/tasks/NewTaskDialog'
 import { TaskRow } from '@/features/tasks/TasksPage'
 import { useTasks } from '@/features/tasks/api'
 import { errorMessage } from '@/lib/api'
+import { PersonAutomations, PersonCalls } from '@/features/automations/PersonPanels'
+import { CustomerCommerce } from './CustomerCommerce'
 import { Timeline } from './Timeline'
 import { customerName, formatDate, useCustomerHeader, useCustomerLinks, useCustomerTaxProfile } from './api'
 
@@ -224,12 +226,12 @@ export function CustomerPage() {
                     )}
               </Section>
               <Section title="Abbonamento e acquisti">
-                <p className="text-[15px] text-muted-foreground">
-                  Arrivano con le viste di abbonamenti e ordini, dopo che la Piattaforma avrà aggiunto stato e metodo di pagamento degli ordini (D-081).
-                </p>
+                <CustomerCommerce customerId={id} />
               </Section>
               {canCases && <CustomerCases customerId={id} name={customerName(c)} />}
               {canTasks && <CustomerTasks customerId={id} name={customerName(c)} />}
+              <PersonCalls customerId={id} />
+              <PersonAutomations person={{ customerId: id }} />
               <DirectEmails link={{ customerId: id }} defaultTo={c.email} />
               <Timeline customerId={id} />
             </>

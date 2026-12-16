@@ -123,6 +123,7 @@ public sealed class AutomationRunTests : IDisposable
         Assert.Contains(steps.GetProperty("steps").EnumerateArray(), s => s.GetProperty("detail").GetString() == "È successo");
         var forPerson = await Json(await client.GetAsync($"/api/v1/automation-runs?contactId={run.ContactId}"));
         Assert.Equal(automationId, forPerson.EnumerateArray().Single().GetProperty("automationId").GetInt64());
+        Assert.Equal("Luca Bianchi", forPerson.EnumerateArray().Single().GetProperty("personLabel").GetString());
     }
 
     [Fact]

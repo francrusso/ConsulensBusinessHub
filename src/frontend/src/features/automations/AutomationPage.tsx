@@ -242,7 +242,7 @@ function RunsTab({ automationId, canManage }: { automationId: number; canManage:
                     <button type="button" onClick={() => setOpen(r.id)} className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 text-left hover:bg-muted/50">
                       <span className="w-36 text-sm text-muted-foreground">{formatDateTime(r.startedAt)}</span>
                       <span className="min-w-0 flex-1 truncate text-sm">
-                        {r.customerId ? `Cliente ${r.customerId}` : r.contactId ? `Contatto ${r.contactId}` : `${r.subjectType} ${r.subjectId}`}
+                        {r.personLabel ?? (r.customerId ? `Cliente ${r.customerId}` : r.contactId ? `Contatto ${r.contactId}` : `${r.subjectType} ${r.subjectId}`)}
                         {r.state === 'Waiting' && r.waitingUntil && <span className="text-muted-foreground"> · fino al {formatDateTime(r.waitingUntil)}</span>}
                         {r.error && <span className="text-danger-foreground"> · {r.error}</span>}
                       </span>
@@ -268,7 +268,7 @@ function RunSheet({ runId, canManage, onClose }: { runId: number | null; canMana
     <Sheet open={runId !== null} onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-md">
         <SheetHeader>
-          <SheetTitle>Esecuzione {runId}</SheetTitle>
+          <SheetTitle>Esecuzione {runId}{r?.personLabel ? ` · ${r.personLabel}` : ''}</SheetTitle>
           <SheetDescription>{r ? `${runStateLabels[r.state]} · iniziata il ${formatDateTime(r.startedAt)}` : 'Caricamento…'}</SheetDescription>
         </SheetHeader>
         <div className="space-y-3 px-4 pb-4">

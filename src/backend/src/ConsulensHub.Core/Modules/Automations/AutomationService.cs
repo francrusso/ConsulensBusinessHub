@@ -5,6 +5,7 @@ using ConsulensHub.Core.Modules.Audit;
 using ConsulensHub.Core.Modules.Cases;
 using ConsulensHub.Core.Modules.Commerce;
 using ConsulensHub.Core.Modules.Crm;
+using ConsulensHub.Core.Modules.Customers;
 using ConsulensHub.Core.Modules.Organization;
 using ConsulensHub.Core.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -27,7 +28,7 @@ public sealed record VersionView(int Number, DateTimeOffset PublishedAt, string 
 
 public sealed record RunView(long Id, long AutomationId, string AutomationName, int VersionNumber, RunState State, string? CurrentStep,
     DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, DateTimeOffset? WaitingUntil, string? Error, int? CustomerId, long? ContactId,
-    AutomationSubject SubjectType, string SubjectId);
+    AutomationSubject SubjectType, string SubjectId, string? PersonLabel = null);
 
 public sealed record RunStepView(string StepKey, BlockType BlockKind, string? Label, DateTimeOffset At, StepOutcome Outcome, string? Detail);
 public sealed record RunDetail(RunView Run, IReadOnlyList<RunStepView> Steps);
@@ -47,7 +48,7 @@ public interface IExternalCatalogSource
 }
 
 /// <summary>Automations: drafts, catalog, simulation, activation and their history (REQ-AUT-001…003, 010…012; API "Automazioni").</summary>
-public sealed class AutomationService(HubDbContext db, AuditTrail audit, TimeProvider clock, AutomationFactsLoader facts,
+public sealed class AutomationService(HubDbContext db, PlatformDbContext platform, AuditTrail audit, TimeProvider clock, AutomationFactsLoader facts,
     IEnumerable<IExternalCatalogSource> external)
 {
     public const string EntityType = "Automation";
@@ -467,8 +468,19 @@ public sealed class AutomationService(HubDbContext db, AuditTrail audit, TimePro
     {
         var ids = runs.Select(r => r.AutomationId).Distinct().ToList();
         var names = await db.Set<Automation>().AsNoTracking().Where(a => ids.Contains(a.Id)).ToDictionaryAsync(a => a.Id, a => a.Name, ct);
+        // Who the run is about: the Platform customer, otherwise the sales contact (name or email).
+        var customerIds = runs.Where(r => r.CustomerId != null).Select(r => r.CustomerId!.Value).Distinct().ToList();
+        var customers = customerIds.Count == 0 ? [] : await platform.Customers.AsNoTracking().Where(c => customerIds.Contains(c.CustomerId))
+            .Select(c => new { c.CustomerId, c.FirstName, c.LastName, c.BusinessName }).ToDictionaryAsync(c => c.CustomerId,
+                c => string.IsNullOrWhiteSpace($"{c.FirstName} {c.LastName}") ? c.BusinessName ?? "" : $"{c.FirstName} {c.LastName}".Trim(), ct);
+        var contactIds = runs.Where(r => r.CustomerId == null && r.ContactId != null).Select(r => r.ContactId!.Value).Distinct().ToList();
+        var contacts = contactIds.Count == 0 ? [] : await db.Set<CrmContact>().AsNoTracking().Where(c => contactIds.Contains(c.Id))
+            .Select(c => new { c.Id, c.FirstName, c.LastName, c.Email }).ToDictionaryAsync(c => c.Id,
+                c => string.IsNullOrWhiteSpace($"{c.FirstName} {c.LastName}") ? c.Email : $"{c.FirstName} {c.LastName}".Trim(), ct);
+        string? Person(AutomationRun r) => r.CustomerId is { } cu && customers.TryGetValue(cu, out var n) && n.Length > 0 ? n
+            : r.ContactId is { } co && contacts.TryGetValue(co, out var m) ? m : null;
         return runs.Select(r => new RunView(r.Id, r.AutomationId, names.GetValueOrDefault(r.AutomationId, "—"), r.VersionNumber, r.State, r.CurrentStepKey,
-            r.StartedAt, r.FinishedAt, r.WaitingUntil, r.Error, r.CustomerId, r.ContactId, r.SubjectType, r.SubjectId)).ToList();
+            r.StartedAt, r.FinishedAt, r.WaitingUntil, r.Error, r.CustomerId, r.ContactId, r.SubjectType, r.SubjectId, Person(r))).ToList();
     }
 
     private async Task<Dictionary<Guid, string>> NamesAsync(IEnumerable<Guid> ids, CancellationToken ct)
