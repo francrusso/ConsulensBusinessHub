@@ -28,7 +28,7 @@ public sealed class SearchIndexRefresher(IServiceScopeFactory scopes, ILogger<Se
         var platform = scope.ServiceProvider.GetService<PlatformDbContext>();
         if (platform is null || scope.ServiceProvider.GetService<HubDbContext>() is null)
         {
-            logger.LogWarning("Search index not refreshed: ConnectionStrings:Hub or ConnectionStrings:Platform is not configured");
+            logger.LogWarning("Search index not refreshed: ConnectionStrings:Hub is not configured");
             return;
         }
         try

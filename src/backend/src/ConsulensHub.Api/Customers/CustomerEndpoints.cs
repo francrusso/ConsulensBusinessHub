@@ -32,8 +32,12 @@ public static class CustomerEndpoints
         customers.MapGet("/summary", async (CustomerDirectory directory, CancellationToken ct) =>
             TypedResults.Ok(await directory.GetSummaryAsync(ct)));
 
-        customers.MapGet("/{id:int}", async (int id, CustomerDirectory directory, ClaimsPrincipal user, CancellationToken ct) =>
-            TypedResults.Ok(await directory.GetHeaderAsync(user.StaffId(), id, ct)));
+        // Opening the card re-reads the customer from the Platform first (at most once a minute, D-157); on failure it shows the copy.
+        customers.MapGet("/{id:int}", async (int id, CustomerDirectory directory, PlatformCopyRefresher refresher, ClaimsPrincipal user, CancellationToken ct) =>
+        {
+            await refresher.TryRefreshAsync(id, ct);
+            return TypedResults.Ok(await directory.GetHeaderAsync(user.StaffId(), id, ct));
+        });
 
         customers.MapGet("/{id:int}/links", async (int id, CustomerLinks links, CancellationToken ct) =>
             TypedResults.Ok(await links.GetAsync(id, ct)));

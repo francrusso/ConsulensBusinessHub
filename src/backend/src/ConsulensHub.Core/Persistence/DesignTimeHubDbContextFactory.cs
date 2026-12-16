@@ -11,6 +11,6 @@ internal sealed class DesignTimeHubDbContextFactory : IDesignTimeDbContextFactor
 {
     public HubDbContext CreateDbContext(string[] args) =>
         new(new DbContextOptionsBuilder<HubDbContext>()
-            .UseSqlServer("Server=design-time-only;Database=ConsulensHub;Integrated Security=true;TrustServerCertificate=true")
+            .UseSqlServer("Server=design-time-only;Database=ConsulensHub;Integrated Security=true;TrustServerCertificate=true", sql => sql.UseCompatibilityLevel(150))
             .Options);
 }

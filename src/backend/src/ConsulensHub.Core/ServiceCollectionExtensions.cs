@@ -27,19 +27,17 @@ public static class ServiceCollectionExtensions
     /// </summary>
     public static IServiceCollection AddHubCore(this IServiceCollection services, IConfiguration configuration)
     {
+        // SQL Server on the .21 is 2019 (compatibility level 150): EF Core must not use functions that exist only from 2022 (e.g. GREATEST).
+        // "Database:CompatibilityLevel" raises it when the server is upgraded.
+        var compatibilityLevel = configuration.GetValue("Database:CompatibilityLevel", 150);
         var hubConnection = configuration.GetConnectionString("Hub");
         if (!string.IsNullOrWhiteSpace(hubConnection))
         {
             services.AddDbContext<HubDbContext>(options =>
-                options.UseSqlServer(hubConnection, sql => sql.EnableRetryOnFailure()));
-        }
-
-        // Platform contract views (D-079): read-only SQL user; optional, as for the Hub database.
-        var platformConnection = configuration.GetConnectionString("Platform");
-        if (!string.IsNullOrWhiteSpace(platformConnection))
-        {
+                options.UseSqlServer(hubConnection, sql => sql.EnableRetryOnFailure().UseCompatibilityLevel(compatibilityLevel)));
+            // Local copy of the Platform customers (schema `platform` of the same database, D-155, D-157): no access to the Platform database.
             services.AddDbContext<PlatformDbContext>(options => options
-                .UseSqlServer(platformConnection, sql => sql.EnableRetryOnFailure())
+                .UseSqlServer(hubConnection, sql => sql.EnableRetryOnFailure().UseCompatibilityLevel(compatibilityLevel))
                 .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking));
         }
 
@@ -78,6 +76,8 @@ public static class ServiceCollectionExtensions
         AddWithDatabase<AccessService>(services);
         AddWithDatabase<SearchService>(services);
         AddWithDatabase<PlatformSyncDispatcher>(services);
+        AddWithDatabase<PlatformCopySync>(services);
+        services.TryAddSingleton<PlatformCopyRefresher>();
         AddWithDatabase<SupportSettingsService>(services);
         AddWithDatabase<CannedResponseService>(services);
         AddWithDatabase<SupportStatsService>(services);
@@ -161,9 +161,9 @@ public static class ServiceCollectionExtensions
             ? ActivatorUtilities.CreateInstance<T>(sp, db)
             : throw new InvalidOperationException("ConnectionStrings:Hub non configurata: questa funzione richiede il database del Hub."));
 
-    /// <summary>Services that need both the Hub database and the Platform views; 503 when the Platform is not connected.</summary>
+    /// <summary>Services that need the Hub database and the copy of the Platform customers (same database).</summary>
     private static void AddWithPlatform<T>(IServiceCollection services) where T : class =>
         services.AddScoped(sp => sp.GetService<PlatformDbContext>() is not null && sp.GetService<HubDbContext>() is not null
             ? ActivatorUtilities.CreateInstance<T>(sp)
-            : throw HubException.Unavailable("I dati dei clienti non sono ancora collegati: manca la connessione alle viste della Piattaforma."));
+            : throw HubException.Unavailable("I dati dei clienti non sono disponibili: manca il database del Hub."));
 }

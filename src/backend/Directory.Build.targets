@@ -1,0 +1,15 @@
+<Project>
+  <!--
+    Self-contained packages for the .21 (DEPLOYMENT.md) carry their own .NET runtime: at least 10.0.16, because 10.0.0–10.0.15 have a
+    denial-of-service vulnerability (CVE-2026-128145). Raise the version when a newer patch is out.
+  -->
+  <PropertyGroup>
+    <HubRuntimePatch>10.0.16</HubRuntimePatch>
+  </PropertyGroup>
+  <Target Name="HubPinRuntimePatch" BeforeTargets="ProcessFrameworkReferences">
+    <ItemGroup>
+      <KnownFrameworkReference Update="@(KnownFrameworkReference)" Condition="'%(KnownFrameworkReference.TargetFramework)' == 'net10.0' And ('%(Identity)' == 'Microsoft.NETCore.App' Or '%(Identity)' == 'Microsoft.AspNetCore.App')" LatestRuntimeFrameworkVersion="$(HubRuntimePatch)" />
+      <KnownRuntimePack Update="@(KnownRuntimePack)" Condition="'%(KnownRuntimePack.TargetFramework)' == 'net10.0' And ('%(Identity)' == 'Microsoft.NETCore.App' Or '%(Identity)' == 'Microsoft.AspNetCore.App')" LatestRuntimeFrameworkVersion="$(HubRuntimePatch)" />
+    </ItemGroup>
+  </Target>
+</Project>

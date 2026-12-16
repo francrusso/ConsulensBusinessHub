@@ -1264,3 +1264,24 @@ Vedi `OPEN_ISSUES.md` (OI-01 … OI-16).
 - Decisione: la chat interna ha tre livelli: (1) il **canale dello spazio**, accessibile a tutto il team dello spazio (a tutti per gli spazi condivisi); (2) i **messaggi privati** tra colleghi, visibili solo ai partecipanti (D-147); (3) un **canale generale "Consulens"** per tutti i team e tutto il personale.
 - Conseguenze: il canale generale è uno solo, si crea da solo e ci entra ogni collega attivo che usa la chat; non si lascia e nessuno ne toglie i membri (si può silenziare); i Super Amministratori ne sono amministratori, quindi solo loro scrivono @canale a tutti (regola dei canali con più di 20 membri, SECURITY §17). Integra REQ-PRJ-301.
 
+### D-155 — Lettura dei dati della Piattaforma tramite API
+- Stato: **CONFERMATO** (decisione dell'utente, 16/12/2026) · sostituisce la parte "Lettura" di D-079
+- Decisione: il Hub legge i dati della Piattaforma (anagrafica, profilo fiscale, deleghe, commercialisti, ricerca dei clienti) **solo tramite API della Piattaforma**, come già per la scrittura. Il Hub non accede al database `Consulens`: le viste `hub.*` (`db/platform/hub-views.sql`) e l'utente SQL in sola lettura non si usano.
+- Conseguenze:
+  - nel repository `ConsulensNew` vanno costruite le API di lettura, autenticate come quelle di scrittura; contratto da scrivere in API_SPECIFICATION.md e da approvare;
+  - nel Hub la lettura tramite `PlatformDbContext` va sostituita da un client delle API; la ricerca globale e il collegamento dei lead ai clienti vanno adattati;
+  - finché le API non ci sono, il Hub funziona senza `ConnectionStrings:Platform`: scheda cliente, ricerca dei clienti e collegamento automatico dei lead rispondono "dati dei clienti non ancora collegati";
+  - sul .21 lo script delle viste **non** si esegue (DEPLOYMENT.md).
+- Contratto in bozza: API_SPECIFICATION §2bis (copia locale nel Hub aggiornata dalle API, proposta AI), da approvare.
+
+
+### D-156 — Indirizzo del Hub di test: hub.consulens.online
+- Stato: **CONFERMATO** (decisione dell'utente, 16/12/2026)
+- Decisione: il Hub installato sul .21 risponde su **`https://hub.consulens.online`**, sottodominio del DNS gestito su SiteGround.
+- Conseguenze: record DNS su SiteGround verso l'indirizzo pubblico che porta al .21; certificato HTTPS per `hub.consulens.online` sul sito IIS; indirizzi di ritorno di Google su questo dominio (`/signin-google`, `/api/v1/me/gmail/callback`). Da decidere con chi gestisce la rete: se il Hub è raggiungibile da tutta Internet (protetto dall'accesso Google del dominio aziendale) o solo dalla rete aziendale/VPN, lasciando pubblici solo widget, modulo lead e webhook.
+
+### D-157 — Approvazione del contratto delle API di lettura della Piattaforma
+- Stato: **CONFERMATO** (approvazione dell'utente, 16/12/2026)
+- Decisione: approvato API_SPECIFICATION §2bis: tre API di lettura nella Piattaforma (elenco clienti a pagine con impronta, dettaglio del cliente con profilo fiscale e deleghe, commercialisti) e **copia locale in sola lettura** nel database del Hub (schema `platform`), aggiornata dal Worker ogni 15 minuti, all'apertura della scheda cliente e dopo le scritture del Hub.
+- Conseguenze: i dati anagrafici e fiscali dei clienti sono copiati nel Hub (solo i campi del contratto): la copia va citata nel registro dei trattamenti, si cancella con la cancellazione GDPR del cliente e quando il cliente non compare più nella Piattaforma. Sviluppo sbloccato nel Hub e nella Piattaforma (insieme alle API di scrittura di §2, D-090).
+

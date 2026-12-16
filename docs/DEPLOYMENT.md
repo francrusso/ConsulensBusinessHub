@@ -1,6 +1,6 @@
 # Installazione sul server .21: ambiente di test
 
-Guida passo per passo per installare il Business Hub sul server .21 con il database di **test** `ConsulensHub_Test`.
+Guida passo per passo per installare il Business Hub sul server .21 con il database di **test** `ConsulensBusinessHub`.
 Serve a collaudare il Hub con dati e utenti veri prima della produzione. Per la produzione si ripetono gli stessi passi con il
 database e l'indirizzo di produzione, **solo dopo** aver chiuso i punti in fondo a questa pagina.
 
@@ -18,20 +18,20 @@ Nessun segreto va in questa guida, nel repository, in chat o per email: si scriv
 | Cosa | Dettaglio |
 |---|---|
 | Windows Server con IIS | ruoli **Web Server (IIS)** e **WebSocket Protocol** (serve alla chat e all'assistenza in tempo reale) |
-| ASP.NET Core Hosting Bundle | **10.0.16 o successivo** (le versioni precedenti hanno una vulnerabilità, CVE-2026-128145). Contiene anche il runtime del Worker. Dopo l'installazione: `iisreset` |
+| .NET 10 | **non si installa**: i pacchetti contengono già .NET 10.0.16 (pubblicazione *self-contained*). Serve solo il modulo ASP.NET Core di IIS, già presente sul .21 con le versioni 8 e 9 (un Hosting Bundle qualsiasi dalla 6 in su lo installa) |
 | Certificato HTTPS | per l'indirizzo del Hub di test (es. `hub-test.<dominio interno>`). Fuori dallo sviluppo il Hub funziona **solo in HTTPS** (i cookie di sessione sono `Secure`) |
 | Microsoft Defender | attivo: controlla gli allegati. Senza, gli allegati non si scaricano |
-| SQL Server | istanza con il database `ConsulensHub_Test` e il database della Piattaforma di test (`Consulens`) |
+| SQL Server | sul .21 è **SQL Server 2019** (15.0.2000.5, senza aggiornamenti cumulativi: conviene installare l'ultimo CU). Il Hub è impostato per il 2019 (livello di compatibilità 150); dopo un passaggio a SQL Server 2022 si alza con `Database__CompatibilityLevel=160`. Serve il database del Hub (sul .21: `ConsulensBusinessHub`); il Hub non accede ai database della Piattaforma (D-155) |
 
 Cartelle (esempio su `D:`; si possono cambiare, ma vanno tenute **fuori** dal sito):
 
 | Cartella | Contenuto | Chi la legge e scrive |
 |---|---|---|
-| `D:\ConsulensHub\api` | il sito (API + interfaccia) | identità del pool IIS (sola lettura) |
-| `D:\ConsulensHub\worker` | il servizio Worker | account del servizio (sola lettura) |
-| `D:\ConsulensHub\allegati` | allegati di assistenza, attività, pratiche, chat | pool IIS e servizio Worker |
-| `D:\ConsulensHub\chiavi` | chiavi di protezione dei dati (token Gmail, cookie) | **solo** pool IIS e servizio Worker |
-| `D:\ConsulensHub\import` | esportazioni da ActiveCampaign e ClickUp, solo durante l'import | chi fa l'import; si svuota dopo |
+| `C:\ConsulensBusinessHubDeploy\api` | il sito (API + interfaccia) | identità del pool IIS (sola lettura) |
+| `C:\ConsulensBusinessHubDeploy\worker` | il servizio Worker | account del servizio (sola lettura) |
+| `C:\ConsulensBusinessHubDeploy\allegati` | allegati di assistenza, attività, pratiche, chat | pool IIS e servizio Worker |
+| `C:\ConsulensBusinessHubDeploy\chiavi` | chiavi di protezione dei dati (token Gmail, cookie) | **solo** pool IIS e servizio Worker |
+| `C:\ConsulensBusinessHubDeploy\import` | esportazioni da ActiveCampaign e ClickUp, solo durante l'import | chi fa l'import; si svuota dopo |
 
 ---
 
@@ -40,22 +40,21 @@ Cartelle (esempio su `D:`; si possono cambiare, ma vanno tenute **fuori** dal si
 ### 2.1 Utenti SQL
 Tre accessi distinti (SECURITY.md §4–5):
 
-| Utente | A cosa serve | Permessi su `ConsulensHub_Test` |
+| Utente | A cosa serve | Permessi su `ConsulensBusinessHub` |
 |---|---|---|
 | `hub_migrations` | applicare le migrazioni (passo 2.2) | `db_owner`; usato solo durante gli aggiornamenti |
 | `hub_app` | API e Worker | lettura e scrittura, audit in sola aggiunta (sotto) |
-| `hub_platform_ro` | leggere i clienti dalla Piattaforma | solo `SELECT` sulle viste `hub.*` del database `Consulens` di test |
 
 ```sql
--- sul database ConsulensHub_Test, dopo il passo 2.2 (le tabelle devono esistere)
+-- sul database ConsulensBusinessHub, dopo il passo 2.2 (le tabelle devono esistere)
 ALTER ROLE db_datareader ADD MEMBER [hub_app];
 ALTER ROLE db_datawriter ADD MEMBER [hub_app];
 DENY UPDATE, DELETE ON dbo.AuditLog TO [hub_app];   -- registro delle modifiche in sola aggiunta
 DENY UPDATE, DELETE ON dbo.AccessLog TO [hub_app];  -- registro degli accessi in sola aggiunta
 ```
 
-Le viste della Piattaforma: il DBA esegue `db/platform/hub-views.sql` sul database `Consulens` **di test** e dà a
-`hub_platform_ro` il solo `SELECT` sullo schema `hub`.
+**Piattaforma: nessun accesso al suo database** (D-155). Il Hub leggerà i clienti tramite le API della Piattaforma, ancora da
+costruire: l'utente `hub_platform_ro` non si crea e lo script `db/platform/hub-views.sql` **non** si esegue.
 
 ### 2.2 Migrazioni del Hub
 Lo script `migrations.sql` contiene tutte le migrazioni (dalla prima, `InitialOrganization`, all'ultima, `AddProjectsRelease3`).
@@ -70,7 +69,7 @@ dotnet ef migrations script --idempotent --context HubDbContext --project src/Co
 
 Sul server, con l'utente `hub_migrations` (SQL Server Management Studio, oppure):
 ```bat
-sqlcmd -S <istanza> -d ConsulensHub_Test -U hub_migrations -i migrations.sql -b
+sqlcmd -S <istanza> -d ConsulensBusinessHub -U hub_migrations -i migrations.sql -b
 ```
 `-b` ferma lo script al primo errore. **È il primo controllo vero su SQL Server**: finora le migrazioni sono state provate
 solo con il database in memoria dei test. Se qualcosa fallisce, mandare a sviluppo il messaggio d'errore (non i dati).
@@ -92,11 +91,12 @@ ALTER ROLE db_ddladmin DROP MEMBER [hub_app];
 
 Sul Mac, dalla cartella `src/backend` (la pubblicazione dell'API compila anche l'interfaccia):
 ```bash
-dotnet publish src/ConsulensHub.Api -c Release -o ../../publish/api
-dotnet publish src/ConsulensHub.Worker -c Release -o ../../publish/worker
+dotnet publish src/ConsulensHub.Api -c Release -r win-x64 --self-contained true -o ../../publish/api
+dotnet publish src/ConsulensHub.Worker -c Release -r win-x64 --self-contained true -o ../../publish/worker
 ```
-Si copiano `publish/api` in `D:\ConsulensHub\api` e `publish/worker` in `D:\ConsulensHub\worker`.
-Nei pacchetti non ci sono segreti: la configurazione si aggiunge sul server (passo 4).
+Si copiano `publish/api` in `C:\ConsulensBusinessHubDeploy\api` e `publish/worker` in `C:\ConsulensBusinessHubDeploy\worker`.
+I pacchetti contengono .NET 10 (versione fissata in `src/backend/Directory.Build.targets`, almeno 10.0.16 per la
+vulnerabilità CVE-2026-128145): sul server non va installato. Nei pacchetti non ci sono segreti: la configurazione si aggiunge sul server (passo 4).
 
 ---
 
@@ -112,10 +112,9 @@ Le chiavi di configurazione diventano variabili d'ambiente con `__` al posto di 
 | Variabile | API | Worker | Valore |
 |---|:-:|:-:|---|
 | `ASPNETCORE_ENVIRONMENT` / `DOTNET_ENVIRONMENT` | ✓ | ✓ | `Staging` (mai `Development` sul server) |
-| `ConnectionStrings__Hub` | ✓ | ✓ | `ConsulensHub_Test` con l'utente `hub_app` |
-| `ConnectionStrings__Platform` | ✓ | ✓ | `Consulens` di test con l'utente `hub_platform_ro` |
-| `DataProtection__KeysPath` | ✓ | ✓ | `D:\ConsulensHub\chiavi` |
-| `Modules__Support__AttachmentsPath` | ✓ | ✓ | `D:\ConsulensHub\allegati` |
+| `ConnectionStrings__Hub` | ✓ | ✓ | `ConsulensBusinessHub` con l'utente `hub_app` |
+| `DataProtection__KeysPath` | ✓ | ✓ | `C:\ConsulensBusinessHubDeploy\chiavi` |
+| `Modules__Support__AttachmentsPath` | ✓ | ✓ | `C:\ConsulensBusinessHubDeploy\allegati` |
 | `Authentication__Google__ClientId` | ✓ | ✓ | client OAuth (sezione "Accesso con Google" di DEVELOPMENT.md) |
 | `Authentication__Google__ClientSecret` | ✓ | ✓ | segreto del client OAuth (il Worker li usa per leggere Gmail) |
 | `StaffAccess__AllowedDomains__0` | ✓ | | dominio Google Workspace aziendale |
@@ -149,7 +148,7 @@ Le chiavi esatte di ogni integrazione sono in DEVELOPMENT.md, nella sezione del 
 ### 5.1 Sito IIS (API e interfaccia)
 1. **Pool di applicazioni** `ConsulensHub`: *.NET CLR version* = **No Managed Code**, *Start Mode* = AlwaysRunning, identità
    `IIS AppPool\ConsulensHub`.
-2. **Sito** `ConsulensHub` con percorso `D:\ConsulensHub\api`, binding **HTTPS** con il certificato, e il pool `ConsulensHub`.
+2. **Sito** `ConsulensHub` con percorso `C:\ConsulensBusinessHubDeploy\api`, binding **HTTPS** con il certificato, e il pool `ConsulensHub`.
    Un binding HTTP, se c'è, serve solo a reindirizzare su HTTPS.
 3. Variabili d'ambiente del pool, una per riga (prompt dei comandi come amministratore):
    ```bat
@@ -161,19 +160,22 @@ Le chiavi esatte di ogni integrazione sono in DEVELOPMENT.md, nella sezione del 
 
 ### 5.2 Servizio Windows (Worker)
 ```bat
-sc.exe create "ConsulensHub Worker" binPath= "\"C:\Program Files\dotnet\dotnet.exe\" D:\ConsulensHub\worker\ConsulensHub.Worker.dll" start= delayed-auto obj= "NT SERVICE\ConsulensHubWorker"
+sc.exe create ConsulensHubWorker DisplayName= "ConsulensHub Worker" binPath= "C:\ConsulensBusinessHubDeploy\worker\ConsulensHub.Worker.exe" start= delayed-auto obj= "NT SERVICE\ConsulensHubWorker"
 ```
 In alternativa si usa un account di servizio di dominio dedicato (serve se SQL Server è su un'altra macchina con
 l'autenticazione di Windows).
 
 Variabili d'ambiente del servizio: in `regedit`, chiave
-`HKLM\SYSTEM\CurrentControlSet\Services\ConsulensHub Worker`, nuovo valore **multistringa** `Environment` con una riga per
+`HKLM\SYSTEM\CurrentControlSet\Services\ConsulensHubWorker`, nuovo valore **multistringa** `Environment` con una riga per
 variabile (`NOME=valore`). Permessi delle cartelle all'account del servizio: lettura su `worker`, lettura e scrittura su
 `allegati` e `chiavi`.
 
+Il Worker scrive i suoi file di lavoro (i lock del motore delle automazioni, `App_Data\locks`) nella cartella `Worker__DataPath`
+(`C:\ConsulensBusinessHubDeploy\worker-dati`), l'unica, oltre ad allegati e chiavi, in cui il servizio ha il permesso di scrivere.
+
 Prima dell'avvio fare il passo 2.3 (Elsa). Poi:
 ```bat
-sc.exe start "ConsulensHub Worker"
+sc.exe start ConsulensHubWorker
 ```
 Gli errori di avvio si leggono nel **Visualizzatore eventi › Registri di Windows › Applicazione**.
 
@@ -185,8 +187,8 @@ Gli errori di avvio si leggono nel **Visualizzatore eventi › Registri di Windo
 2. Il Super Amministratore indicato in `BootstrapSuperAdminEmail` accede con Google: viene creato al primo accesso.
 3. **Amministrazione › Personale**: abilitare i colleghi del collaudo, poi team e micro team.
 4. **Amministrazione › Spazi**: creare gli spazi (o lasciarli all'import di ClickUp, passo 7).
-5. Aprire un cliente dalla ricerca: se compare "dati dei clienti non ancora collegati", manca `ConnectionStrings__Platform`
-   o il permesso sulle viste `hub.*`.
+5. Scheda cliente e ricerca dei clienti rispondono "dati dei clienti non ancora collegati": è atteso finché non ci sono le
+   API di lettura della Piattaforma (D-155).
 6. Aprire la **Chat** da due browser: un messaggio deve comparire nell'altro senza ricaricare. Se non succede, mancano i
    WebSocket su IIS.
 7. Visualizzatore eventi: nessun errore ripetuto del Worker.
@@ -196,16 +198,16 @@ Gli errori di avvio si leggono nel **Visualizzatore eventi › Registri di Windo
 ## 7. Import dei dati veri nel database di test
 
 Il personale va creato **prima** degli import, altrimenti responsabili e assegnatari restano vuoti. Le cartelle esportate si
-copiano in `D:\ConsulensHub\import`, e dopo l'import si cancellano insieme ai rapporti (contengono email di clienti).
+copiano in `C:\ConsulensBusinessHubDeploy\import`, e dopo l'import si cancellano insieme ai rapporti (contengono email di clienti).
 
 Sempre prima la prova, che legge e conta senza scrivere:
 ```bat
-cd /d D:\ConsulensHub\worker
-dotnet ConsulensHub.Worker.dll ac-import D:\ConsulensHub\import\ac-export D:\ConsulensHub\import\ContattiAC.csv --dry-run
-dotnet ConsulensHub.Worker.dll clickup-import D:\ConsulensHub\import\clickup-export --dry-run
+cd /d C:\ConsulensBusinessHubDeploy\worker
+ConsulensHub.Worker.exe ac-import C:\ConsulensBusinessHubDeploy\import\ac-export C:\ConsulensBusinessHubDeploy\import\ContattiAC.csv --dry-run
+ConsulensHub.Worker.exe clickup-import C:\ConsulensBusinessHubDeploy\import\clickup-export --dry-run
 ```
 Poi gli stessi comandi senza `--dry-run`. I comandi usano le variabili d'ambiente del servizio solo se si lanciano con lo
-stesso account; altrimenti impostare `ConnectionStrings__Hub` e `ConnectionStrings__Platform` nella finestra del prompt prima
+stesso account; altrimenti impostare `ConnectionStrings__Hub` nella finestra del prompt prima
 di lanciarli, e chiuderla alla fine.
 
 L'esportazione delle offerte di ActiveCampaign va **rifatta** prima dell'import (quella sul Mac è vecchia). Il consenso
@@ -234,3 +236,21 @@ Da chiudere prima di ripetere questi passi sul database di produzione:
 - esposizione su Internet **solo** di: widget, modulo lead, disiscrizione `/u/*` e webhook di Brevo, WooCommerce, Calendly e
   ActiveCampaign (`/api/public/v1/*`). Tutto il resto resta interno;
 - parere del consulente del lavoro (**OI-37**): fino ad allora rapporto del tempo e accesso eccezionale restano spenti.
+
+## Collegamento ai clienti della Piattaforma (D-155, D-157)
+
+Il Hub legge i clienti dalle API della Piattaforma e ne tiene una copia nello schema `platform` del proprio database
+(migrazione `AddPlatformCustomerCopy`). Finché le API non sono configurate la copia è vuota: le pagine dei clienti non mostrano nessuno.
+
+1. **Chiave condivisa**: generarla sul server (almeno 32 caratteri) e non scriverla in nessun file né in chat:
+   ```powershell
+   [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48))
+   ```
+2. **Piattaforma** (sito `testapp2`, con la versione che contiene `feature/hub-api`): variabili sul suo pool IIS
+   `HubApi__Key` = la chiave, `HubApi__AllowedIps__0` = l'indirizzo da cui arriva il Hub (sullo stesso server: quello con cui il Hub
+   raggiunge `testapp2`, da verificare nei log della Piattaforma alla prima chiamata).
+3. **Hub**: variabili `PlatformApi__BaseUrl` = `https://testapp2.consulens.online` e `PlatformApi__ApiKey` = la stessa chiave, sul pool
+   `ConsulensHub` (per l'aggiornamento all'apertura della scheda) e nel valore `Environment` del servizio `ConsulensHubWorker`; poi riavvio
+   di entrambi. Con `PlatformApi` configurato il Worker invia anche la coda delle scritture (commercialista, micro team): finché la
+   Piattaforma non ha quelle API, i messaggi falliscono dopo i tentativi con un avviso ai Super Amministratori.
+4. Controllo: nel registro eventi il Worker scrive "Customer copy refreshed: N customers…" entro 15 minuti dall'avvio.

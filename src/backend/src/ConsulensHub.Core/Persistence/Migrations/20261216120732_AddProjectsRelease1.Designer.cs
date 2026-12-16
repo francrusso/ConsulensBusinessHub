@@ -2789,7 +2789,7 @@ namespace ConsulensHub.Core.Persistence.Migrations
 
                     b.ToTable("CustomFields", null, t =>
                         {
-                            t.HasCheckConstraint("CK_CustomFields_Owner", "([SpaceId] IS NULL) <> ([ProjectId] IS NULL)");
+                            t.HasCheckConstraint("CK_CustomFields_Owner", "([SpaceId] IS NULL AND [ProjectId] IS NOT NULL) OR ([SpaceId] IS NOT NULL AND [ProjectId] IS NULL)");
                         });
                 });
 

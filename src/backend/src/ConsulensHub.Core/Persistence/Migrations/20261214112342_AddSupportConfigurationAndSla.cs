@@ -25,10 +25,11 @@ namespace ConsulensHub.Core.Persistence.Migrations
                 defaultValue: false);
 
             // Conversations already waiting for a reply start their SLA clock from the last customer message (best estimate).
+            // In EXEC: the idempotent script runs the whole migration in one batch, where the new column does not exist yet at compile time.
             migrationBuilder.Sql("""
-                UPDATE SupportConversations SET AwaitingReplySince = LastCustomerMessageAt
-                WHERE Status IN ('New', 'Assigned') AND LastCustomerMessageAt IS NOT NULL
-                  AND (LastAgentMessageAt IS NULL OR LastAgentMessageAt < LastCustomerMessageAt);
+                EXEC(N'UPDATE SupportConversations SET AwaitingReplySince = LastCustomerMessageAt
+                WHERE Status IN (''New'', ''Assigned'') AND LastCustomerMessageAt IS NOT NULL
+                  AND (LastAgentMessageAt IS NULL OR LastAgentMessageAt < LastCustomerMessageAt)');
                 """);
 
             migrationBuilder.CreateTable(

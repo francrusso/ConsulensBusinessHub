@@ -259,7 +259,7 @@ internal sealed class CustomFieldModel : IEntityTypeConfiguration<CustomField>, 
 {
     public void Configure(EntityTypeBuilder<CustomField> builder)
     {
-        builder.ToTable("CustomFields", t => t.HasCheckConstraint("CK_CustomFields_Owner", "([SpaceId] IS NULL) <> ([ProjectId] IS NULL)"));
+        builder.ToTable("CustomFields", t => t.HasCheckConstraint("CK_CustomFields_Owner", "([SpaceId] IS NULL AND [ProjectId] IS NOT NULL) OR ([SpaceId] IS NOT NULL AND [ProjectId] IS NULL)"));
         builder.HasKey(x => x.Id);
         builder.Property(x => x.Name).HasMaxLength(CustomField.MaxNameLength).IsRequired();
         builder.Property(x => x.Type).HasConversion<string>().HasMaxLength(20);

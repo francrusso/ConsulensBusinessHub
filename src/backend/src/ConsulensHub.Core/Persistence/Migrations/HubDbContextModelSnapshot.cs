@@ -2135,6 +2135,191 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.ToTable("AccessLog", (string)null);
                 });
 
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Customers.PlatformAdvisor", b =>
+                {
+                    b.Property<int>("AdvisorId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("FirstName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<bool>("IsMainAdvisor")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LastName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.HasKey("AdvisorId");
+
+                    b.ToTable("Advisors", "platform");
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Customers.PlatformCustomer", b =>
+                {
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("AcquiredAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("BusinessName")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<DateTimeOffset>("CopiedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("nvarchar(256)");
+
+                    b.Property<string>("Fingerprint")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("FirstName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<bool>("IsDisabled")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("LastLoginAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("LastName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("TaxCode")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("VatNumber")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int>("WordPressId")
+                        .HasColumnType("int");
+
+                    b.HasKey("CustomerId");
+
+                    b.HasIndex("Email");
+
+                    b.HasIndex("WordPressId");
+
+                    b.ToTable("Customers", "platform");
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Customers.PlatformCustomerAdvisor", b =>
+                {
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("AdvisorId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("AssignedAt")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("CustomerId");
+
+                    b.HasIndex("AdvisorId");
+
+                    b.ToTable("CustomerAdvisors", "platform");
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Customers.PlatformDelegation", b =>
+                {
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("int");
+
+                    b.Property<int>("DelegationId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("DelegationType")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("EndDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime>("StartDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Status")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("StatusDescription")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.HasKey("CustomerId", "DelegationId");
+
+                    b.ToTable("CustomerDelegations", "platform");
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Customers.PlatformTaxProfile", b =>
+                {
+                    b.Property<int>("CustomerId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("AccountingRegime")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("ActivityStartDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("LegalForm")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("PensionFund")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("PrimaryAtecoCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("PrimaryAtecoDescription")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("TaxRegimeCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("VatRegime")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("CustomerId");
+
+                    b.ToTable("CustomerTaxProfiles", "platform");
+                });
+
             modelBuilder.Entity("ConsulensHub.Core.Modules.Email.BrevoWebhookEvent", b =>
                 {
                     b.Property<string>("Id")
@@ -3009,7 +3194,7 @@ namespace ConsulensHub.Core.Persistence.Migrations
 
                     b.ToTable("CustomFields", null, t =>
                         {
-                            t.HasCheckConstraint("CK_CustomFields_Owner", "([SpaceId] IS NULL) <> ([ProjectId] IS NULL)");
+                            t.HasCheckConstraint("CK_CustomFields_Owner", "([SpaceId] IS NULL AND [ProjectId] IS NOT NULL) OR ([SpaceId] IS NOT NULL AND [ProjectId] IS NULL)");
                         });
                 });
 
@@ -5212,6 +5397,33 @@ namespace ConsulensHub.Core.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Opportunity");
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Customers.PlatformCustomerAdvisor", b =>
+                {
+                    b.HasOne("ConsulensHub.Core.Modules.Customers.PlatformCustomer", null)
+                        .WithOne()
+                        .HasForeignKey("ConsulensHub.Core.Modules.Customers.PlatformCustomerAdvisor", "CustomerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Customers.PlatformDelegation", b =>
+                {
+                    b.HasOne("ConsulensHub.Core.Modules.Customers.PlatformCustomer", null)
+                        .WithMany()
+                        .HasForeignKey("CustomerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Customers.PlatformTaxProfile", b =>
+                {
+                    b.HasOne("ConsulensHub.Core.Modules.Customers.PlatformCustomer", null)
+                        .WithOne()
+                        .HasForeignKey("ConsulensHub.Core.Modules.Customers.PlatformTaxProfile", "CustomerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ConsulensHub.Core.Modules.Email.DirectEmail", b =>

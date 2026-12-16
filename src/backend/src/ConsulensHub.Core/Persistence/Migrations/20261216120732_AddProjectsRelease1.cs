@@ -115,7 +115,7 @@ namespace ConsulensHub.Core.Persistence.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_CustomFields", x => x.Id);
-                    table.CheckConstraint("CK_CustomFields_Owner", "([SpaceId] IS NULL) <> ([ProjectId] IS NULL)");
+                    table.CheckConstraint("CK_CustomFields_Owner", "([SpaceId] IS NULL AND [ProjectId] IS NOT NULL) OR ([SpaceId] IS NOT NULL AND [ProjectId] IS NULL)");
                     table.ForeignKey(
                         name: "FK_CustomFields_Projects_ProjectId",
                         column: x => x.ProjectId,

@@ -375,6 +375,47 @@ Inviato dalla stessa coda (`PlatformSyncOutbox`, `Kind = CaseStatusChanged`) a o
 
 Errori: `404` cliente o consulente inesistente, `409` versione superata, `422` dati non validi. Gli errori temporanei (`5xx`, timeout) vengono ripetuti dall'outbox con attese crescenti; dopo i tentativi massimi notifica agli amministratori (D-078).
 
+### 2bis. API di lettura per il Hub (D-155) — APPROVATO (D-157)
+
+Sostituiscono le viste `hub.*` (D-079, lettura): il Hub non accede al database della Piattaforma. Stessa autenticazione e stesse
+regole di rete delle API di scrittura (sopra). Tutte `GET`, senza effetti nella Piattaforma.
+
+**Proposta AI — copia locale nel Hub.** Più di 20 servizi del Hub leggono i clienti (scheda, ricerca, collegamento per email di
+lead, ticket, attività, automazioni, invii). Invece di chiamare la Piattaforma a ogni lettura, il Worker tiene nel database del Hub
+una **copia in sola lettura** (schema `platform`, stesse colonne delle viste di DATABASE_SCHEMA §A), aggiornata dalle API. I servizi
+continuano a leggere come oggi; se la Piattaforma non risponde, il Hub mostra l'ultima copia con la data di aggiornamento.
+
+| Metodo e percorso | Restituisce | Note |
+|---|---|---|
+| `GET /api/hub/v1/customers?page=1&pageSize=500` | pagina di clienti (`NORM_USER`): `customerId, wordPressId, firstName, lastName, businessName, email, phone, vatNumber, taxCode, isDisabled, acquiredAt, lastLoginAt, advisorId, advisorAssignedAt, fingerprint` | ordinati per `customerId`; `pageSize` massimo 1000; `fingerprint` = impronta dei dati del cliente (profilo fiscale e deleghe compresi), per sapere se va riletto il dettaglio |
+| `GET /api/hub/v1/customers/{customerId}` | il cliente come sopra, più `taxProfile { taxRegimeCode, accountingRegime, legalForm, activityStartDate, pensionFund, vatRegime, primaryAtecoCode, primaryAtecoDescription }` e `delegations [ { delegationId, delegationType, status, statusDescription, startDate, endDate, isActive } ]` | `404` se non esiste o non è un cliente |
+| `GET /api/hub/v1/advisors` | commercialisti (`CONS_USER`): `advisorId, firstName, lastName, email, isMainAdvisor` | elenco completo, poche righe |
+
+Gli elenchi rispondono `{ "items": [ … ] }`; l'elenco clienti finisce quando una pagina ha meno di `pageSize` righe. Gli ordini non sono previsti: il Hub li legge da WooCommerce (D-129).
+
+Realizzato (16/12/2026): Piattaforma `Controllers/Api/HubApiController.cs` (branch `feature/hub-api` di ConsulensNew), chiave `HubApi__Key`, indirizzi ammessi `HubApi__AllowedIps__0`, limite `hub-api`; Hub `PlatformCopySync` (Worker `PlatformCopyWorker`, scheda cliente `PlatformCopyRefresher`), migrazione `AddPlatformCustomerCopy`. Le API di scrittura di §2 restano da realizzare nella Piattaforma.
+
+**Aggiornamento della copia (Worker)**
+
+| Quando | Cosa |
+|---|---|
+| ogni 15 minuti | legge tutte le pagine dei clienti e i commercialisti; rilegge il dettaglio solo dei clienti nuovi o con `fingerprint` cambiato; toglie dalla copia i clienti che non compaiono più |
+| apertura della scheda cliente | rilegge subito il dettaglio di quel cliente (al massimo una volta al minuto per cliente) |
+| dopo una scrittura del Hub (commercialista, micro team) | rilegge il cliente interessato |
+
+La Piattaforma oggi non registra la data di modifica dei clienti: per questo la lettura completa a pagine con l'impronta. Se in
+futuro la Piattaforma la registra, si aggiunge `changedSince` e si leggono solo le modifiche.
+
+**Regole**
+
+| Aspetto | Regola |
+|---|---|
+| Dati | solo i campi elencati (minimizzazione); niente documenti, password, dati di pagamento |
+| Copia nel Hub | in sola lettura per i servizi; scritta solo dal Worker; cancellata per il singolo cliente con la cancellazione GDPR e quando non compare più nella Piattaforma |
+| Limiti | la Piattaforma risponde `429` oltre 10 richieste al secondo; il Hub rispetta `Retry-After` |
+| Errori | `401` chiave non valida (notifica ai Super Amministratori); `5xx` e tempo scaduto (15 s): nuovo tentativo al giro successivo, la copia resta com'è |
+| Registro | la Piattaforma registra ogni chiamata del client BusinessHub (percorso, ora, esito) senza i dati restituiti |
+
 ---
 
 ## 3. Eventi interni
