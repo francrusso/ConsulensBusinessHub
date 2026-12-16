@@ -263,6 +263,26 @@ Tutti rispondono `200` anche a eventi ripetuti (idempotenti per identificativo d
 
 **Verso i servizi esterni** (dal Worker): AC API v3 (`contact/sync`, `contactTags`, `fieldValues`, `contactLists`, `contactAutomations`), al massimo 4 richieste al secondo, coda `AcCommands` con tentativi; WooCommerce REST `wc/v3` (`orders`, `subscriptions`) in sola lettura, riallineamento ogni 15 minuti sugli oggetti modificati; Calendly API v2 (tipi di evento, registrazione del webhook).
 
+### Progetti completi, primo rilascio (Fase 5) · APPROVATO (D-140)
+Permessi: come la base (`projects.read`, `projects.write`); campi di spazio e modelli validi per tutti gli spazi con `projects.manage`. Modifiche con `If-Match`, creazioni con `Idempotency-Key`.
+
+| Metodo e percorso | Scopo | Requisito |
+|---|---|---|
+| `GET/POST /api/v1/spaces/{id}/folders`, `PATCH /api/v1/project-folders/{id}` | Cartelle: crea, rinomina, ordina, archivia (le cartelle dei micro team sono in sola lettura) | REQ-PRJ-101 |
+| `PATCH /api/v1/projects/{id}` con `folderId` | Sposta un progetto in una cartella o fuori | REQ-PRJ-101 |
+| `POST /api/v1/tasks` con `parentTaskId`; `GET /api/v1/tasks/{id}` con `subtasks` | Sotto-attività (un livello) e avanzamento | REQ-PRJ-102 |
+| `PUT /api/v1/tasks/{id}/participants`, `POST/DELETE /api/v1/tasks/{id}/follow` | Partecipanti; seguire o smettere di seguire un'attività | REQ-PRJ-103 |
+| `GET /api/v1/tasks?followedBy=me` | "Attività che seguo" | REQ-PRJ-103 |
+| `POST/PATCH /api/v1/tasks` con `priority`; filtro `priority=` | Priorità | REQ-PRJ-104 |
+| `GET /api/v1/custom-fields?projectId=` (campi del progetto e del suo spazio), `POST /api/v1/custom-fields`, `PATCH /api/v1/custom-fields/{id}` | Definizione dei campi; cambiare il tipo non è ammesso, togliere un'opzione in uso chiede conferma e svuota i valori | REQ-PRJ-105 |
+| `PUT /api/v1/tasks/{id}/fields/{fieldId}` | Valore di un campo, validato secondo il tipo (`If-Match` dell'attività) | REQ-PRJ-105 |
+| `GET /api/v1/projects/{id}/table?sort=&filter=&groupBy=&cursor=` | Righe della vista Tabella con i valori dei campi, a pagine | REQ-PRJ-106 |
+| `GET/PUT /api/v1/projects/{id}/table-view` | Colonne, filtri e ordinamento della persona | REQ-PRJ-106 |
+| `GET/POST /api/v1/task-templates`, `PATCH /api/v1/task-templates/{id}`, `POST /api/v1/task-templates/{id}/instantiate` | Modelli di attività e creazione da modello (in un progetto, in una pratica o per un cliente) | REQ-PRJ-107 |
+| `GET/POST /api/v1/project-templates`, `PATCH /api/v1/project-templates/{id}`, `POST /api/v1/project-templates/{id}/instantiate`, `POST /api/v1/projects/{id}/save-as-template` | Modelli di progetto | REQ-PRJ-107 |
+| `PATCH /api/v1/cases/{id}` con `commerceSubscriptionId`; `GET /api/v1/cases/{id}` con l'abbonamento | Disdetta collegata all'abbonamento; abbonamento annullato o scaduto mostrato nella pratica, evento `SubscriptionCancelled`/`SubscriptionExpired` già esistente per le automazioni | REQ-PRJ-108 |
+| Comando del Worker `clickup-import <cartella di clickup_export.py> [--dry-run]` | Migrazione con rapporto; rilanciabile (aggiunge solo ciò che manca, per `ClickUpId`) | REQ-PRJ-109…112 |
+
 ## 2. API della Piattaforma per il Hub (`ConsulensNew`)
 
 Da sviluppare nella Piattaforma (D-079). Usate **solo** dal backend del Hub.

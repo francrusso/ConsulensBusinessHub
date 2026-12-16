@@ -40,6 +40,8 @@ export type CaseDetail = {
   orderLineId: number | null
   createdBy: Person | null
   conversations: { id: string; conversationId: number; label: string }[]
+  /** The WooCommerce subscription of a cancellation (REQ-PRJ-108): status, plan and dates only. */
+  subscription?: { id: number; planName: string | null; status: string; startDate: string | null; nextPaymentDate: string | null; endDate: string | null } | null
 }
 
 export type CaseBoard = { type: CaseType; columns: { stage: Stage; cases: CaseSummary[] }[] }

@@ -346,6 +346,32 @@ Notifiche nuove (D-072): `TaskAssigned`, `TaskDueToday` (alle 8:30 del giorno di
 - `CalendlyBookings`: un annullamento fatto per spostare la call (`rescheduled`) non genera "Call annullata"; la nuova prenotazione arriva come "Call prenotata". Un no-show annullato riporta la prenotazione a "prenotata" senza evento.
 - `ExternalCatalog`: sostituito tipo per tipo; un tipo che non si riesce a leggere tiene i nomi precedenti.
 
+### B.18 Progetti completi, primo rilascio (Fase 5, REQ-PRJ-101…112) · APPROVATO (D-140)
+| Tabella | Colonne principali | Note |
+|---|---|---|
+| `ProjectFolders` | Id (uuid), SpaceId, Name, MicroTeamId (null, univoco se valorizzato), SortOrder, IsArchived, ClickUpId (null, univoco), CreatedAt, Version | cartelle dei micro team: create, rinominate e archiviate dal Worker in base ai micro team (non modificabili a mano) |
+| `WorkTaskParticipants` | TaskId, StaffUserId, AddedAt, AddedByStaffUserId | chiave (TaskId, StaffUserId); il responsabile non può essere anche partecipante |
+| `CustomFields` | Id (uuid), SpaceId (null), ProjectId (null), Name, Type (`Text`, `LongText`, `Number`, `Currency`, `Date`, `Checkbox`, `Dropdown`, `MultiSelect`, `Person`, `Email`, `Phone`, `Url`), Options (JSON `[{id, label, color}]`, solo menu), SortOrder, IsArchived, ClickUpId, CreatedAt, Version | esattamente uno tra SpaceId e ProjectId; un campo di spazio vale per tutti i suoi progetti |
+| `WorkTaskFieldValues` | TaskId, FieldId, Value (nvarchar 4000, forma normalizzata per tipo: testo, numero invariante, data ISO, `true`/`false`, id opzioni, id persona), UpdatedAt, UpdatedByStaffUserId | chiave (TaskId, FieldId); valore vuoto = riga eliminata; indice (FieldId, Value) per filtri e ordinamento della Tabella |
+| `TableViewPreferences` | StaffUserId, ProjectId, Settings (JSON: colonne, ordinamento, filtri, raggruppamento), UpdatedAt | una per persona e progetto |
+| `TaskTemplates` | Id (uuid), SpaceId (null = tutti gli spazi), Name, Content (JSON: titolo, descrizione, checklist, sotto-attività, priorità, valori dei campi, responsabile, partecipanti, `dueInDays`), CreatedByStaffUserId, UpdatedAt, IsArchived, Version | |
+| `ProjectTemplates` | Id (uuid), SpaceId (null), Name, Content (JSON: stati, campi di progetto, attività e sotto-attività con `dueInDays` dalla data di inizio), CreatedByStaffUserId, UpdatedAt, IsArchived, Version | |
+| `WorkTaskDependencies` | TaskId (bloccata), DependsOnTaskId, CreatedAt | chiave (TaskId, DependsOnTaskId); riempita dalla migrazione, modifica e vista nel secondo rilascio |
+
+- `Projects` + `FolderId` (null, cartella dello stesso spazio), `ClickUpId` (null, univoco). `Spaces`, `ProjectStatuses` + `ClickUpId`.
+- `WorkTasks` + `ParentTaskId` (null: un solo livello, la sotto-attività sta nello stesso progetto o senza progetto come il padre), `Priority` (`None`, `Low`, `Normal`, `High`, `Urgent`; default `None`), `ClickUpId` (null, univoco). Indice (ParentTaskId).
+- `WorkTaskComments` + `ClickUpId` (null, univoco), `ImportedAuthorName` (null: autore di ClickUp non riconosciuto tra il personale; nessun account creato). Le risposte di ClickUp diventano commenti in ordine di data, con il riferimento al commento a cui rispondono nel testo.
+- `Cases` + `CommerceSubscriptionId` (null, abbonamento WooCommerce collegato, B.17), `ClickUpId` (null, univoco). Tipo di pratica **Disdetta** con fasi Da elaborare → In elaborazione → Abbonamento concluso (chiusura) / Disdetta rifiutata (chiusura).
+- Migrazione `AddProjectsRelease1`.
+  - *Come realizzato:* i modelli di attività e di progetto stanno in **un'unica tabella** `WorkTemplates` con il campo `Kind` (`Task`, `Project`); il contenuto resta JSON.
+  - *Come realizzato:* nessun indice su (FieldId, Value): la vista Tabella filtra e ordina in memoria sulle attività del progetto (al massimo 2000 righe), sufficiente per i volumi attuali (726 attività in tutto ClickUp).
+  - *Come realizzato:* nei progetti un'attività può restare **senza responsabile** (in ClickUp 106 attività non ne hanno); fuori dai progetti resta obbligatorio.
+  - *Come realizzato:* una pratica può avere **più fasi finali** (Disdetta: "Abbonamento concluso" e "Disdetta rifiutata").
+  - *Come realizzato:* `Cases.CommerceSubscriptionId` non ha chiave esterna verso `WooSubscriptions`, perché gli abbonamenti si possono rileggere da capo da WooCommerce; il Hub accetta solo un abbonamento dello stesso cliente.
+  - *Come realizzato:* le regole "solo Super Amministratore" (campi di spazio, modelli per tutti gli spazi) si controllano sul flag `IsSuperAdmin`, non su `projects.manage`, che è nel ruolo Personale.
+  - *Come realizzato:* le notifiche di attività ai partecipanti (commenti, cambi di stato) **non** sono deduplicate: ogni evento ne genera una.
+  - *Come realizzato (migrazione):* le attività di ClickUp **archiviate e non chiuse** entrano come fatte e compaiono nel rapporto; gli stati delle liste che li ridefiniscono si ricavano dagli stati usati dalle attività (l'esportazione non li riporta), garantendo almeno uno stato "da fare" e uno "fatto"; gli allegati non si importano (106, solo elencati nel rapporto); le note della pratica Disdetta si importano solo quando la pratica viene creata, non ai rilanci.
+
 ## Punti decisi
 - Stato e metodo di pagamento degli ordini: estensione della sincronizzazione nella Piattaforma (D-081).
 - Tentativi di addebito: la scheda mostra "Prossimo tentativo il …" (D-081).

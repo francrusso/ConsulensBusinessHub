@@ -775,8 +775,15 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.Property<Guid>("CaseTypeId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("ClickUpId")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.Property<DateTimeOffset?>("ClosedAt")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<long?>("CommerceSubscriptionId")
+                        .HasColumnType("bigint");
 
                     b.Property<Guid?>("CreatedByStaffUserId")
                         .HasColumnType("uniqueidentifier");
@@ -830,6 +837,12 @@ namespace ConsulensHub.Core.Persistence.Migrations
                         .HasColumnType("int");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("ClickUpId")
+                        .IsUnique()
+                        .HasFilter("[ClickUpId] IS NOT NULL");
+
+                    b.HasIndex("CommerceSubscriptionId");
 
                     b.HasIndex("CreatedByStaffUserId");
 
@@ -1178,6 +1191,46 @@ namespace ConsulensHub.Core.Persistence.Migrations
                             Name = "Operativo",
                             SortOrder = 5,
                             WaitingOnCustomer = false
+                        },
+                        new
+                        {
+                            Id = new Guid("0193a7c0-0000-7000-8000-000000000231"),
+                            CaseTypeId = new Guid("0193a7c0-0000-7000-8000-000000000104"),
+                            IsActive = true,
+                            IsFinal = false,
+                            Name = "Da elaborare",
+                            SortOrder = 1,
+                            WaitingOnCustomer = false
+                        },
+                        new
+                        {
+                            Id = new Guid("0193a7c0-0000-7000-8000-000000000232"),
+                            CaseTypeId = new Guid("0193a7c0-0000-7000-8000-000000000104"),
+                            IsActive = true,
+                            IsFinal = false,
+                            Name = "In elaborazione",
+                            SortOrder = 2,
+                            WaitingOnCustomer = false
+                        },
+                        new
+                        {
+                            Id = new Guid("0193a7c0-0000-7000-8000-000000000233"),
+                            CaseTypeId = new Guid("0193a7c0-0000-7000-8000-000000000104"),
+                            IsActive = true,
+                            IsFinal = true,
+                            Name = "Abbonamento concluso",
+                            SortOrder = 3,
+                            WaitingOnCustomer = false
+                        },
+                        new
+                        {
+                            Id = new Guid("0193a7c0-0000-7000-8000-000000000234"),
+                            CaseTypeId = new Guid("0193a7c0-0000-7000-8000-000000000104"),
+                            IsActive = true,
+                            IsFinal = true,
+                            Name = "Disdetta rifiutata",
+                            SortOrder = 4,
+                            WaitingOnCustomer = false
                         });
                 });
 
@@ -1233,6 +1286,14 @@ namespace ConsulensHub.Core.Persistence.Migrations
                             Code = "Activation",
                             IsActive = true,
                             Name = "Attivazione cliente",
+                            Version = 1
+                        },
+                        new
+                        {
+                            Id = new Guid("0193a7c0-0000-7000-8000-000000000104"),
+                            Code = "Cancellation",
+                            IsActive = true,
+                            Name = "Disdetta",
                             Version = 1
                         });
                 });
@@ -2671,6 +2732,64 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.ToTable("PlatformSyncOutbox", (string)null);
                 });
 
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Projects.CustomField", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ClickUpId")
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Options")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<long?>("ProjectId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("SpaceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClickUpId")
+                        .IsUnique()
+                        .HasFilter("[ClickUpId] IS NOT NULL");
+
+                    b.HasIndex("ProjectId", "SortOrder");
+
+                    b.HasIndex("SpaceId", "SortOrder");
+
+                    b.ToTable("CustomFields", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_CustomFields_Owner", "([SpaceId] IS NULL) <> ([ProjectId] IS NULL)");
+                        });
+                });
+
             modelBuilder.Entity("ConsulensHub.Core.Modules.Projects.Project", b =>
                 {
                     b.Property<long>("Id")
@@ -2678,6 +2797,10 @@ namespace ConsulensHub.Core.Persistence.Migrations
                         .HasColumnType("bigint");
 
                     SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"), 1000L);
+
+                    b.Property<string>("ClickUpId")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
@@ -2688,6 +2811,9 @@ namespace ConsulensHub.Core.Persistence.Migrations
 
                     b.Property<DateOnly?>("DueDate")
                         .HasColumnType("date");
+
+                    b.Property<Guid?>("FolderId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -2714,11 +2840,66 @@ namespace ConsulensHub.Core.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ClickUpId")
+                        .IsUnique()
+                        .HasFilter("[ClickUpId] IS NOT NULL");
+
+                    b.HasIndex("FolderId");
+
                     b.HasIndex("OwnerStaffUserId");
 
                     b.HasIndex("SpaceId", "Status");
 
                     b.ToTable("Projects", (string)null);
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Projects.ProjectFolder", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ClickUpId")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid?>("MicroTeamId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("SpaceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ClickUpId")
+                        .IsUnique()
+                        .HasFilter("[ClickUpId] IS NOT NULL");
+
+                    b.HasIndex("MicroTeamId")
+                        .IsUnique()
+                        .HasFilter("[MicroTeamId] IS NOT NULL");
+
+                    b.HasIndex("SpaceId", "SortOrder");
+
+                    b.ToTable("ProjectFolders", (string)null);
                 });
 
             modelBuilder.Entity("ConsulensHub.Core.Modules.Projects.ProjectStatus", b =>
@@ -2731,6 +2912,10 @@ namespace ConsulensHub.Core.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("ClickUpId")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
 
                     b.Property<string>("Color")
                         .HasMaxLength(7)
@@ -2760,6 +2945,10 @@ namespace ConsulensHub.Core.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("ClickUpId")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.Property<string>("Color")
                         .HasMaxLength(7)
                         .HasColumnType("nvarchar(7)");
@@ -2784,6 +2973,10 @@ namespace ConsulensHub.Core.Persistence.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("ClickUpId")
+                        .IsUnique()
+                        .HasFilter("[ClickUpId] IS NOT NULL");
+
                     b.HasIndex("TeamId");
 
                     b.ToTable("Spaces", (string)null);
@@ -2802,6 +2995,104 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.HasIndex("StaffUserId");
 
                     b.ToTable("SpaceMembers", (string)null);
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Projects.TableViewPreference", b =>
+                {
+                    b.Property<Guid>("StaffUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<long>("ProjectId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Settings")
+                        .IsRequired()
+                        .HasMaxLength(8000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("StaffUserId", "ProjectId");
+
+                    b.HasIndex("ProjectId");
+
+                    b.ToTable("TableViewPreferences", (string)null);
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Projects.WorkTaskFieldValue", b =>
+                {
+                    b.Property<long>("TaskId")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("FieldId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("UpdatedByStaffUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.HasKey("TaskId", "FieldId");
+
+                    b.HasIndex("FieldId");
+
+                    b.HasIndex("UpdatedByStaffUserId");
+
+                    b.ToTable("WorkTaskFieldValues", (string)null);
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Projects.WorkTemplate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("CreatedByStaffUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<Guid?>("SpaceId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedByStaffUserId");
+
+                    b.HasIndex("SpaceId");
+
+                    b.HasIndex("Kind", "SpaceId", "IsArchived");
+
+                    b.ToTable("WorkTemplates", (string)null);
                 });
 
             modelBuilder.Entity("ConsulensHub.Core.Modules.Search.SearchIndexEntry", b =>
@@ -3814,6 +4105,10 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.Property<long?>("CaseId")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("ClickUpId")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
                     b.Property<DateTimeOffset?>("CompletedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -3848,6 +4143,14 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.Property<long?>("OpportunityId")
                         .HasColumnType("bigint");
 
+                    b.Property<long?>("ParentTaskId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Priority")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
                     b.Property<long?>("ProjectId")
                         .HasColumnType("bigint");
 
@@ -3872,6 +4175,10 @@ namespace ConsulensHub.Core.Persistence.Migrations
 
                     b.HasIndex("CaseId");
 
+                    b.HasIndex("ClickUpId")
+                        .IsUnique()
+                        .HasFilter("[ClickUpId] IS NOT NULL");
+
                     b.HasIndex("CompletedByStaffUserId");
 
                     b.HasIndex("ConversationId");
@@ -3881,6 +4188,8 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.HasIndex("CustomerId");
 
                     b.HasIndex("OpportunityId");
+
+                    b.HasIndex("ParentTaskId");
 
                     b.HasIndex("ProjectStatusId");
 
@@ -3932,13 +4241,17 @@ namespace ConsulensHub.Core.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<Guid>("AuthorStaffUserId")
+                    b.Property<Guid?>("AuthorStaffUserId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Body")
                         .IsRequired()
                         .HasMaxLength(10000)
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ClickUpId")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("datetimeoffset");
@@ -3948,6 +4261,10 @@ namespace ConsulensHub.Core.Persistence.Migrations
 
                     b.Property<DateTimeOffset?>("EditedAt")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("ImportedAuthorName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<long>("TaskId")
                         .HasColumnType("bigint");
@@ -3959,6 +4276,10 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("AuthorStaffUserId");
+
+                    b.HasIndex("ClickUpId")
+                        .IsUnique()
+                        .HasFilter("[ClickUpId] IS NOT NULL");
 
                     b.HasIndex("TaskId", "CreatedAt");
 
@@ -3978,6 +4299,47 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.HasIndex("StaffUserId");
 
                     b.ToTable("WorkTaskCommentMentions", (string)null);
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Tasks.WorkTaskDependency", b =>
+                {
+                    b.Property<long>("TaskId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("DependsOnTaskId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("TaskId", "DependsOnTaskId");
+
+                    b.HasIndex("DependsOnTaskId");
+
+                    b.ToTable("WorkTaskDependencies", (string)null);
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Tasks.WorkTaskParticipant", b =>
+                {
+                    b.Property<long>("TaskId")
+                        .HasColumnType("bigint");
+
+                    b.Property<Guid>("StaffUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("AddedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<Guid?>("AddedByStaffUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("TaskId", "StaffUserId");
+
+                    b.HasIndex("AddedByStaffUserId");
+
+                    b.HasIndex("StaffUserId");
+
+                    b.ToTable("WorkTaskParticipants", (string)null);
                 });
 
             modelBuilder.Entity("ConsulensHub.Core.Modules.Access.RolePermission", b =>
@@ -4363,11 +4725,43 @@ namespace ConsulensHub.Core.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Projects.CustomField", b =>
+                {
+                    b.HasOne("ConsulensHub.Core.Modules.Projects.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConsulensHub.Core.Modules.Projects.Space", null)
+                        .WithMany()
+                        .HasForeignKey("SpaceId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("ConsulensHub.Core.Modules.Projects.Project", b =>
                 {
+                    b.HasOne("ConsulensHub.Core.Modules.Projects.ProjectFolder", null)
+                        .WithMany()
+                        .HasForeignKey("FolderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ConsulensHub.Core.Modules.Organization.StaffUser", null)
                         .WithMany()
                         .HasForeignKey("OwnerStaffUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConsulensHub.Core.Modules.Projects.Space", null)
+                        .WithMany()
+                        .HasForeignKey("SpaceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Projects.ProjectFolder", b =>
+                {
+                    b.HasOne("ConsulensHub.Core.Modules.Organization.MicroTeam", null)
+                        .WithMany()
+                        .HasForeignKey("MicroTeamId")
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ConsulensHub.Core.Modules.Projects.Space", null)
@@ -4407,6 +4801,55 @@ namespace ConsulensHub.Core.Persistence.Migrations
                         .HasForeignKey("StaffUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Projects.TableViewPreference", b =>
+                {
+                    b.HasOne("ConsulensHub.Core.Modules.Projects.Project", null)
+                        .WithMany()
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConsulensHub.Core.Modules.Organization.StaffUser", null)
+                        .WithMany()
+                        .HasForeignKey("StaffUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Projects.WorkTaskFieldValue", b =>
+                {
+                    b.HasOne("ConsulensHub.Core.Modules.Projects.CustomField", null)
+                        .WithMany()
+                        .HasForeignKey("FieldId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConsulensHub.Core.Modules.Tasks.WorkTask", null)
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConsulensHub.Core.Modules.Organization.StaffUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByStaffUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Projects.WorkTemplate", b =>
+                {
+                    b.HasOne("ConsulensHub.Core.Modules.Organization.StaffUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByStaffUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConsulensHub.Core.Modules.Projects.Space", null)
+                        .WithMany()
+                        .HasForeignKey("SpaceId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("ConsulensHub.Core.Modules.Settings.AppSetting", b =>
@@ -4621,6 +5064,11 @@ namespace ConsulensHub.Core.Persistence.Migrations
                         .HasForeignKey("OpportunityId")
                         .OnDelete(DeleteBehavior.Restrict);
 
+                    b.HasOne("ConsulensHub.Core.Modules.Tasks.WorkTask", null)
+                        .WithMany()
+                        .HasForeignKey("ParentTaskId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("ConsulensHub.Core.Modules.Projects.Project", null)
                         .WithMany()
                         .HasForeignKey("ProjectId")
@@ -4646,8 +5094,7 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.HasOne("ConsulensHub.Core.Modules.Organization.StaffUser", null)
                         .WithMany()
                         .HasForeignKey("AuthorStaffUserId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.HasOne("ConsulensHub.Core.Modules.Tasks.WorkTask", null)
                         .WithMany()
@@ -4667,6 +5114,41 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.HasOne("ConsulensHub.Core.Modules.Organization.StaffUser", null)
                         .WithMany()
                         .HasForeignKey("StaffUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Tasks.WorkTaskDependency", b =>
+                {
+                    b.HasOne("ConsulensHub.Core.Modules.Tasks.WorkTask", null)
+                        .WithMany()
+                        .HasForeignKey("DependsOnTaskId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConsulensHub.Core.Modules.Tasks.WorkTask", null)
+                        .WithMany()
+                        .HasForeignKey("TaskId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Tasks.WorkTaskParticipant", b =>
+                {
+                    b.HasOne("ConsulensHub.Core.Modules.Organization.StaffUser", null)
+                        .WithMany()
+                        .HasForeignKey("AddedByStaffUserId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("ConsulensHub.Core.Modules.Organization.StaffUser", null)
+                        .WithMany()
+                        .HasForeignKey("StaffUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("ConsulensHub.Core.Modules.Tasks.WorkTask", null)
+                        .WithMany()
+                        .HasForeignKey("TaskId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

@@ -5,7 +5,8 @@ import { FilterTabs, ListMessage, PageHeader, StatusChip, TintedButton } from '@
 import { useCan } from '@/features/auth/useCurrentUser'
 import { apiPatch, errorMessage } from '@/lib/api'
 import { NewTaskDialog } from './NewTaskDialog'
-import { type TaskDetail, type TaskFilters, type TaskStatus, type TaskSummary, formatDue, statusLabels, todayIso, useTaskMutation, useTasks } from './api'
+import { useStatusChange } from './useStatusChange'
+import { type TaskDetail, type TaskFilters, type TaskStatus, type TaskSummary, formatDue, priorityColors, priorityLabels, statusLabels, todayIso, useTaskMutation, useTasks } from './api'
 
 type View = 'list' | 'board' | 'calendar'
 
@@ -25,7 +26,7 @@ export function TasksPage() {
         actions={canWrite && <TintedButton onClick={() => setCreating(true)}><RiAddLine aria-hidden /> Nuova attività</TintedButton>} />
       <FilterTabs label="Di chi" value={assignee} onChange={setAssignee} tabs={[
         { id: 'default', label: 'Mie e dei miei micro team' }, { id: 'me', label: 'Assegnate a me' },
-        { id: 'myMicroTeams', label: 'Dei miei micro team' }, { id: 'anyone', label: 'Tutte' },
+        { id: 'myMicroTeams', label: 'Dei miei micro team' }, { id: 'followed', label: 'Che seguo' }, { id: 'anyone', label: 'Tutte' },
       ]} />
       <div className="flex items-center px-5 py-3">
         <div className="flex-1" />
@@ -75,13 +76,11 @@ export function GroupedList({ items }: { items: TaskSummary[] }) {
 export function TaskRow({ task }: { task: TaskSummary }) {
   const canWrite = useCan('tasks.write')
   const done = task.status === 'Done'
-  const toggle = useTaskMutation(
-    () => apiPatch<TaskDetail>(`/tasks/${task.id}`, { status: done ? 'Todo' : 'Done' }, task.version),
-    done ? 'Attività riaperta' : 'Attività completata',
-  )
+  const toggle = useStatusChange(task, done ? 'Attività riaperta' : 'Attività completata')
   return (
     <li className="flex items-center gap-3 border-b px-5 py-3 last:border-b-0">
-      <button type="button" disabled={!canWrite || toggle.isPending} onClick={() => toggle.mutate(undefined)}
+      {toggle.dialog}
+      <button type="button" disabled={!canWrite || toggle.isPending} onClick={() => toggle.send({ status: done ? 'Todo' : 'Done' })}
         aria-label={done ? 'Riapri' : 'Segna come fatta'} className="text-muted-foreground hover:text-primary disabled:opacity-50">
         {done ? <RiCheckboxCircleFill className="size-5 text-success-foreground" aria-hidden /> : <RiCheckboxBlankCircleLine className="size-5" aria-hidden />}
       </button>
@@ -92,6 +91,10 @@ export function TaskRow({ task }: { task: TaskSummary }) {
           {task.caseNumber && <Link to={`/pratiche/${task.caseId}`} className="text-secondary">{task.caseNumber}</Link>}
           {task.conversationId && <Link to={`/assistenza/${task.conversationId}`} className="text-secondary">Ticket #{task.conversationId}</Link>}
           {task.checklistTotal > 0 && <span>{task.checklistDone}/{task.checklistTotal}</span>}
+          {(task.subtasksTotal ?? 0) > 0 && <span>Sotto-attività {task.subtasksDone}/{task.subtasksTotal}</span>}
+          {task.priority && task.priority !== 'None' && task.priority !== 'Normal' && (
+            <span className="font-medium" style={{ color: priorityColors[task.priority] }}>{priorityLabels[task.priority]}</span>
+          )}
         </div>
       </div>
       <span className={`hidden text-[13px] whitespace-nowrap sm:block ${task.overdue ? 'font-medium text-danger-foreground' : 'text-foreground'}`}>{formatDue(task)}</span>

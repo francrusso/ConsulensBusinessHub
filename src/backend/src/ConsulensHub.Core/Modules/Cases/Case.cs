@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace ConsulensHub.Core.Modules.Cases;
 
-public enum CaseSource { Order, Platform, Manual, ActiveCampaign, Opportunity }
+public enum CaseSource { Order, Platform, Manual, ActiveCampaign, Opportunity, ClickUp }
 
 /// <summary>
 /// A case: the delivery of a service to a customer (DATABASE_SCHEMA B.10, REQ-PRA-001…011). Separate from the sale (D-053).
@@ -34,6 +34,10 @@ public sealed class Case : IVersioned
     public DateTimeOffset? StartedAt { get; private set; }
     public DateTimeOffset? ClosedAt { get; private set; }
     public Guid? CreatedByStaffUserId { get; private set; }
+    /// <summary>WooCommerce subscription the case is about (Disdetta, REQ-PRJ-108).</summary>
+    public long? CommerceSubscriptionId { get; private set; }
+    /// <summary>Task of ClickUp it was imported from (REQ-PRJ-110): a new import run skips it.</summary>
+    public string? ClickUpId { get; private set; }
     public int Version { get; private set; } = 1;
 
     public string Number => $"{NumberPrefix}{Id}";
@@ -76,6 +80,14 @@ public sealed class Case : IVersioned
         if (StartedAt is not null) StartedAt = StageEnteredAt;
         if (ClosedAt is not null) ClosedAt = StageEnteredAt;
     }
+
+    internal void SetSubscription(long? subscriptionId)
+    {
+        CommerceSubscriptionId = subscriptionId;
+        Version++;
+    }
+
+    internal void MarkImported(string clickUpId) => ClickUpId = clickUpId;
 
     internal void SetService(string serviceName)
     {
@@ -141,7 +153,7 @@ public sealed class CaseEvent
     private static string? Cut(string? s, int max) => s is null || s.Length <= max ? s : s[..max];
 }
 
-public enum CaseNoteSource { Hub, ActiveCampaign }
+public enum CaseNoteSource { Hub, ActiveCampaign, ClickUp }
 
 /// <summary>Internal note on a case, with mentions (as customer notes, B.3). Deletion is logical.</summary>
 public sealed class CaseNote : IVersioned
@@ -171,6 +183,13 @@ public sealed class CaseNote : IVersioned
     {
         CaseId = caseId, AuthorStaffUserId = authorId, Body = Validate(body.Length > MaxBodyLength ? body[..MaxBodyLength] : body),
         Source = CaseNoteSource.ActiveCampaign, AcNoteId = acNoteId, CreatedAt = createdAt,
+    };
+
+    /// <summary>A comment of a ClickUp cancellation task (D-135), written with its case: idempotent through the case's ClickUpId.</summary>
+    internal static CaseNote ImportedFromClickUp(long caseId, Guid? authorId, string body, DateTimeOffset createdAt) => new()
+    {
+        CaseId = caseId, AuthorStaffUserId = authorId, Body = Validate(body.Length > MaxBodyLength ? body[..MaxBodyLength] : body),
+        Source = CaseNoteSource.ClickUp, CreatedAt = createdAt,
     };
 
     public object AuditView() => new { CaseId, Body, Mentions = _mentions.Select(m => m.StaffUserId).Order().ToList(), DeletedAt };
@@ -266,6 +285,10 @@ internal sealed class CaseModel :
         builder.Property(x => x.SourceKey).HasMaxLength(100);
         builder.Property(x => x.Version).IsConcurrencyToken();
         builder.HasIndex(x => x.SourceKey).IsUnique().HasFilter("[SourceKey] IS NOT NULL");
+        builder.Property(x => x.ClickUpId).HasMaxLength(30);
+        builder.HasIndex(x => x.ClickUpId).IsUnique().HasFilter("[ClickUpId] IS NOT NULL");
+        // No foreign key: the subscriptions are a copy of WooCommerce, read again when needed.
+        builder.HasIndex(x => x.CommerceSubscriptionId);
         builder.HasIndex(x => new { x.CustomerId, x.CaseTypeId, x.TaxYear }).IsUnique().HasFilter("[TaxYear] IS NOT NULL");
         builder.HasIndex(x => new { x.CaseTypeId, x.ClosedAt, x.StageId });
         builder.HasIndex(x => new { x.MicroTeamId, x.ClosedAt });

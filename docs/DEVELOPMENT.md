@@ -216,6 +216,23 @@ coda (`PlatformSyncOutbox`) il messaggio per la Piattaforma, inviato dal Worker 
   ```
   Regole in D-124. Rilanciandolo aggiunge solo ciò che manca e apre le attivazioni dei clienti trovati nel frattempo. Configurazione `Modules:Crm:AcImport`: `AccountTimeZone` (fuso delle date del CSV, `America/Chicago`), `ConsentColumns` (colonne del CSV che valgono come consenso marketing: **vuoto** finché il titolare del trattamento non decide), `StaleDays` (90). I disiscritti dalle liste AC non ricevono email di marketing.
 
+### Migrazione da ClickUp (Fase 5 completa)
+- Esportazione (D-134) con `tools/clickup_export.py` (solo libreria standard di Python, sola lettura). Si lancia sul proprio computer con il token personale di ClickUp in una variabile d'ambiente, mai nel repository. Il token vede solo ciò che vede il suo utente: usare un account membro di tutti gli spazi.
+  ```bash
+  export CLICKUP_API_TOKEN="<token da ClickUp › Impostazioni › App>"
+  python3 tools/clickup_export.py ~/clickup-export --check
+  python3 tools/clickup_export.py ~/clickup-export
+  unset CLICKUP_API_TOKEN
+  ```
+  Scrive un file JSON Lines per risorsa: workspace, membri, spazi, cartelle, liste, campi personalizzati, attività e sotto-attività (anche chiuse e archiviate), commenti con risposte, dati degli allegati (non i file), tempo registrato, obiettivi. La chat di ClickUp non è esportata. Se si interrompe, rilanciandolo salta i file già completi e riprende commenti e allegati dall'ultima attività fatta. Al massimo ~90 richieste al minuto. La cartella resta fuori dal repository e si cancella dopo l'import.
+- Import nel Hub (REQ-PRJ-109, 110) con il comando del Worker, sul server, dopo aver copiato la cartella esportata. Prima in prova (legge e conta, non scrive nulla), poi per davvero:
+  ```bash
+  dotnet ConsulensHub.Worker.dll clickup-import C:\percorso\clickup-export --dry-run
+  dotnet ConsulensHub.Worker.dll clickup-import C:\percorso\clickup-export
+  ```
+  Si può rilanciare: aggiunge solo ciò che manca (riconosce spazi, cartelle, progetti, attività e commenti dall'id di ClickUp). Il rapporto elenca le attività senza cliente, le persone non riconosciute tra il personale, gli allegati non importati e le disdette saltate; contiene email di clienti e va cancellato con l'esportazione. Il personale va creato nel Hub **prima** dell'import, altrimenti responsabili e partecipanti restano vuoti.
+- Cartelle dei micro team: il Worker le allinea ogni 15 minuti nello spazio indicato da `Projects:MicroTeamSpaceId` (impostazione del Hub); se manca, usa lo spazio chiamato "Operativo".
+
 ### Email (versione base della Fase 6)
 - **Email 1:1 (Gmail di ogni persona):** usa il client Google dell'accesso del personale (o `Modules:Support:Email:ClientId/ClientSecret`). Tra gli URI di reindirizzamento autorizzati del client va aggiunto `https://<hub>/api/v1/me/gmail/callback` (oppure quello in `Modules:Email:GmailRedirectUri`), e nella schermata di consenso gli ambiti `gmail.send` e `gmail.readonly`. Ogni persona collega il proprio account dalla pagina **Email**; il Worker legge ogni 5 minuti solo i thread avviati dal Hub.
 - **Invii massivi (Brevo)**, sezione `Modules:Email`, solo nei segreti del server:

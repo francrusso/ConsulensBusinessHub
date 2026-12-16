@@ -17,6 +17,13 @@ public sealed class CaseType : IVersioned
     /// <summary>Client activation (REQ-ATV-001, B.14): from the won sale to the operative customer.</summary>
     public const string ActivationCode = "Activation";
     public static readonly Guid ActivationId = new("0193a7c0-0000-7000-8000-000000000103");
+    /// <summary>Cancellation of a subscription (D-135, REQ-PRJ-108): it ends in one of two final stages.</summary>
+    public const string CancellationCode = "Cancellation";
+    public static readonly Guid CancellationId = new("0193a7c0-0000-7000-8000-000000000104");
+    public static readonly Guid CancellationStageToProcess = new("0193a7c0-0000-7000-8000-000000000231");
+    public static readonly Guid CancellationStageInProgress = new("0193a7c0-0000-7000-8000-000000000232");
+    public static readonly Guid CancellationStageEnded = new("0193a7c0-0000-7000-8000-000000000233");
+    public static readonly Guid CancellationStageRefused = new("0193a7c0-0000-7000-8000-000000000234");
 
     public Guid Id { get; private set; } = Guid.CreateVersion7();
     public string Code { get; private set; } = "";
@@ -146,7 +153,8 @@ internal sealed class CaseConfigurationModel : IEntityTypeConfiguration<CaseType
         builder.HasData(
             new { Id = CaseType.ServicePlusId, Code = CaseType.ServicePlusCode, Name = "Servizio plus", IsActive = true, Version = 1 },
             new { Id = CaseType.TaxReturnId, Code = CaseType.TaxReturnCode, Name = "Dichiarazione dei redditi", IsActive = true, Version = 1 },
-            new { Id = CaseType.ActivationId, Code = CaseType.ActivationCode, Name = "Attivazione cliente", IsActive = true, Version = 1 });
+            new { Id = CaseType.ActivationId, Code = CaseType.ActivationCode, Name = "Attivazione cliente", IsActive = true, Version = 1 },
+            new { Id = CaseType.CancellationId, Code = CaseType.CancellationCode, Name = "Disdetta", IsActive = true, Version = 1 });
     }
 
     public void Configure(EntityTypeBuilder<CaseStage> builder)
@@ -199,6 +207,11 @@ internal sealed class CaseConfigurationModel : IEntityTypeConfiguration<CaseType
             Stage(223, activation, "Apertura P.IVA", 3),
             Stage(224, activation, "Deleghe", 4, waiting: true),
             Stage(225, activation, "Operativo", 5, isFinal: true),
+            // D-135: the cancellation ends either way.
+            Stage(231, CaseType.CancellationId, "Da elaborare", 1),
+            Stage(232, CaseType.CancellationId, "In elaborazione", 2),
+            Stage(233, CaseType.CancellationId, "Abbonamento concluso", 3, isFinal: true),
+            Stage(234, CaseType.CancellationId, "Disdetta rifiutata", 4, isFinal: true),
         ];
     }
 }

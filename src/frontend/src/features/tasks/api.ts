@@ -27,15 +27,35 @@ export type TaskSummary = {
   opportunityId?: number | null
   projectId?: number | null
   projectStatusId?: string | null
+  priority?: TaskPriority
+  parentTaskId?: number | null
+  subtasksDone?: number
+  subtasksTotal?: number
+  participants?: number
 }
 
+export type TaskPriority = 'None' | 'Low' | 'Normal' | 'High' | 'Urgent'
+
+/** Custom field types (REQ-PRJ-105, B.18). */
+export type CustomFieldType = 'Text' | 'LongText' | 'Number' | 'Currency' | 'Date' | 'Checkbox' | 'Dropdown' | 'MultiSelect' | 'Person' | 'Email' | 'Phone' | 'Url'
+export type FieldOption = { id: string; label: string; color: string | null }
+export type TaskField = { fieldId: string; name: string; type: CustomFieldType; options: FieldOption[]; value: unknown }
+
 export type ChecklistItem = { id: string; text: string; isDone: boolean; sortOrder: number; doneAt: string | null }
-export type TaskDetail = { task: TaskSummary; description: string | null; checklist: ChecklistItem[]; createdBy: Person | null; completedBy: Person | null }
-export type TaskComment = { id: string; body: string; author: Person | null; mentions: Person[]; createdAt: string; editedAt: string | null; version: number }
+export type TaskDetail = {
+  task: TaskSummary; description: string | null; checklist: ChecklistItem[]; createdBy: Person | null; completedBy: Person | null
+  subtasks?: TaskSummary[] | null; participantList?: Person[] | null; fields?: TaskField[] | null; parent?: { id: number; title: string } | null; followedByMe?: boolean
+}
+export type TaskComment = {
+  id: string; body: string; author: Person | null; mentions: Person[]; createdAt: string; editedAt: string | null; version: number; importedAuthorName?: string | null
+}
 export type TaskPage = { items: TaskSummary[]; nextCursor: string | null }
 export type WorkToday = { tasks: TaskSummary[]; lateCases: CaseSummary[]; assignedConversations: number | null }
 
-export type TaskFilters = { assignee: 'default' | 'me' | 'myMicroTeams' | 'anyone'; status: 'open' | 'done' | 'all'; caseId?: number; customerId?: number; conversationId?: number; opportunityId?: number; projectId?: number }
+export type TaskFilters = {
+  assignee: 'default' | 'me' | 'myMicroTeams' | 'anyone' | 'followed'; status: 'open' | 'done' | 'all'; caseId?: number; customerId?: number
+  conversationId?: number; opportunityId?: number; projectId?: number; topLevelOnly?: boolean
+}
 
 export const taskKeys = {
   all: ['tasks'] as const,
@@ -50,7 +70,9 @@ export function useTasks(f: TaskFilters) {
     queryKey: taskKeys.list(f),
     queryFn: ({ signal }) => {
       const p = new URLSearchParams({ status: f.status, limit: '500' })
-      if (f.assignee !== 'default') p.set('assignee', f.assignee)
+      if (f.assignee === 'followed') p.set('followedBy', 'me')
+      else if (f.assignee !== 'default') p.set('assignee', f.assignee)
+      if (f.topLevelOnly) p.set('topLevelOnly', 'true')
       if (f.caseId) p.set('caseId', String(f.caseId))
       if (f.customerId) p.set('customerId', String(f.customerId))
       if (f.conversationId) p.set('conversationId', String(f.conversationId))
@@ -81,12 +103,22 @@ export function useTaskMutation<TVars, TResult>(fn: (vars: TVars) => Promise<TRe
     },
     onError: async (error) => {
       if (error instanceof ApiError && error.status === 412) await queryClient.invalidateQueries({ queryKey: taskKeys.all })
-      toast.error(errorMessage(error))
+      // The open-subtasks refusal is not an error for the user: the page asks for a confirmation instead.
+      if (openSubtasksOf(error) === null) toast.error(errorMessage(error))
     },
   })
 }
 
 export const statusLabels: Record<TaskStatus, string> = { Todo: 'Da fare', InProgress: 'In corso', Done: 'Fatta' }
+export const priorityLabels: Record<TaskPriority, string> = { None: 'Nessuna', Low: 'Bassa', Normal: 'Normale', High: 'Alta', Urgent: 'Urgente' }
+export const priorityColors: Record<TaskPriority, string> = { None: '#8496ab', Low: '#8496ab', Normal: '#2f6fdf', High: '#d97706', Urgent: '#dc2626' }
+
+/** The open-subtasks refusal (409 with problems.code = "open-subtasks"): the page asks for a confirmation. */
+export function openSubtasksOf(error: unknown): number | null {
+  if (!(error instanceof ApiError) || error.status !== 409) return null
+  const details = (error.problem as { problems?: { code?: string; open?: number } }).problems
+  return details?.code === 'open-subtasks' ? details.open ?? 0 : null
+}
 
 /** Today in the office time zone, as yyyy-mm-dd (the API compares dates without time). */
 export function todayIso() {

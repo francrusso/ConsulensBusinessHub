@@ -109,3 +109,29 @@ public sealed class CrmMonitor(IServiceScopeFactory scopes, ILogger<CrmMonitor> 
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 }
+
+/// <summary>Keeps the folders of the micro teams in the micro team space (D-046, REQ-PRJ-101): every 15 minutes.</summary>
+public sealed class ProjectFolderMonitor(IServiceScopeFactory scopes, ILogger<ProjectFolderMonitor> logger) : BackgroundService
+{
+    public static readonly TimeSpan Interval = TimeSpan.FromMinutes(15);
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        using var timer = new PeriodicTimer(Interval);
+        do
+        {
+            try
+            {
+                using var scope = scopes.CreateScope();
+                if (scope.ServiceProvider.GetService<HubDbContext>() is null) return;
+                var changes = await scope.ServiceProvider.GetRequiredService<Core.Modules.Projects.ProjectFeatureService>().SyncMicroTeamFoldersAsync(stoppingToken);
+                if (changes > 0) logger.LogInformation("Micro team folders: {Count} changes", changes);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                logger.LogError(ex, "Micro team folder check failed; retrying in {Interval}", Interval);
+            }
+        }
+        while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+}

@@ -7,6 +7,9 @@ namespace ConsulensHub.Core.Modules.Tasks;
 
 public enum WorkTaskStatus { Todo, InProgress, Done }
 
+/// <summary>Priority of a task (REQ-PRJ-104).</summary>
+public enum TaskPriority { None, Low, Normal, High, Urgent }
+
 /// <summary>
 /// An operational task (DATABASE_SCHEMA B.11, REQ-ATT-001…007): with a structured customer (D-047), linked to a case or a ticket when it comes
 /// from one, assigned to a person or a micro team. "Task" is taken by .NET, hence WorkTask. Deletion is logical.
@@ -34,6 +37,11 @@ public sealed class WorkTask : IVersioned
     /// <summary>Project of the task (B.15): at most one; its status is one of the project's own, and gives Status through its category.</summary>
     public long? ProjectId { get; private set; }
     public Guid? ProjectStatusId { get; private set; }
+    /// <summary>Parent of a subtask (REQ-PRJ-102): one level only, in the same project as the parent.</summary>
+    public long? ParentTaskId { get; private set; }
+    public TaskPriority Priority { get; private set; }
+    /// <summary>Task of ClickUp it was imported from (REQ-PRJ-109): a new import run skips it.</summary>
+    public string? ClickUpId { get; private set; }
     public Guid CreatedByStaffUserId { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? CompletedAt { get; private set; }
@@ -45,11 +53,11 @@ public sealed class WorkTask : IVersioned
     private WorkTask() { }
 
     internal static WorkTask Create(string title, string? description, DateOnly? dueDate, TimeOnly? dueTime, Guid? assigneeStaffId, Guid? assigneeTeamId,
-        int? customerId, long? caseId, long? conversationId, Guid createdBy, DateTimeOffset now, long? opportunityId = null)
+        int? customerId, long? caseId, long? conversationId, Guid createdBy, DateTimeOffset now, long? opportunityId = null, bool allowUnassigned = false)
     {
         var task = new WorkTask { CustomerId = customerId, CaseId = caseId, ConversationId = conversationId, OpportunityId = opportunityId, CreatedByStaffUserId = createdBy, CreatedAt = now };
         task.SetFields(title, description, dueDate, dueTime);
-        task.SetAssignee(assigneeStaffId, assigneeTeamId);
+        task.SetAssignee(assigneeStaffId, assigneeTeamId, allowUnassigned);
         task.Version = 1;
         return task;
     }
@@ -57,7 +65,7 @@ public sealed class WorkTask : IVersioned
     public object AuditView() => new
     {
         Title, Description, Status, DueDate, DueTime, AssigneeStaffUserId, AssigneeMicroTeamId, CustomerId, CaseId, ConversationId, OpportunityId, ProjectId,
-        ProjectStatusId, DeletedAt,
+        ProjectStatusId, ParentTaskId, Priority, DeletedAt,
     };
 
     internal void SetFields(string title, string? description, DateOnly? dueDate, TimeOnly? dueTime)
@@ -75,10 +83,10 @@ public sealed class WorkTask : IVersioned
         Version++;
     }
 
-    /// <summary>At least a person or a micro team (B.11).</summary>
-    internal void SetAssignee(Guid? staffId, Guid? microTeamId)
+    /// <summary>At least a person or a micro team (B.11); a project task may wait to be assigned (lists like "Da assegnare").</summary>
+    internal void SetAssignee(Guid? staffId, Guid? microTeamId, bool allowUnassigned = false)
     {
-        if (staffId is null && microTeamId is null) throw HubException.Validation("Assegna l'attività a una persona o a un micro team.");
+        if (staffId is null && microTeamId is null && !allowUnassigned) throw HubException.Validation("Assegna l'attività a una persona o a un micro team.");
         AssigneeStaffUserId = staffId;
         AssigneeMicroTeamId = microTeamId;
         Version++;
@@ -129,7 +137,57 @@ public sealed class WorkTask : IVersioned
         Version++;
     }
 
+    internal void SetPriority(TaskPriority priority)
+    {
+        Priority = priority;
+        Version++;
+    }
+
+    internal void SetParent(long? parentId)
+    {
+        ParentTaskId = parentId;
+        Version++;
+    }
+
+    /// <summary>A task imported from ClickUp keeps its id there and its original dates (REQ-PRJ-109).</summary>
+    internal void MarkImported(string clickUpId, DateTimeOffset createdAt, DateTimeOffset? completedAt)
+    {
+        ClickUpId = clickUpId;
+        CreatedAt = createdAt;
+        if (Status == WorkTaskStatus.Done) CompletedAt = completedAt ?? CompletedAt;
+    }
+
     internal void Touch() => Version++;
+}
+
+/// <summary>A person who follows a task without being its assignee (D-138, REQ-PRJ-103): notified of comments and status changes.</summary>
+public sealed class WorkTaskParticipant
+{
+    public long TaskId { get; private set; }
+    public Guid StaffUserId { get; private set; }
+    public DateTimeOffset AddedAt { get; private set; }
+    public Guid? AddedByStaffUserId { get; private set; }
+
+    private WorkTaskParticipant() { }
+
+    internal static WorkTaskParticipant Create(long taskId, Guid staffId, Guid? addedBy, DateTimeOffset now) =>
+        new() { TaskId = taskId, StaffUserId = staffId, AddedByStaffUserId = addedBy, AddedAt = now };
+}
+
+/// <summary>"This task waits for that one" (B.18): filled by the ClickUp import, edited and shown from the second release.</summary>
+public sealed class WorkTaskDependency
+{
+    public long TaskId { get; private set; }
+    public long DependsOnTaskId { get; private set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+
+    private WorkTaskDependency() { }
+
+    internal static WorkTaskDependency Create(long taskId, long dependsOn, DateTimeOffset now)
+    {
+        if (taskId == dependsOn) throw HubException.Validation("Un'attività non dipende da sé stessa.");
+        return new() { TaskId = taskId, DependsOnTaskId = dependsOn, CreatedAt = now };
+    }
 }
 
 public sealed class WorkTaskChecklistItem
@@ -174,7 +232,10 @@ public sealed class WorkTaskComment : IVersioned
 
     public Guid Id { get; private set; } = Guid.CreateVersion7();
     public long TaskId { get; private set; }
-    public Guid AuthorStaffUserId { get; private set; }
+    /// <summary>Null only for a comment imported from ClickUp whose author is not on the staff (ImportedAuthorName).</summary>
+    public Guid? AuthorStaffUserId { get; private set; }
+    public string? ImportedAuthorName { get; private set; }
+    public string? ClickUpId { get; private set; }
     public string Body { get; private set; } = "";
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? EditedAt { get; private set; }
@@ -188,6 +249,14 @@ public sealed class WorkTaskComment : IVersioned
         new() { TaskId = taskId, AuthorStaffUserId = author, Body = Validate(body), CreatedAt = now };
 
     public object AuditView() => new { TaskId, Body, Mentions = _mentions.Select(m => m.StaffUserId).Order().ToList(), DeletedAt };
+
+    internal static WorkTaskComment Imported(long taskId, Guid? author, string? authorName, string body, DateTimeOffset at, string clickUpId) => new()
+    {
+        TaskId = taskId, AuthorStaffUserId = author, ImportedAuthorName = author is null ? Cut(authorName, 200) ?? "ClickUp" : null,
+        Body = Validate(body.Length > MaxBodyLength ? body[..MaxBodyLength] : body), CreatedAt = at, ClickUpId = clickUpId,
+    };
+
+    private static string? Cut(string? text, int max) => string.IsNullOrWhiteSpace(text) ? null : text.Trim() is var t && t.Length > max ? t[..max] : text.Trim();
 
     internal void Edit(string body, DateTimeOffset now)
     {
@@ -228,8 +297,26 @@ public sealed class WorkTaskCommentMention(Guid commentId, Guid staffUserId)
 
 internal sealed class WorkTaskModel :
     IEntityTypeConfiguration<WorkTask>, IEntityTypeConfiguration<WorkTaskChecklistItem>, IEntityTypeConfiguration<WorkTaskComment>,
-    IEntityTypeConfiguration<WorkTaskCommentMention>
+    IEntityTypeConfiguration<WorkTaskCommentMention>, IEntityTypeConfiguration<WorkTaskParticipant>, IEntityTypeConfiguration<WorkTaskDependency>
 {
+    public void Configure(EntityTypeBuilder<WorkTaskParticipant> builder)
+    {
+        builder.ToTable("WorkTaskParticipants");
+        builder.HasKey(x => new { x.TaskId, x.StaffUserId });
+        builder.HasIndex(x => x.StaffUserId);
+        builder.HasOne<WorkTask>().WithMany().HasForeignKey(x => x.TaskId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<StaffUser>().WithMany().HasForeignKey(x => x.StaffUserId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<StaffUser>().WithMany().HasForeignKey(x => x.AddedByStaffUserId).OnDelete(DeleteBehavior.Restrict);
+    }
+
+    public void Configure(EntityTypeBuilder<WorkTaskDependency> builder)
+    {
+        builder.ToTable("WorkTaskDependencies");
+        builder.HasKey(x => new { x.TaskId, x.DependsOnTaskId });
+        builder.HasOne<WorkTask>().WithMany().HasForeignKey(x => x.TaskId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<WorkTask>().WithMany().HasForeignKey(x => x.DependsOnTaskId).OnDelete(DeleteBehavior.Restrict);
+    }
+
     public void Configure(EntityTypeBuilder<WorkTask> builder)
     {
         builder.ToTable("WorkTasks");
@@ -244,6 +331,11 @@ internal sealed class WorkTaskModel :
         builder.HasIndex(x => x.CaseId);
         builder.HasIndex(x => x.OpportunityId);
         builder.HasIndex(x => new { x.ProjectId, x.ProjectStatusId });
+        builder.Property(x => x.Priority).HasConversion<string>().HasMaxLength(10);
+        builder.Property(x => x.ClickUpId).HasMaxLength(30);
+        builder.HasIndex(x => x.ClickUpId).IsUnique().HasFilter("[ClickUpId] IS NOT NULL");
+        builder.HasIndex(x => x.ParentTaskId);
+        builder.HasOne<WorkTask>().WithMany().HasForeignKey(x => x.ParentTaskId).OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(x => x.ConversationId);
         builder.HasOne<StaffUser>().WithMany().HasForeignKey(x => x.AssigneeStaffUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<MicroTeam>().WithMany().HasForeignKey(x => x.AssigneeMicroTeamId).OnDelete(DeleteBehavior.Restrict);
@@ -272,6 +364,9 @@ internal sealed class WorkTaskModel :
         builder.Property(x => x.Body).HasMaxLength(WorkTaskComment.MaxBodyLength).IsRequired();
         builder.Property(x => x.Version).IsConcurrencyToken();
         builder.HasIndex(x => new { x.TaskId, x.CreatedAt });
+        builder.Property(x => x.ImportedAuthorName).HasMaxLength(200);
+        builder.Property(x => x.ClickUpId).HasMaxLength(30);
+        builder.HasIndex(x => x.ClickUpId).IsUnique().HasFilter("[ClickUpId] IS NOT NULL");
         builder.HasOne<WorkTask>().WithMany().HasForeignKey(x => x.TaskId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<StaffUser>().WithMany().HasForeignKey(x => x.AuthorStaffUserId).OnDelete(DeleteBehavior.Restrict);
         builder.HasMany(x => x.Mentions).WithOne().HasForeignKey(m => m.CommentId);

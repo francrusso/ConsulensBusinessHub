@@ -151,6 +151,27 @@ Obiettivo: ogni area del Hub funziona in una forma minima, così il personale la
 | REQ-PRJ-004 | Pagina **Progetti** con elenco per spazio, avanzamento (attività fatte / totali) e scadenza del progetto | PROPOSTA AI |
 | REQ-PRJ-005 | Fase completa (dopo la base): sotto-attività, Gantt, dipendenze, ricorrenze, campi personalizzati, tracciamento tempo, modelli, obiettivi, chat, automazioni, migrazione da ClickUp | D-044, D-045 |
 
+### PRJ — Progetti completi, primo rilascio "Lavoro quotidiano" (Fase 5) · APPROVATI (D-139)
+
+Ordine dei rilasci in D-133; perimetro completo confermato in D-045 e D-137. Dati di partenza dall'esportazione di ClickUp (D-134): 5 spazi, 6 cartelle, 40 liste, 726 attività del 2026.
+
+| ID | Requisito | Fonte |
+|---|---|---|
+| REQ-PRJ-101 | **Cartelle** dentro gli spazi, con i progetti dentro le cartelle o direttamente nello spazio. Nello spazio Operativo le **cartelle dei micro team** si creano e si rinominano da sole dai micro team dell'organizzazione e si archiviano quando il micro team è disattivato | D-046 |
+| REQ-PRJ-102 | **Sotto-attività**: un'attività può avere sotto-attività (un solo livello), ognuna con responsabile, scadenza e stato propri; l'attività mostra quante sono fatte. Completare l'attività con sotto-attività aperte chiede conferma | D-044 · un livello: PROPOSTA AI |
+| REQ-PRJ-103 | **Responsabile e partecipanti** su tutte le attività del Hub; i partecipanti ricevono le notifiche e vedono l'attività in "Attività che seguo" | D-138 |
+| REQ-PRJ-104 | **Priorità** delle attività (urgente, alta, normale, bassa, nessuna), visibile e filtrabile in tutte le viste | D-044 · PROPOSTA AI |
+| REQ-PRJ-105 | **Campi personalizzati** definiti per spazio (validi per tutti i suoi progetti) o per singolo progetto. Tipi: testo, testo lungo, numero, valuta, data, casella sì/no, menu a tendina, scelta multipla, persona, email, telefono, link. Valori compilabili nel dettaglio dell'attività e nella vista Tabella | D-044, D-137 · tipi: PROPOSTA AI |
+| REQ-PRJ-106 | **Vista Tabella** del progetto (oltre a Elenco, Bacheca e Calendario): colonne scelte tra quelle standard e i campi personalizzati, ordinamento, filtri, raggruppamento per stato, responsabile o priorità, modifica direttamente nella cella. Ogni persona ritrova colonne e filtri come li ha lasciati | D-044 |
+| REQ-PRJ-107 | **Modelli di attività** (titolo, descrizione, checklist, sotto-attività, priorità, campi, responsabile, scadenza relativa "dopo N giorni") e **modelli di progetto** (stati, campi, attività con scadenze relative alla data di inizio). Si crea da modello una cosa alla volta: la creazione massiva resta esclusa | D-044, D-049 |
+| REQ-PRJ-108 | **Tipo di pratica "Disdetta"** con fasi Da elaborare → In elaborazione → Abbonamento concluso / Disdetta rifiutata, collegato al cliente e, se presente, al suo abbonamento WooCommerce; quando l'abbonamento risulta annullato o scaduto la pratica lo mostra e le automazioni ricevono l'evento | D-135 · fasi ed evento: PROPOSTA AI |
+| REQ-PRJ-109 | **Migrazione da ClickUp** con un comando del Worker, prima in prova (solo conteggi) e poi vera; rilanciandola aggiunge solo ciò che manca. Corrispondenze: spazi → spazi; cartelle → cartelle (quelle T-1, T-2, T-3 si collegano ai micro team con lo stesso nome); liste → progetti (le archiviate restano archiviate); stati → stati personalizzati del progetto con il loro tipo (da fare, in corso, fatto); attività e sotto-attività con descrizione, priorità, scadenze, date originali, responsabile e partecipanti (membri riconosciuti per email); checklist; commenti e risposte, con autore e data originali; definizioni dei campi; dipendenze conservate (visibili dal secondo rilascio) | D-134 · PROPOSTA AI |
+| REQ-PRJ-110 | Nella migrazione la lista **Disdette** diventa pratiche "Disdetta" nella fase corrispondente; le attività con un'email di cliente nel titolo o nella descrizione si collegano al cliente; un **rapporto** elenca membri non riconosciuti, attività senza cliente riconosciuto, allegati (solo nome e link) e attività scartate | D-047, D-135 · PROPOSTA AI |
+| REQ-PRJ-111 | Lo spazio **Partnership** si migra come spazio di progetti finché la gestione delle partnership non sarà definita (OI-36); lo spazio IT & Bugs si migra con i suoi stati da sviluppo software | D-136, OI-36 · PROPOSTA AI |
+| REQ-PRJ-112 | ClickUp resta attivo in parallelo fino al collaudo del terzo rilascio (D-045); la migrazione si può rilanciare per portare le attività create nel frattempo | D-045, D-133 |
+
+Rinviato al secondo rilascio: Gantt, dipendenze (modifica e vista), tracciamento del tempo. Al terzo: obiettivi e dashboard, chat interna, ricorrenze, automazioni sui progetti.
+
 ### EML — Email (base della Fase 6)
 
 | ID | Requisito | Fonte |

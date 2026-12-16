@@ -1123,3 +1123,60 @@ Vedi `OPEN_ISSUES.md` (OI-01 … OI-16).
 - Decisione: si resta su **Elsa Workflows 3** come motore di esecuzione, come deciso in D-070. Elsa gestisce l'avanzamento e le attese (tempo, data, evento); lo storico leggibile resta nelle tabelle del Hub (`AutomationRuns`, `AutomationRunSteps`).
 - Conseguenze: Elsa gira solo nel Worker, con persistenza nello schema `elsa` dello stesso database; ogni blocco Consulens è un'attività Elsa; nessuna interfaccia di Elsa esposta (SECURITY §14). Va tenuto allineato lo stato di Elsa con quello delle esecuzioni del Hub.
 
+### D-133 — Ordine dei rilasci dei progetti completi (Fase 5)
+- Stato: **CONFERMATO** (decisione dell'utente)
+- Data: 2026-12-16
+- Decisione: la Fase 5 completa (REQ-PRJ-005, D-045) si sviluppa in tre rilasci:
+  1. **Lavoro quotidiano**: cartelle negli spazi (comprese quelle dei micro team, D-046), sotto-attività, campi personalizzati, vista Tabella, modelli di attività e di progetto, **migrazione da ClickUp**. Dopo questo rilascio il lavoro quotidiano può passare nel Hub.
+  2. **Pianificazione**: Gantt, dipendenze, tracciamento del tempo.
+  3. **Il resto**: obiettivi e dashboard, chat interna, ricorrenze (bassa priorità, D-048), automazioni sui progetti (motore unico del Hub).
+- Conseguenze: ClickUp resta attivo fino al collaudo del terzo rilascio (D-045); i requisiti si scrivono e si approvano per rilascio.
+
+### D-134 — Migrazione da ClickUp: tutto lo storico
+- Stato: **CONFERMATO** (decisione dell'utente)
+- Data: 2026-12-16
+- Decisione: dal Hub si importano **tutti** i dati di ClickUp, aperti e chiusi: spazi, cartelle, liste, attività e sotto-attività, stati, checklist, campi personalizzati, commenti, tempo registrato, obiettivi. ClickUp è in uso da poco, quindi il volume è contenuto.
+- Allegati: di solito non usati; si importano quelli presenti solo se pochi, altrimenti restano elencati nel rapporto di import (da verificare quando si leggono i conteggi).
+- Metodo (PROPOSTA AI, come D-124): script `tools/clickup_export.py` lanciato dall'utente con il token personale di ClickUp in una variabile d'ambiente; sola lettura; file in una cartella fuori dal repository, da cancellare dopo l'import. L'analisi dei file legge solo struttura e conteggi.
+- Collegamento ai clienti: email nel titolo o nella descrizione (D-047), con rapporto dei task non collegati.
+
+### D-135 — Disdette: nuovo tipo di pratica
+- Stato: **CONFERMATO** (decisione dell'utente)
+- Data: 2026-12-16
+- Contesto: in ClickUp le disdette sono una lista (spazio Supporto clienti) con 169 attività, quasi tutte con l'email del cliente, e quattro stati: da elaborare, in elaborazione, abbonamento concluso, disdetta rifiutata.
+- Decisione: nel Hub le disdette diventano un **tipo di pratica "Disdetta"** (modulo PRA), collegato al cliente, con fasi, scadenze e controllo dei tempi come le altre pratiche. Non sono attività di progetto.
+- Proposte (PROPOSTA AI, da confermare nei requisiti del primo rilascio della Fase 5): fasi Da elaborare → In elaborazione → Abbonamento concluso / Disdetta rifiutata; collegamento all'abbonamento WooCommerce (D-129) con evento per le automazioni; la migrazione da ClickUp crea le pratiche nella fase corrispondente, con le date originali.
+
+### D-136 — Sviluppo della Piattaforma: nel Hub
+- Stato: **CONFERMATO** (decisione dell'utente) · chiude il punto aperto di D-043
+- Data: 2026-12-16
+- Contesto: in ClickUp lo spazio IT & Bugs ha 205 attività: bug segnalati, nuove proposte e 11 progetti di sviluppo, con stati da sviluppo software (backlog, in design, in sviluppo, in revisione, testing, pronto per pubblicazione, pubblicato).
+- Decisione: bug, proposte e progetti di sviluppo restano **nel Hub**, come spazio e progetti (modulo PRJ), non in GitHub.
+- Conseguenze: lo spazio IT si migra con i suoi stati personalizzati; i colleghi non tecnici segnalano e seguono i bug nel Hub. Un eventuale collegamento con GitHub (link a issue o pull request) non è previsto ora.
+
+### D-137 — Funzioni poco usate di ClickUp: restano nel piano
+- Stato: **CONFERMATO** (decisione dell'utente) · conferma D-045
+- Data: 2026-12-16
+- Contesto: l'esportazione di ClickUp (D-134) mostra campi personalizzati senza valori, nessun tempo registrato né stima, nessun obiettivo, checklist vuote; dipendenze in 13 attività, sotto-attività in 51.
+- Decisione: campi personalizzati, tracciamento del tempo e obiettivi **restano nel piano** dei rilasci (D-133); ClickUp si spegne quando tutte le funzioni sono ricostruite (D-045).
+- Alternativa scartata: rimandarle a funzioni future per spegnere ClickUp prima.
+
+### D-138 — Attività con più persone: responsabile e partecipanti
+- Stato: **CONFERMATO** (decisione dell'utente)
+- Data: 2026-12-16
+- Contesto: in ClickUp 201 attività su 726 hanno due o più assegnatari; nel Hub ogni attività ha un solo assegnatario (persona o micro team, REQ-ATT-001).
+- Decisione: ogni attività ha **un responsabile** (l'assegnatario attuale) e può avere **partecipanti**. I partecipanti seguono l'attività: ricevono le notifiche di commenti e cambi di stato e la vedono in "Attività che seguo"; non compare tra le loro scadenze.
+- Vale per tutte le attività del Hub, non solo per quelle di progetto.
+- Migrazione da ClickUp: il primo assegnatario diventa responsabile, gli altri partecipanti.
+
+### D-139 — Approvazione dei requisiti del primo rilascio dei progetti completi
+- Stato: **CONFERMATO** (approvazione dell'utente)
+- Data: 2026-12-16
+- Decisione: approvati REQ-PRJ-101…112 (Fase 5, primo rilascio "Lavoro quotidiano"), comprese le proposte: un livello di sotto-attività, priorità, tipi di campo personalizzato, fasi della pratica Disdetta, regole della migrazione da ClickUp.
+- Prossimo passo: modello dati, API e sicurezza da approvare prima del codice.
+
+### D-140 — Approvazione di modello dati, API e sicurezza del primo rilascio dei progetti completi
+- Stato: **CONFERMATO** (approvazione dell'utente)
+- Data: 2026-12-16
+- Decisione: approvati DATABASE_SCHEMA B.18, API_SPECIFICATION "Progetti completi, primo rilascio" e SECURITY §15. Sviluppo del primo rilascio della Fase 5 sbloccato.
+

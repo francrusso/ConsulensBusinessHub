@@ -90,8 +90,10 @@ public sealed class CaseService(HubDbContext db, PlatformDbContext platform, Aud
         if (input.Count is 0 or > 20) throw HubException.Validation("Un tipo di pratica ha da 1 a 20 fasi.");
         var active = input.Where(s => s.IsActive).ToList();
         if (active.Count == 0) throw HubException.Validation("Serve almeno una fase attiva.");
-        if (active.Count(s => s.IsFinal) != 1 || !active[^1].IsFinal)
-            throw HubException.Validation("Serve una sola fase finale (\"Evasa\"), che deve essere l'ultima.");
+        // Final stages close the case and stay at the end: usually one ("Evasa"), more when a case can end in different ways (Disdetta).
+        var firstFinal = active.FindIndex(s => s.IsFinal);
+        if (firstFinal < 0 || active.Skip(firstFinal).Any(s => !s.IsFinal))
+            throw HubException.Validation("Le fasi finali (che chiudono la pratica) vanno in fondo, dopo tutte le altre.");
         if (active.Count(s => s.IsFinal) == active.Count && active.Count > 1) throw HubException.Validation("Serve una fase non finale.");
         var steps = input.Where(s => !string.IsNullOrWhiteSpace(s.PlatformStep)).Select(s => s.PlatformStep!.Trim()).ToList();
         if (steps.Count != steps.Distinct().Count()) throw HubException.Validation("Lo stesso evento della Piattaforma è indicato su più fasi.");
@@ -167,7 +169,11 @@ public sealed class CaseService(HubDbContext db, PlatformDbContext platform, Aud
         await RequireCustomerAsync(customerId, ct);
         if (type.RequiresTaxYear && await db.Set<Case>().AnyAsync(c => c.CustomerId == customerId && c.CaseTypeId == typeId && c.TaxYear == taxYear, ct))
             throw HubException.Conflict($"Il cliente ha già la pratica della dichiarazione {taxYear}.");
+        // A cancellation (D-135) is about the customer's latest subscription: linked at once, its plan as the service when none is typed.
+        var subscription = typeId == CaseType.CancellationId ? await LatestSubscriptionAsync(customerId, ct) : null;
+        if (typeId == CaseType.CancellationId && string.IsNullOrWhiteSpace(serviceName)) serviceName = subscription?.PlanName is { Length: > 0 } plan ? plan : "Disdetta";
         var c = await OpenAsync(type, serviceName, customerId, taxYear, CaseSource.Manual, null, null, null, me, ct);
+        if (subscription is not null) c.SetSubscription(subscription.Id);
         await SaveCreationAsync(() => db.Set<Case>().AnyAsync(x => x.CustomerId == customerId && x.CaseTypeId == typeId && x.TaxYear == taxYear, ct), ct,
             $"Il cliente ha già la pratica della dichiarazione {taxYear}.");
         return (await SummariesAsync([c], ct))[0];
@@ -425,8 +431,13 @@ public sealed class CaseService(HubDbContext db, PlatformDbContext platform, Aud
             .Select(l => new CaseLinkView(l.LinkId, l.ConversationId, l.ConversationLabel)).ToList();
         db.AccessLog.Add(AccessLogEntry.Create(clock.GetUtcNow(), me, c.CustomerId, "Case", Activity.Current?.TraceId.ToString(), id.ToString(CultureInfo.InvariantCulture)));
         await db.SaveChangesAsync(ct);
+        // Only status, plan and dates of the subscription: no payment data (SECURITY §15.7).
+        var subscription = c.CommerceSubscriptionId is { } sid
+            ? await db.Set<Commerce.WooSubscription>().AsNoTracking().Where(x => x.Id == sid)
+                .Select(x => new CaseSubscriptionView(x.Id, x.PlanName, x.Status, x.StartDate, x.NextPaymentDate, x.EndDate)).SingleOrDefaultAsync(ct)
+            : null;
         return new CaseDetail(summary, stages.Where(s => s.IsActive || s.Id == c.StageId).Select(StageOf).ToList(), c.OrderId, c.OrderLineId, createdBy,
-            conversations);
+            conversations, subscription);
     }
 
     public async Task<CaseEventPage> EventsAsync(long id, string? cursor, int limit, CancellationToken ct)
@@ -462,7 +473,7 @@ public sealed class CaseService(HubDbContext db, PlatformDbContext platform, Aud
     // ---------------------------------------------------------------- changes
 
     public async Task<CaseSummary> UpdateAsync(Guid me, long id, int? expectedVersion, string? serviceName, Guid? responsibleId, bool clearResponsible,
-        CancellationToken ct)
+        CancellationToken ct, long? subscriptionId = null, bool clearSubscription = false)
     {
         var c = await LoadAsync(id, ct);
         VersionCheck.Ensure(c, expectedVersion);
@@ -487,10 +498,23 @@ public sealed class CaseService(HubDbContext db, PlatformDbContext platform, Aud
                 c.SetResponsible(target);
             }
         }
+        if (clearSubscription && c.CommerceSubscriptionId is not null) c.SetSubscription(null);
+        else if (subscriptionId is { } sid && sid != c.CommerceSubscriptionId)
+        {
+            // Only a subscription of this customer (REQ-PRJ-108).
+            if (!await db.Set<Commerce.WooSubscription>().AnyAsync(x => x.Id == sid && x.CustomerId == c.CustomerId, ct))
+                throw HubException.Validation("L'abbonamento non è di questo cliente.");
+            c.SetSubscription(sid);
+        }
         audit.Record(me, "case.updated", EntityType, c.Id, before, c.AuditView());
         await db.SaveChangesAsync(ct);
         return (await SummariesAsync([c], ct))[0];
     }
+
+    internal async Task<Commerce.WooSubscription?> LatestSubscriptionAsync(int customerId, CancellationToken ct) =>
+        await db.Set<Commerce.WooSubscription>().AsNoTracking().Where(x => x.CustomerId == customerId)
+            .OrderByDescending(x => x.Status == "active" || x.Status == "pending-cancel" || x.Status == "on-hold").ThenByDescending(x => x.StartDate)
+            .FirstOrDefaultAsync(ct);
 
     /// <summary>Forward or back (REQ-PRA-009). The final stage closes the case, leaving it reopens; an optional note goes with the change.</summary>
     public async Task<CaseSummary> ChangeStageAsync(Guid me, long id, int? expectedVersion, Guid stageId, string? note, CancellationToken ct)

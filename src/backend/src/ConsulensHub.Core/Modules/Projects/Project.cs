@@ -18,6 +18,7 @@ public sealed class Space : IVersioned
     public string? Color { get; private set; }
     public bool IsArchived { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
+    public string? ClickUpId { get; private set; }
     public int Version { get; private set; } = 1;
     public IReadOnlyCollection<SpaceMember> Members => _members;
 
@@ -46,6 +47,8 @@ public sealed class Space : IVersioned
         Version++;
     }
 
+    internal void MarkImported(string clickUpId) => ClickUpId = clickUpId;
+
     internal void SetMembers(IReadOnlySet<Guid> staffIds)
     {
         _members.RemoveAll(m => !staffIds.Contains(m.StaffUserId));
@@ -71,6 +74,9 @@ public sealed class Project : IVersioned
 
     public long Id { get; private set; }
     public Guid SpaceId { get; private set; }
+    /// <summary>Folder of the space the project sits in (REQ-PRJ-101), or directly in the space.</summary>
+    public Guid? FolderId { get; private set; }
+    public string? ClickUpId { get; private set; }
     public string Name { get; private set; } = "";
     public string? Description { get; private set; }
     public Guid? OwnerStaffUserId { get; private set; }
@@ -92,7 +98,7 @@ public sealed class Project : IVersioned
         return p;
     }
 
-    public object AuditView() => new { SpaceId, Name, Description, OwnerStaffUserId, StartDate, DueDate, Status };
+    public object AuditView() => new { SpaceId, FolderId, Name, Description, OwnerStaffUserId, StartDate, DueDate, Status };
 
     internal void Set(string name, string? description, Guid? ownerId, DateOnly? start, DateOnly? due)
     {
@@ -115,8 +121,21 @@ public sealed class Project : IVersioned
 
     internal void MoveTo(Guid spaceId)
     {
+        if (spaceId != SpaceId) FolderId = null;
         SpaceId = spaceId;
         Version++;
+    }
+
+    internal void SetFolder(Guid? folderId)
+    {
+        FolderId = folderId;
+        Version++;
+    }
+
+    internal void MarkImported(string clickUpId, DateTimeOffset createdAt)
+    {
+        ClickUpId = clickUpId;
+        CreatedAt = createdAt;
     }
 
     internal void Touch() => Version++;
@@ -153,8 +172,11 @@ public sealed class ProjectStatus
     public string? Color { get; private set; }
     public int SortOrder { get; private set; }
     public WorkTaskStatus Category { get; private set; }
+    public string? ClickUpId { get; private set; }
 
     private ProjectStatus() { }
+
+    internal void MarkImported(string clickUpId) => ClickUpId = clickUpId;
 
     internal static ProjectStatus Create(long projectId, string name, string? color, int order, WorkTaskStatus category) =>
         new() { ProjectId = projectId, Name = Project.Text(name, MaxNameLength, "Il nome dello stato"), Color = Project.ColorOf(color), SortOrder = order, Category = category };
@@ -186,6 +208,8 @@ internal sealed class ProjectModel : IEntityTypeConfiguration<Space>, IEntityTyp
         builder.Property(x => x.Name).HasMaxLength(Space.MaxNameLength).IsRequired();
         builder.Property(x => x.Color).HasMaxLength(7);
         builder.Property(x => x.Version).IsConcurrencyToken();
+        builder.Property(x => x.ClickUpId).HasMaxLength(30);
+        builder.HasIndex(x => x.ClickUpId).IsUnique().HasFilter("[ClickUpId] IS NOT NULL");
         builder.HasOne<Team>().WithMany().HasForeignKey(x => x.TeamId).OnDelete(DeleteBehavior.Restrict);
         builder.HasMany(x => x.Members).WithOne().HasForeignKey(m => m.SpaceId);
         builder.Navigation(x => x.Members).HasField("_members");
@@ -209,7 +233,10 @@ internal sealed class ProjectModel : IEntityTypeConfiguration<Space>, IEntityTyp
         builder.Property(x => x.Version).IsConcurrencyToken();
         builder.Ignore(x => x.Number);
         builder.HasIndex(x => new { x.SpaceId, x.Status });
+        builder.Property(x => x.ClickUpId).HasMaxLength(30);
+        builder.HasIndex(x => x.ClickUpId).IsUnique().HasFilter("[ClickUpId] IS NOT NULL");
         builder.HasOne<Space>().WithMany().HasForeignKey(x => x.SpaceId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<ProjectFolder>().WithMany().HasForeignKey(x => x.FolderId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<StaffUser>().WithMany().HasForeignKey(x => x.OwnerStaffUserId).OnDelete(DeleteBehavior.Restrict);
     }
 
@@ -221,6 +248,7 @@ internal sealed class ProjectModel : IEntityTypeConfiguration<Space>, IEntityTyp
         builder.Property(x => x.Color).HasMaxLength(7);
         builder.Property(x => x.Category).HasConversion<string>().HasMaxLength(20);
         builder.HasIndex(x => new { x.ProjectId, x.SortOrder });
+        builder.Property(x => x.ClickUpId).HasMaxLength(30);
         builder.HasOne<Project>().WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Restrict);
     }
 }

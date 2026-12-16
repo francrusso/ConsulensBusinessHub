@@ -83,6 +83,8 @@ public static class ServiceCollectionExtensions
         AddWithDatabase<AttachmentService>(services);
         AddWithDatabase<Modules.Tasks.WorkAttachmentService>(services);
         AddWithDatabase<Modules.Projects.ProjectService>(services);
+        AddWithDatabase<Modules.Projects.ProjectFeatureService>(services);
+        AddWithPlatform<Modules.Projects.TemplateService>(services);
         AddWithDatabase<MailboxService>(services);
         AddWithDatabase<OutboundEmailService>(services);
         AddWithDatabase<SupportService>(services);
@@ -106,6 +108,7 @@ public static class ServiceCollectionExtensions
         AddWithPlatform<Modules.Crm.CrmService>(services);
         AddWithPlatform<Modules.Crm.LeadFormService>(services);
         AddWithPlatform<Modules.Crm.Import.AcImportService>(services);
+        AddWithPlatform<Modules.Projects.ClickUpImportService>(services);
         AddWithPlatform<Modules.Email.DirectEmailService>(services);
         AddWithPlatform<Modules.Email.CampaignService>(services);
         AddWithPlatform<Modules.Commerce.CommerceSyncService>(services);

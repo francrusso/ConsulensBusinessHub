@@ -11,7 +11,7 @@ public sealed record SpaceView(Guid Id, string Name, Guid? TeamId, string? TeamN
     int ActiveProjects, int Version);
 
 public sealed record ProjectSummary(long Id, string Number, string Name, Guid SpaceId, string SpaceName, TaskPerson? Owner, DateOnly? StartDate,
-    DateOnly? DueDate, ProjectState Status, int TasksDone, int TasksTotal, bool Overdue, int Version);
+    DateOnly? DueDate, ProjectState Status, int TasksDone, int TasksTotal, bool Overdue, int Version, Guid? FolderId = null, string? FolderName = null);
 
 public sealed record ProjectStatusView(Guid Id, string Name, string? Color, int SortOrder, WorkTaskStatus Category, int Tasks);
 
@@ -208,6 +208,8 @@ public sealed class ProjectService(HubDbContext db, AuditTrail audit, TimeProvid
             .ToDictionaryAsync(x => x.Key, ct);
         var spaceIds = projects.Select(p => p.SpaceId).Distinct().ToList();
         var spaces = await db.Set<Space>().AsNoTracking().Where(s => spaceIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        var folderIds = projects.Where(p => p.FolderId != null).Select(p => p.FolderId!.Value).Distinct().ToList();
+        var folders = await db.Set<ProjectFolder>().AsNoTracking().Where(f => folderIds.Contains(f.Id)).ToDictionaryAsync(f => f.Id, f => f.Name, ct);
         var people = await PeopleAsync(projects.Where(p => p.OwnerStaffUserId != null).Select(p => p.OwnerStaffUserId!.Value), ct);
         var today = DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime);
         return projects.Select(p =>
@@ -215,7 +217,8 @@ public sealed class ProjectService(HubDbContext db, AuditTrail audit, TimeProvid
             var pr = progress.GetValueOrDefault(p.Id);
             return new ProjectSummary(p.Id, p.Number, p.Name, p.SpaceId, spaces.GetValueOrDefault(p.SpaceId, "—"),
                 p.OwnerStaffUserId is { } o ? people.GetValueOrDefault(o) : null, p.StartDate, p.DueDate, p.Status, pr?.Done ?? 0, pr?.Total ?? 0,
-                p.Status is ProjectState.Active or ProjectState.OnHold && p.DueDate is { } due && due < today, p.Version);
+                p.Status is ProjectState.Active or ProjectState.OnHold && p.DueDate is { } due && due < today, p.Version, p.FolderId,
+                p.FolderId is { } f ? folders.GetValueOrDefault(f) : null);
         }).ToList();
     }
 

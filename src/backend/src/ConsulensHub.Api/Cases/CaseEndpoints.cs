@@ -53,7 +53,7 @@ public static class CaseEndpoints
 
         cases.MapPatch("/{id:long}", async (long id, UpdateCaseRequest body, CaseService service, ClaimsPrincipal user, HttpContext http, CancellationToken ct) =>
             Versioned(http, await service.UpdateAsync(user.StaffId(), id, http.Request.IfMatchVersion(), body.ServiceName, body.ResponsibleStaffUserId,
-                body.ClearResponsible == true, ct)))
+                body.ClearResponsible == true, ct, body.CommerceSubscriptionId, body.ClearSubscription == true)))
             .RequirePermission(Permissions.CasesWrite);
 
         cases.MapPost("/{id:long}/stage", async (long id, ChangeStageRequest body, CaseService service, ClaimsPrincipal user, HttpContext http,
@@ -147,7 +147,8 @@ public static class CaseEndpoints
 }
 
 public sealed record CreateCaseRequest(int? CustomerId, Guid? CaseTypeId, string? ServiceName, int? TaxYear);
-public sealed record UpdateCaseRequest(string? ServiceName, Guid? ResponsibleStaffUserId, bool? ClearResponsible);
+public sealed record UpdateCaseRequest(string? ServiceName, Guid? ResponsibleStaffUserId, bool? ClearResponsible, long? CommerceSubscriptionId = null,
+    bool? ClearSubscription = null);
 public sealed record ChangeStageRequest(Guid? StageId, string? Note);
 public sealed record ReassignCaseRequest(Guid? MicroTeamId);
 public sealed record CaseNoteRequest(string? Body, IReadOnlyCollection<Guid>? Mentions);

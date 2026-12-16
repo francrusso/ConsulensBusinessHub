@@ -8,7 +8,9 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { formatDateTime, useMicroTeams, useStaff } from '@/features/admin/api'
-import { useCan } from '@/features/auth/useCurrentUser'
+import { useCan, useCurrentUser } from '@/features/auth/useCurrentUser'
+import { CustomFields, Participants, PrioritySelect, Subtasks } from './TaskExtras'
+import { useStatusChange } from './useStatusChange'
 import { WorkAttachments } from './WorkAttachments'
 import { apiDelete, apiPatch, apiPost, errorMessage } from '@/lib/api'
 import { textareaClass } from './NewTaskDialog'
@@ -33,6 +35,8 @@ function TaskView({ detail }: { detail: TaskDetail }) {
   const [description, setDescription] = useState(detail.description ?? '')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const update = useTaskMutation((body: Record<string, unknown>) => apiPatch<TaskDetail>(`/tasks/${t.id}`, body, t.version), 'Attività aggiornata')
+  const status = useStatusChange(t, 'Attività aggiornata')
+  const me = useCurrentUser().data
   const remove = useTaskMutation(() => apiDelete(`/tasks/${t.id}`, t.version), 'Attività eliminata', () => navigate('/attivita'))
   const assignee = t.assignee ? `p:${t.assignee.staffUserId}` : t.assigneeMicroTeam ? `t:${t.assigneeMicroTeam.id}` : ''
 
@@ -43,6 +47,11 @@ function TaskView({ detail }: { detail: TaskDetail }) {
       )} />
       <div className="grid xl:grid-cols-[1fr_320px]">
         <div className="min-w-0 px-5 py-5 xl:border-r">
+          {detail.parent && (
+            <Link to={`/attivita/${detail.parent.id}`} className="mb-1 inline-block text-[13px] text-muted-foreground hover:text-primary">
+              Sotto-attività di «{detail.parent.title}»
+            </Link>
+          )}
           <label htmlFor="task-title-edit" className="sr-only">Titolo</label>
           <Input id="task-title-edit" value={title} disabled={!canWrite} onChange={(e) => setTitle(e.target.value)}
             onBlur={() => title.trim() && title !== t.title && update.mutate({ title })}
@@ -53,18 +62,22 @@ function TaskView({ detail }: { detail: TaskDetail }) {
               onChange={(e) => setDescription(e.target.value)}
               onBlur={() => description !== (detail.description ?? '') && update.mutate(description.trim() ? { description } : { clearDescription: true })} />
           </div>
+          <Subtasks detail={detail} canWrite={canWrite} />
           <Checklist detail={detail} canWrite={canWrite} />
           <WorkAttachments owner="tasks" ownerId={t.id} canWrite={canWrite} variant="section" />
           <Comments taskId={t.id} canWrite={canWrite} />
         </div>
         <aside className="flex flex-col gap-4 px-5 py-5 text-sm">
           <Field label="Stato">
-            <Select value={t.status} disabled={!canWrite} onValueChange={(v) => update.mutate({ status: v as TaskStatus })}>
+            <Select value={t.status} disabled={!canWrite} onValueChange={(v) => status.send({ status: v as TaskStatus })}>
               <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>{(Object.keys(statusLabels) as TaskStatus[]).map((s) => <SelectItem key={s} value={s}>{statusLabels[s]}</SelectItem>)}</SelectContent>
             </Select>
           </Field>
-          <Field label="Assegnata a">
+          <Field label="Priorità">
+            <PrioritySelect value={t.priority ?? 'None'} disabled={!canWrite} onChange={(priority) => update.mutate({ priority })} />
+          </Field>
+          <Field label="Responsabile">
             <Select value={assignee} disabled={!canWrite} onValueChange={(v) => update.mutate({
               changeAssignee: true,
               assigneeStaffUserId: v.startsWith('p:') ? v.slice(2) : null,
@@ -76,6 +89,9 @@ function TaskView({ detail }: { detail: TaskDetail }) {
                 {(teams.data ?? []).filter((m) => m.isActive || `t:${m.id}` === assignee).map((m) => <SelectItem key={m.id} value={`t:${m.id}`}>Micro team · {m.name}</SelectItem>)}
               </SelectContent>
             </Select>
+          </Field>
+          <Field label="Partecipanti">
+            <Participants detail={detail} canWrite={canWrite} meId={me?.id} />
           </Field>
           <Field label="Scadenza">
             <div className="flex gap-2">
@@ -94,15 +110,18 @@ function TaskView({ detail }: { detail: TaskDetail }) {
               {t.projectId && <Link to={`/progetti/${t.projectId}`} className="text-secondary">Progetto PJ-{t.projectId}</Link>}
             </div>
           </Field>
+          <CustomFields detail={detail} canWrite={canWrite} />
           <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t pt-4 text-[13px]">
             <dt className="text-muted-foreground">Creata</dt><dd>{formatDateTime(t.createdAt)}{detail.createdBy ? ` · ${detail.createdBy.name}` : ''}</dd>
             {t.completedAt && <><dt className="text-muted-foreground">Fatta</dt><dd>{formatDateTime(t.completedAt)}{detail.completedBy ? ` · ${detail.completedBy.name}` : ''}</dd></>}
           </dl>
         </aside>
       </div>
+      {status.dialog}
       <ConfirmDialog open={confirmDelete} onOpenChange={setConfirmDelete} title="Eliminare l'attività?"
         description="L'attività sparisce dagli elenchi. Resta nel registro modifiche." confirmLabel="Elimina"
-        onConfirm={() => remove.mutate(undefined)} pending={remove.isPending} />
+        onConfirm={() => remove.mutate(undefined)} pending={remove.isPending}
+        {...(detail.subtasks?.length ? { description: `Insieme all'attività spariscono le sue ${detail.subtasks.length} sotto-attività. Restano nel registro modifiche.` } : {})} />
     </>
   )
 }
@@ -157,7 +176,7 @@ function Comments({ taskId, canWrite }: { taskId: number; canWrite: boolean }) {
       <ul className="flex flex-col gap-3">
         {comments.data?.map((c) => (
           <li key={c.id} className="rounded-[10px] border p-3">
-            <div className="text-[12px] text-muted-foreground">{c.author?.name ?? 'Sistema'} · {formatDateTime(c.createdAt)}{c.editedAt ? ' · modificato' : ''}</div>
+            <div className="text-[12px] text-muted-foreground">{c.author?.name ?? c.importedAuthorName ?? 'Sistema'} · {formatDateTime(c.createdAt)}{c.editedAt ? ' · modificato' : ''}</div>
             <p className="mt-1 text-sm whitespace-pre-wrap text-title">{c.body}</p>
           </li>
         ))}

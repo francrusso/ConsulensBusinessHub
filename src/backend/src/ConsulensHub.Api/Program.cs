@@ -82,6 +82,7 @@ api.MapTaskEndpoints();
 api.MapWorkAttachmentEndpoints();
 api.MapCrmEndpoints();
 api.MapProjectEndpoints();
+api.MapProjectFeatureEndpoints();
 api.MapEmailEndpoints();
 api.MapCommerceEndpoints();
 api.MapAutomationEndpoints();

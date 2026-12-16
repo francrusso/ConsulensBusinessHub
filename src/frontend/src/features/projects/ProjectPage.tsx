@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { RiAddLine, RiArrowLeftLine, RiArrowDownLine, RiArrowUpLine, RiCalendarLine, RiDeleteBinLine, RiLayoutColumnLine, RiListUnordered, RiSettings3Line } from '@remixicon/react'
+import { RiAddLine, RiArrowLeftLine, RiArrowDownLine, RiArrowUpLine, RiCalendarLine, RiDeleteBinLine, RiFileCopyLine, RiInputField, RiLayoutColumnLine, RiListUnordered, RiSettings3Line, RiTableLine } from '@remixicon/react'
 import { ListMessage, StatusChip, TintedButton } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -9,11 +9,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useCan } from '@/features/auth/useCurrentUser'
 import { NewTaskDialog } from '@/features/tasks/NewTaskDialog'
 import { Calendar, GroupedList } from '@/features/tasks/TasksPage'
-import { type TaskDetail, type TaskStatus, type TaskSummary, formatDue, useTaskMutation, useTasks } from '@/features/tasks/api'
+import { type TaskDetail, type TaskStatus, type TaskSummary, formatDue, priorityColors, priorityLabels, useTaskMutation, useTasks } from '@/features/tasks/api'
 import { apiPatch, apiPut, errorMessage } from '@/lib/api'
-import { type ProjectDetail, type ProjectState, type ProjectStatus, categoryLabels, projectStateLabels, useProject, useProjectMutation } from './api'
+import { type ProjectDetail, type ProjectState, type ProjectStatus, categoryLabels, projectStateLabels, useFolders, useProject, useProjectMutation } from './api'
+import { FieldsEditor, FromTemplateDialog, ProjectTableView, SaveTemplatesDialog } from './ProjectTable'
 
-type View = 'board' | 'list' | 'calendar'
+type View = 'board' | 'list' | 'table' | 'calendar'
 
 /** A project (REQ-PRJ-002…004): its tasks on a board by the project's own statuses, as a list or on a calendar. */
 export function ProjectPage() {
@@ -23,6 +24,10 @@ export function ProjectPage() {
   const [view, setView] = useState<View>('board')
   const [creating, setCreating] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
+  const [dialog, setDialog] = useState<'fields' | 'fromTemplate' | 'templates' | null>(null)
+  const folders = useFolders(project.data?.project.spaceId ?? null)
+  const moveFolder = useProjectMutation((folderId: string | null) =>
+    apiPut<ProjectDetail>(`/projects/${id}/folder`, { folderId }, project.data!.project.version), 'Progetto spostato')
   const canWrite = useCan('projects.write')
   const canWriteTasks = useCan('tasks.write')
   const setState = useProjectMutation((status: ProjectState) =>
@@ -31,7 +36,8 @@ export function ProjectPage() {
   if (project.isPending) return <ListMessage>Caricamento…</ListMessage>
   if (project.isError) return <ListMessage error>{errorMessage(project.error)}</ListMessage>
   const { project: p, description, statuses } = project.data
-  const items = tasks.data?.items ?? []
+  // Subtasks show inside their task (REQ-PRJ-102); the table lists them under it.
+  const items = (tasks.data?.items ?? []).filter((t) => !t.parentTaskId)
   const pct = p.tasksTotal === 0 ? 0 : Math.round((p.tasksDone / p.tasksTotal) * 100)
   const archived = p.status === 'Archived'
 
@@ -50,10 +56,23 @@ export function ProjectPage() {
           ) : <StatusChip>{projectStateLabels[p.status]}</StatusChip>}
           <div className="flex-1" />
           {canWrite && <Button variant="outline" onClick={() => setEditing(true)}><RiSettings3Line aria-hidden /> Stati</Button>}
+          {canWrite && <Button variant="outline" onClick={() => setDialog('fields')}><RiInputField aria-hidden /> Campi</Button>}
+          {canWrite && <Button variant="outline" onClick={() => setDialog('templates')}><RiFileCopyLine aria-hidden /> Modelli</Button>}
+          {canWriteTasks && !archived && <Button variant="outline" onClick={() => setDialog('fromTemplate')}>Da modello</Button>}
           {canWriteTasks && !archived && <TintedButton onClick={() => setCreating(statuses[0]?.id ?? null)}><RiAddLine aria-hidden /> Nuova attività</TintedButton>}
         </div>
         <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
           <div className="flex gap-1.5"><dt className="text-muted-foreground">Spazio</dt><dd className="text-title">{p.spaceName}</dd></div>
+          <div className="flex items-center gap-1.5"><dt className="text-muted-foreground">Cartella</dt>
+            <dd>{canWrite ? (
+              <Select value={p.folderId ?? 'none'} onValueChange={(v) => moveFolder.mutate(v === 'none' ? null : v)}>
+                <SelectTrigger aria-label="Cartella" className="h-7 w-48"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Nessuna</SelectItem>
+                  {(folders.data ?? []).filter((f) => !f.isArchived || f.id === p.folderId).map((f) => <SelectItem key={f.id} value={f.id}>{f.name}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            ) : <span className="text-title">{p.folderName ?? '—'}</span>}</dd></div>
           <div className="flex gap-1.5"><dt className="text-muted-foreground">Responsabile</dt><dd className="text-title">{p.owner?.name ?? '—'}</dd></div>
           <div className="flex gap-1.5"><dt className="text-muted-foreground">Scadenza</dt>
             <dd className={p.overdue ? 'font-medium text-danger-foreground' : 'text-title'}>{p.dueDate ? new Date(`${p.dueDate}T00:00:00`).toLocaleDateString('it-IT') : '—'}</dd></div>
@@ -68,7 +87,7 @@ export function ProjectPage() {
       <div className="flex items-center px-5 py-3">
         <div className="flex-1" />
         <div role="group" aria-label="Vista" className="flex rounded-[9px] border p-0.5">
-          {([['board', 'Bacheca', RiLayoutColumnLine], ['list', 'Elenco', RiListUnordered], ['calendar', 'Calendario', RiCalendarLine]] as const).map(([v, label, Icon]) => (
+          {([['board', 'Bacheca', RiLayoutColumnLine], ['list', 'Elenco', RiListUnordered], ['table', 'Tabella', RiTableLine], ['calendar', 'Calendario', RiCalendarLine]] as const).map(([v, label, Icon]) => (
             <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}
               className={`flex h-8 items-center gap-1.5 rounded-[7px] px-3 text-sm ${view === v ? 'bg-[#e2edfc] font-medium text-primary' : 'text-foreground hover:text-title'}`}>
               <Icon className="size-4" aria-hidden />{label}
@@ -80,9 +99,13 @@ export function ProjectPage() {
         : tasks.isError ? <ListMessage error>{errorMessage(tasks.error)}</ListMessage>
           : view === 'board' ? <ProjectBoard statuses={statuses} items={items} onAdd={!archived && canWriteTasks ? setCreating : undefined} />
             : view === 'list' ? <GroupedList items={items.filter((t) => t.status !== 'Done')} />
+              : view === 'table' ? <ProjectTableView project={project.data} />
               : <Calendar items={items} />}
       {creating && <NewTaskDialog onClose={() => setCreating(null)} projectId={id} projectStatusId={creating} />}
       {editing && <StatusEditor project={project.data} onClose={() => setEditing(false)} />}
+      {dialog === 'fields' && <FieldsEditor project={project.data} onClose={() => setDialog(null)} />}
+      {dialog === 'fromTemplate' && <FromTemplateDialog project={project.data} onClose={() => setDialog(null)} />}
+      {dialog === 'templates' && <SaveTemplatesDialog project={project.data} onClose={() => setDialog(null)} />}
     </>
   )
 }
@@ -118,6 +141,8 @@ function ProjectBoard({ statuses, items, onAdd }: { statuses: ProjectStatus[]; i
                   <div className="mt-1.5 flex items-center gap-2 text-[12px]">
                     <span className={t.overdue ? 'font-medium text-danger-foreground' : 'text-muted-foreground'}>{formatDue(t)}</span>
                     {t.checklistTotal > 0 && <span className="text-muted-foreground">{t.checklistDone}/{t.checklistTotal}</span>}
+                    {(t.subtasksTotal ?? 0) > 0 && <span className="text-muted-foreground">↳ {t.subtasksDone}/{t.subtasksTotal}</span>}
+                    {t.priority && t.priority !== 'None' && <span className="size-2 rounded-full" style={{ background: priorityColors[t.priority] }} title={priorityLabels[t.priority]} aria-label={`Priorità ${priorityLabels[t.priority]}`} />}
                     <span className="ml-auto truncate text-muted-foreground">{t.assignee?.name ?? t.assigneeMicroTeam?.name}</span>
                   </div>
                 </Link>

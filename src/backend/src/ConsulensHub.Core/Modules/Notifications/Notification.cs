@@ -14,6 +14,8 @@ public enum NotificationKind
     LeadAssigned, LeadInactive,
     // Automations (B.17).
     AutomationNotice, AutomationPaused,
+    // Projects, first release of phase 5 (B.18): followed tasks.
+    TaskFollowed, TaskFollowedActivity,
 }
 
 /// <summary>A notification to one staff member (D-072). Email delivery comes later (EmailSentAt).</summary>

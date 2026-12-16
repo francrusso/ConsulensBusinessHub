@@ -73,6 +73,20 @@ function CaseView({ detail }: { detail: CaseDetail }) {
                 </ul>
               )}
           </Panel>
+          {detail.subscription && (
+            <Panel title="Abbonamento">
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+                <dt className="text-muted-foreground">Piano</dt><dd>{detail.subscription.planName ?? '—'}</dd>
+                <dt className="text-muted-foreground">Stato</dt>
+                <dd className={['cancelled', 'expired'].includes(detail.subscription.status) ? 'font-medium text-success-foreground' : ''}>
+                  {subscriptionStatus[detail.subscription.status] ?? detail.subscription.status}
+                </dd>
+                {detail.subscription.startDate && <><dt className="text-muted-foreground">Inizio</dt><dd>{formatDay(detail.subscription.startDate)}</dd></>}
+                {detail.subscription.nextPaymentDate && <><dt className="text-muted-foreground">Prossimo rinnovo</dt><dd>{formatDay(detail.subscription.nextPaymentDate)}</dd></>}
+                {detail.subscription.endDate && <><dt className="text-muted-foreground">Fine</dt><dd>{formatDay(detail.subscription.endDate)}</dd></>}
+              </dl>
+            </Panel>
+          )}
           <Panel title="Dati">
             <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
               <dt className="text-muted-foreground">Tipo</dt><dd>{c.typeName}</dd>
@@ -262,3 +276,10 @@ function HistorySection({ caseId }: { caseId: number }) {
     </Panel>
   )
 }
+
+/** WooCommerce subscription statuses, as the customer page shows them. */
+const subscriptionStatus: Record<string, string> = {
+  active: 'Attivo', 'on-hold': 'Sospeso', cancelled: 'Annullato', expired: 'Scaduto', 'pending-cancel': 'In annullamento', pending: 'In attesa',
+}
+
+const formatDay = (iso: string) => new Date(iso).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Rome' })

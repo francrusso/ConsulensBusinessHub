@@ -24,7 +24,11 @@ public sealed record CaseSummary(long Id, string Number, Guid CaseTypeId, string
 public sealed record CaseLinkView(Guid Id, long ConversationId, string Label);
 
 public sealed record CaseDetail(CaseSummary Case, IReadOnlyList<StageView> Stages, int? OrderId, int? OrderLineId, PersonView? CreatedBy,
-    IReadOnlyList<CaseLinkView> Conversations);
+    IReadOnlyList<CaseLinkView> Conversations, CaseSubscriptionView? Subscription = null);
+
+/// <summary>The WooCommerce subscription of a cancellation (REQ-PRJ-108): status, plan and dates only.</summary>
+public sealed record CaseSubscriptionView(long Id, string? PlanName, string Status, DateTimeOffset? StartDate, DateTimeOffset? NextPaymentDate,
+    DateTimeOffset? EndDate);
 
 public sealed record BoardColumn(StageView Stage, IReadOnlyList<CaseSummary> Cases);
 
