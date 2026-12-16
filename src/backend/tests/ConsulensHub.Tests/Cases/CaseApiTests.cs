@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using ConsulensHub.Api.Auth;
 using ConsulensHub.Core.Modules.Cases;
+using ConsulensHub.Core.Modules.Commerce;
 using ConsulensHub.Core.Modules.Customers;
 using ConsulensHub.Core.Modules.Notifications;
 using ConsulensHub.Core.Modules.Organization;
@@ -355,14 +356,12 @@ public sealed class CaseApiTests : IDisposable
         var (admin, _) = await StaffAsync("admin@consulens.test", superAdmin: true);
         (await admin.PostAsJsonAsync("/api/v1/case-products", new { wooProductId = 77, caseTypeId = CaseType.ServicePlusId, serviceName = "Rateizzazione cartella" }))
             .EnsureSuccessStatusCode();
-        await _factory.SeedPlatformAsync(p =>
-        {
-            p.Add(new PlatformOrder { OrderId = 500, Number = "5000", CustomerId = 101, CreatedAt = Open.UtcDateTime.AddHours(-2), PaidAt = Open.UtcDateTime.AddHours(-1), Status = "processing", Total = 99 });
-            p.Add(new PlatformOrderLine { OrderLineId = 900, OrderId = 500, ProductId = 77, Name = "Rateizzazione", Quantity = 1, Total = 99 });
-            p.Add(new PlatformOrderLine { OrderLineId = 901, OrderId = 500, ProductId = 12, Name = "Abbonamento", Quantity = 1, Total = 0 });
-            p.Add(new PlatformOrder { OrderId = 501, CustomerId = 101, CreatedAt = Open.UtcDateTime.AddHours(-2), PaidAt = Open.UtcDateTime.AddHours(-1), Status = "pending", Total = 99 });
-            p.Add(new PlatformOrderLine { OrderLineId = 902, OrderId = 501, ProductId = 77, Name = "Rateizzazione", Quantity = 1, Total = 99 });
-        });
+        var paid = Open.AddHours(-1);
+        _factory.Commerce.Orders.Add(new WooOrderData(500, 9101, "cliente101@esempio.it", "processing", "5000", 99, "Carta", Open.AddHours(-2), paid, paid,
+            [new WooOrderItemData(900, 77, null, "Rateizzazione", 1, 99), new WooOrderItemData(901, 12, null, "Abbonamento", 1, 0)]));
+        _factory.Commerce.Orders.Add(new WooOrderData(501, 9101, "cliente101@esempio.it", "pending", "5001", 99, "Carta", Open.AddHours(-2), null, paid,
+            [new WooOrderItemData(902, 77, null, "Rateizzazione", 1, 99)]));
+        await WithServiceAsync(sp => sp.GetRequiredService<CommerceSyncService>().SyncAsync(CancellationToken.None));
 
         var first = await WithServiceAsync(sp => sp.GetRequiredService<CaseOrderImporter>().RunAsync(CancellationToken.None));
         var second = await WithServiceAsync(sp => sp.GetRequiredService<CaseOrderImporter>().RunAsync(CancellationToken.None));

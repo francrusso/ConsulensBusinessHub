@@ -1,4 +1,5 @@
 using System.Globalization;
+using ConsulensHub.Core.Modules.Commerce;
 using ConsulensHub.Core.Modules.Customers;
 using ConsulensHub.Core.Modules.Integration;
 using ConsulensHub.Core.Modules.Notifications;
@@ -13,9 +14,9 @@ public sealed record ProductCandidate(int WooProductId, int? WooVariationId, str
 public sealed record OrderImportResult(int Read, int Created, int Skipped);
 
 /// <summary>
-/// Cases from paid orders (REQ-PRA-001, API §1 "Creazione automatica"): every 5 minutes the Worker reads the paid orders (Status processing or
-/// completed, D-081) since the last point read, with one day of overlap, and opens one case per line of a matched product. Reading twice never
-/// creates a second case (SourceKey). Lines without a customer are reported to the Super Administrators once a day.
+/// Cases from paid orders (REQ-PRA-001, API §1 "Creazione automatica"): every 5 minutes the Worker reads the paid orders of the WooCommerce copy
+/// (D-129: processing or completed, with a payment date) since the last point read, with one day of overlap, and opens one case per line of a
+/// matched product. Reading twice never creates a second case (SourceKey). Lines without a customer are reported to the Super Administrators once a day.
 /// </summary>
 public sealed class CaseOrderImporter(HubDbContext db, PlatformDbContext platform, CaseService cases, NotificationService notifications, TimeProvider clock)
 {
@@ -37,32 +38,30 @@ public sealed class CaseOrderImporter(HubDbContext db, PlatformDbContext platfor
             : now.UtcDateTime - FirstLookBack;
 
         var products = await db.Set<CaseProduct>().AsNoTracking().Where(p => p.IsActive).ToListAsync(ct);
-        var productIds = products.Select(p => p.WooProductId).Distinct().ToList();
-        var orders = await platform.Orders.Where(o => o.PaidAt != null && o.PaidAt >= since && o.Status != null && PaidStatuses.Contains(o.Status))
+        var sinceAt = new DateTimeOffset(DateTime.SpecifyKind(since, DateTimeKind.Utc));
+        var orders = await db.Set<WooOrder>().AsNoTracking().Where(o => o.PaidAt != null && o.PaidAt >= sinceAt && WooOrder.PaidStatuses.Contains(o.Status))
             .OrderBy(o => o.PaidAt).Take(2000).ToListAsync(ct);
-        var orderIds = orders.Select(o => o.OrderId).ToList();
-        var lines = productIds.Count == 0 ? []
-            : await platform.OrderLines.Where(l => orderIds.Contains(l.OrderId) && productIds.Contains(l.ProductId)).ToListAsync(ct);
+        var lines = orders.SelectMany(o => o.Items.Select(i => (Order: o, Line: i)))
+            .Where(x => products.Any(p => p.WooProductId == x.Line.ProductId)).ToList();
 
         int created = 0, skipped = 0;
         var withoutCustomer = new List<string>();
-        foreach (var line in lines)
+        foreach (var (order, line) in lines)
         {
-            var order = orders.Single(o => o.OrderId == line.OrderId);
             var product = products.FirstOrDefault(p => p.WooProductId == line.ProductId && p.WooVariationId == line.VariationId)
                           ?? products.FirstOrDefault(p => p.WooProductId == line.ProductId && p.WooVariationId == null);
             if (product is null) { skipped++; continue; }
             if (order.CustomerId is not { } customerId || !await platform.Customers.AnyAsync(c => c.CustomerId == customerId, ct))
             {
                 skipped++;
-                withoutCustomer.Add(order.Number ?? order.OrderId.ToString(CultureInfo.InvariantCulture));
+                withoutCustomer.Add(order.Number ?? order.Id.ToString(CultureInfo.InvariantCulture));
                 continue;
             }
             var taxYear = order.PaidAt is { } paid ? paid.Year - 1 : (int?)null;
-            if (await cases.OpenFromOrderLineAsync(customerId, order.OrderId, line.OrderLineId, product, taxYear, ct) is not null) created++;
+            if (await cases.OpenFromOrderLineAsync(customerId, checked((int)order.Id), checked((int)line.LineId), product, taxYear, ct) is not null) created++;
         }
 
-        var newest = orders.Count == 0 ? (DateTime?)null : orders.Max(o => o.PaidAt);
+        var newest = orders.Count == 0 ? (DateTime?)null : orders.Max(o => o.PaidAt)!.Value.UtcDateTime;
         var mark = (newest ?? since + (setting is null ? TimeSpan.Zero : Overlap)).ToString("O", CultureInfo.InvariantCulture);
         if (setting is null) db.Set<AppSetting>().Add(AppSetting.Create(WatermarkKey, mark, null, now));
         else if (newest is not null) setting.Set(mark, null, now);
@@ -79,15 +78,16 @@ public sealed class CaseOrderImporter(HubDbContext db, PlatformDbContext platfor
     {
         var since = clock.GetUtcNow().UtcDateTime.AddDays(-90);
         var matched = await db.Set<CaseProduct>().AsNoTracking().Select(p => new { p.WooProductId, p.WooVariationId }).ToListAsync(ct);
-        var rows = await (from l in platform.OrderLines
-                          join o in platform.Orders on l.OrderId equals o.OrderId
-                          where o.CreatedAt >= since
+        var sinceAt = new DateTimeOffset(DateTime.SpecifyKind(since, DateTimeKind.Utc));
+        var rows = await (from l in db.Set<WooOrderItem>()
+                          join o in db.Set<WooOrder>() on l.OrderId equals o.Id
+                          where o.CreatedAt >= sinceAt
                           group new { l, o } by new { l.ProductId, l.VariationId } into g
                           select new { g.Key.ProductId, g.Key.VariationId, Name = g.Max(x => x.l.Name), Lines = g.Count(), Last = g.Max(x => x.o.CreatedAt) })
             .ToListAsync(ct);
         return rows.Where(r => !matched.Any(m => m.WooProductId == r.ProductId && (m.WooVariationId == r.VariationId || m.WooVariationId == null)))
             .OrderByDescending(r => r.Lines).Take(200)
-            .Select(r => new ProductCandidate(r.ProductId, r.VariationId, r.Name, r.Lines, r.Last)).ToList();
+            .Select(r => new ProductCandidate(checked((int)r.ProductId), r.VariationId is { } v ? checked((int)v) : null, r.Name, r.Lines, r.Last.UtcDateTime)).ToList();
     }
 
     private async Task NotifyAdminsAsync(string detail, CancellationToken ct)

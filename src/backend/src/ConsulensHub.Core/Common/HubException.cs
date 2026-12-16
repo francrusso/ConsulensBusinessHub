@@ -20,6 +20,8 @@ public enum HubErrorKind
 public sealed class HubException(HubErrorKind kind, string message) : Exception(message)
 {
     public HubErrorKind Kind { get; } = kind;
+    /// <summary>Extra detail for the client (the problems of an automation drawing, by block).</summary>
+    public object? Details { get; init; }
 
     public static HubException NotFound(string what) => new(HubErrorKind.NotFound, $"{what} non trovato.");
     public static HubException Validation(string message) => new(HubErrorKind.Validation, message);

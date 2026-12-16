@@ -161,7 +161,30 @@ Obiettivo: ogni area del Hub funziona in una forma minima, così il personale la
 | REQ-EML-004 | Esiti da Brevo (webhook): consegnata, aperta, click, rimbalzo, reclamo, disiscrizione; disiscritti e rimbalzi permanenti esclusi dagli invii successivi | D-058 |
 | REQ-EML-005 | Fino alla Fase 6 completa le **email automatiche** restano in ActiveCampaign (D-057); editor a blocchi e automazioni email: fase completa | D-057, D-073 |
 
+## AUT — Automazioni (Fase 4 completa) · APPROVATI (D-130)
+
+Perimetro: motore Elsa con editor visuale proprio (D-070); le automazioni le creano e le attivano anche colleghi non tecnici (D-126, D-127); le email automatiche restano in ActiveCampaign, comandate dal Hub (D-125). **PROPOSTA AI** = da confermare con l'approvazione.
+
+| ID | Requisito | Fonte |
+|---|---|---|
+| REQ-AUT-001 | **Editor visuale** (pagina Automazioni): un blocco di inizio, passi in sequenza, ramificazioni sì/no, **attese** (per un tempo, fino a una data, fino a un evento con tempo massimo), fine. Testi e blocchi in italiano, con il linguaggio del lavoro (pratiche, fasi, opportunità, tag) | D-070, D-126 |
+| REQ-AUT-002 | Stati: bozza, attiva, sospesa, archiviata. Ogni modifica di un'automazione attiva crea una **nuova versione**; le esecuzioni già partite finiscono con la versione con cui sono partite | Brief §6.9 · PROPOSTA AI |
+| REQ-AUT-003 | **Inizi**: lead creato (per fonte e campagna); opportunità creata, cambio di fase, vinta, persa; pratica creata, cambio di fase, chiusa (per tipo); attività completata; ordine pagato (per prodotto); abbonamento: rinnovo tra N giorni, rinnovo non riuscito, sospeso, scaduto o annullato; call Calendly prenotata, annullata, no-show (per tipo di evento); avvio manuale su una persona dalla sua scheda | D-128, D-129 · PROPOSTA AI |
+| REQ-AUT-004 | **Condizioni**: regime, fonte e campagna, prodotto o piano, micro team, commerciale, è cliente o lead, consenso marketing, fase attuale, tag presenti in ActiveCampaign, giorni da una data | PROPOSTA AI |
+| REQ-AUT-005 | **Azioni nel Hub**: crea attività (assegnata a commerciale, micro team, persona scelta); assegna il commerciale (a turno o persona scelta); sposta un'opportunità o una pratica di fase; crea una pratica; aggiunge una nota interna; manda una notifica a una persona o a chi ha un ruolo | D-053 · PROPOSTA AI |
+| REQ-AUT-006 | **Azioni verso ActiveCampaign**: aggiungi o togli un tag, aggiorna un campo personalizzato, aggiungi o togli da una lista, inserisci il contatto in un'automazione AC. Prima di ogni azione il Hub crea o aggiorna il contatto in AC (email, nome, telefono, consensi) | D-125 |
+| REQ-AUT-007 | **Allineamento con ActiveCampaign**: i lead che entrano dal Hub (modulo del sito, manuali) arrivano anche in AC; disiscrizioni e rimbalzi di AC tornano nel Hub (webhook) e aggiornano il consenso; nessun contatto senza consenso entra in liste o automazioni di marketing | D-057, D-125 |
+| REQ-AUT-008 | **Calendly**: il Hub riceve prenotazioni, annullamenti e no-show tramite webhook firmato e li collega al contatto o cliente per email; compaiono nella scheda | D-128 |
+| REQ-AUT-009 | **Abbonamenti e ordini da WooCommerce** (transitorio, poi Piattaforma): API in sola lettura, webhook dei cambi di stato, riallineamento periodico; dietro un'interfaccia unica. Sblocca anche servizi plus automatici e opportunità vinta all'acquisto | D-129 |
+| REQ-AUT-010 | **Protezioni**: simulazione obbligatoria prima di attivare (su chi avrebbe agito nell'ultimo mese e con quali azioni); la stessa automazione agisce su una persona una sola volta per evento; blocco dei cicli tra automazioni; pausa automatica e notifica a chi l'ha creata oltre una soglia di esecuzioni in un'ora; pulsante "Sospendi subito"; attivazioni, modifiche e sospensioni nel registro delle modifiche | D-127 |
+| REQ-AUT-011 | **Storico esecuzioni**: per ogni automazione (chi è entrato, a che passo è, errori) e per ogni persona (scheda cliente e opportunità). Errori temporanei ripetuti in automatico; dopo i tentativi notifica a chi l'ha creata | Brief §6.9 · PROPOSTA AI |
+| REQ-AUT-012 | **Permessi**: `automations.read` per vedere; `automations.manage` per creare, simulare e attivare, assegnato con i ruoli (non nel ruolo "Personale" di default, come gli invii massivi) | D-126 · PROPOSTA AI |
+| REQ-AUT-013 | **Migrazione** delle automazioni AC (D-055), in quest'ordine: (1) quelle che oggi partono da una fase di pipeline AC, che smettono di funzionare quando le pipeline passano al Hub: il Hub manda un tag e l'automazione AC riparte da quel tag; (2) quelle già coperte dal Hub (assegnazioni, notifiche interne, fasi di attivazione): archiviate in AC; (3) le altre una per una con l'utente. PRECOMPILATA RICHIESTA e SCARICATA → "Da ridisegnare" (D-116); risparmio fiscale → archiviate (D-124); partnership → OI-36 | D-055, D-125 · PROPOSTA AI |
+| REQ-AUT-014 | **Rinnovi**: il Hub tiene aggiornati in AC i campi con la data del prossimo rinnovo e lo stato dell'abbonamento, così le automazioni AC dei rinnovi continuano a funzionare finché non vengono ridisegnate. Cosa fanno oggi e con quali tempi: da chiarire | D-129 · PROPOSTA AI |
+
+Esclusi da questa fase: testi e invio delle email automatiche nel Hub (restano in AC, D-125); Meta Lead Ads ed eventi di conversione Facebook (fase successiva); punteggio dei lead; test A/B.
+
 ### Rinviato alle fasi complete
 
-Motore di automazioni con editor visuale (Elsa, D-070) e migrazione delle automazioni AC; Meta Lead Ads ed eventi di conversione Facebook; provvigioni (D-067, futuro); funzioni avanzate di progetto (REQ-PRJ-005); editor email a blocchi e automazioni email.
+Meta Lead Ads ed eventi di conversione Facebook; provvigioni (D-067, futuro); funzioni avanzate di progetto (REQ-PRJ-005); editor email a blocchi e automazioni email.
 

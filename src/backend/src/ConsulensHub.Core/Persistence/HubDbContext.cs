@@ -1,4 +1,5 @@
 using ConsulensHub.Core.Modules.Audit;
+using ConsulensHub.Core.Modules.Automations;
 using ConsulensHub.Core.Modules.Customers;
 using ConsulensHub.Core.Modules.Notes;
 using ConsulensHub.Core.Modules.Notifications;
@@ -27,6 +28,35 @@ public sealed class HubDbContext(DbContextOptions<HubDbContext> options) : DbCon
     public DbSet<SearchIndexEntry> SearchIndex => Set<SearchIndexEntry>();
     public DbSet<PlatformSyncMessage> PlatformSyncOutbox => Set<PlatformSyncMessage>();
     public DbSet<IdempotencyRecord> IdempotencyRecords => Set<IdempotencyRecord>();
+
+    /// <summary>
+    /// Events about rows created in this same save know their id only after the insert (identity): they are saved right after, in the same
+    /// transaction where the database supports it, so the change and its event are stored together or not at all (DATABASE_SCHEMA B.17).
+    /// </summary>
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        var pending = ChangeTracker.Entries<AutomationEvent>().Where(e => e.State == EntityState.Added && e.Entity.PendingSubject is not null)
+            .Select(e => e.Entity).ToList();
+        if (pending.Count == 0) return await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        foreach (var e in pending) Entry(e).State = EntityState.Detached;
+        var own = Database.IsRelational() && Database.CurrentTransaction is null ? await Database.BeginTransactionAsync(cancellationToken) : null;
+        try
+        {
+            var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            foreach (var e in pending)
+            {
+                e.ResolveSubject();
+                Set<AutomationEvent>().Add(e);
+            }
+            saved += await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+            if (own is not null) await own.CommitAsync(cancellationToken);
+            return saved;
+        }
+        finally
+        {
+            if (own is not null) await own.DisposeAsync();
+        }
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

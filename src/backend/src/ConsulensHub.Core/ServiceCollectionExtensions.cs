@@ -89,6 +89,9 @@ public static class ServiceCollectionExtensions
         AddWithDatabase<InboundEmailService>(services);
         AddWithDatabase<WidgetService>(services);
         AddWithDatabase<SupportLinkReader>(services);
+        services.AddOptions<Modules.Commerce.CommerceOptions>().Bind(configuration.GetSection(Modules.Commerce.CommerceOptions.SectionName));
+        services.TryAddSingleton<Modules.Commerce.ICommerceFeed>(sp => new Modules.Commerce.WooCommerceFeed(
+            new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, sp.GetRequiredService<IOptions<Modules.Commerce.CommerceOptions>>()));
         services.AddOptions<Modules.Crm.CrmOptions>().Bind(configuration.GetSection(Modules.Crm.CrmOptions.SectionName));
         services.AddOptions<Modules.Crm.Import.AcImportOptions>().Bind(configuration.GetSection(Modules.Crm.Import.AcImportOptions.SectionName));
         services.AddOptions<Modules.Support.Import.TidioImportOptions>().Bind(configuration.GetSection(Modules.Support.Import.TidioImportOptions.SectionName));
@@ -105,6 +108,11 @@ public static class ServiceCollectionExtensions
         AddWithPlatform<Modules.Crm.Import.AcImportService>(services);
         AddWithPlatform<Modules.Email.DirectEmailService>(services);
         AddWithPlatform<Modules.Email.CampaignService>(services);
+        AddWithPlatform<Modules.Commerce.CommerceSyncService>(services);
+        AddWithPlatform<Modules.Automations.AutomationFactsLoader>(services);
+        AddWithPlatform<Modules.Automations.AutomationService>(services);
+        AddWithPlatform<Modules.Automations.AutomationExecutor>(services);
+        AddWithDatabase<Modules.Automations.AutomationDispatcher>(services);
 
         return services;
     }

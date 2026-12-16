@@ -1,3 +1,4 @@
+using ConsulensHub.Core.Modules.Automations;
 using System.Diagnostics;
 using System.Globalization;
 using ConsulensHub.Core.Common;
@@ -71,6 +72,12 @@ public sealed class CrmService(HubDbContext db, PlatformDbContext platform, Audi
             db.Set<OpportunityEvent>().Add(OpportunityEvent.For(o, OpportunityEventKind.Assigned, null, await NameOfAsync(assigned, ct), me,
                 input.OwnerStaffUserId is null ? "Assegnazione a turno" : null, now));
         audit.Record(me, "opportunity.created", EntityType, $"{email}:{now.UtcTicks}", after: o.AuditView());
+        db.RaiseLater(AutomationEventKinds.LeadCreated, AutomationSubject.Opportunity, () => o.Id, contact.CustomerId, contact.Id == 0 ? null : contact.Id,
+            new Dictionary<string, object?>
+            {
+                ["channel"] = input.Source.Channel.ToString(), ["campaign"] = input.Source.Campaign, ["taxRegime"] = input.TaxRegime?.ToString(),
+                ["email"] = email, ["marketingConsent"] = contact.MarketingConsent,
+            }, now, () => contact.Id);
         await db.SaveChangesAsync(ct); // the note needs the opportunity id
         if (!string.IsNullOrWhiteSpace(input.Note))
             db.Set<CrmNote>().Add(CrmNote.Create(contact.Id, o.Id, me, input.Note, me is null ? CrmNoteSource.WebsiteForm : CrmNoteSource.Hub, now));
@@ -186,6 +193,7 @@ public sealed class CrmService(HubDbContext db, PlatformDbContext platform, Audi
             };
             db.Set<OpportunityEvent>().Add(OpportunityEvent.For(o, kind, StageLabel(fromStage), StageLabel(stage), me,
                 stage == OpportunityStage.Lost ? LostReasonLabel(change.LostReason!.Value) + (o.LostNote is { } n ? $": {n}" : "") : null, now));
+            await RaiseStageChangedAsync(o, fromStage, now, ct);
         }
         audit.Record(me, "opportunity.updated", EntityType, o.Id, before, o.AuditView());
         await db.SaveChangesAsync(ct);
@@ -339,6 +347,7 @@ public sealed class CrmService(HubDbContext db, PlatformDbContext platform, Audi
                 db.Set<OpportunityEvent>().Add(OpportunityEvent.For(o, OpportunityEventKind.AutoClosed, StageLabel(from), StageLabel(OpportunityStage.Lost), null,
                     $"Nessuna attività da {closeDays} giorni (D-066)", now));
                 audit.Record(null, "opportunity.auto_closed", EntityType, o.Id, before, o.AuditView());
+                await RaiseStageChangedAsync(o, from, now, ct);
                 closed++;
             }
             else if (o.InactivityWarnedAt is null)
@@ -385,7 +394,45 @@ public sealed class CrmService(HubDbContext db, PlatformDbContext platform, Audi
         return changed;
     }
 
+    /// <summary>
+    /// A subscription bought with the email of an open sale (REQ-CRM-006, D-129): the most recent open opportunity of that contact is won, with the
+    /// order and the customer, and its activation starts. Nothing happens without an open sale. Returns the opportunity won, if any.
+    /// </summary>
+    internal async Task<long?> WinFromPurchaseAsync(string email, int? customerId, long? orderId, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(email)) return null;
+        var o = await (from x in db.Set<Opportunity>()
+                       join c in db.Set<CrmContact>() on x.ContactId equals c.Id
+                       where c.Email == email && (x.Stage == OpportunityStage.ToContact || x.Stage == OpportunityStage.InContact)
+                       orderby x.OpenedAt descending
+                       select x).FirstOrDefaultAsync(ct);
+        if (o is null) return null;
+        var before = o.AuditView();
+        var from = o.Stage;
+        var now = clock.GetUtcNow();
+        o.MoveTo(OpportunityStage.Won, null, null, customerId, orderId is { } id && id <= int.MaxValue ? (int)id : null, now);
+        db.Set<OpportunityEvent>().Add(OpportunityEvent.For(o, OpportunityEventKind.Won, StageLabel(from), StageLabel(OpportunityStage.Won), null,
+            orderId is { } n ? $"Abbonamento acquistato (ordine WooCommerce {n})" : "Abbonamento acquistato", now));
+        audit.Record(null, "opportunity.won_by_purchase", EntityType, o.Id, before, o.AuditView());
+        await RaiseStageChangedAsync(o, from, now, ct);
+        await db.SaveChangesAsync(ct);
+        await OpenActivationAsync(null, o, ct);
+        return o.Id;
+    }
+
     // ---------------------------------------------------------------- helpers
+
+    /// <summary>Automations can start from a change of stage (REQ-AUT-003): from, to, regime and the reason of a loss.</summary>
+    private async Task RaiseStageChangedAsync(Opportunity o, OpportunityStage from, DateTimeOffset now, CancellationToken ct)
+    {
+        var contact = await db.Set<CrmContact>().Where(c => c.Id == o.ContactId).Select(c => new { c.CustomerId, c.Email }).SingleAsync(ct);
+        db.Raise(AutomationEventKinds.OpportunityStageChanged, AutomationSubject.Opportunity, o.Id, o.WonCustomerId ?? contact.CustomerId, o.ContactId,
+            new Dictionary<string, object?>
+            {
+                ["from"] = from.ToString(), ["to"] = o.Stage.ToString(), ["lostReason"] = o.LostReason?.ToString(), ["taxRegime"] = o.TaxRegime?.ToString(),
+                ["channel"] = o.SourceChannel.ToString(), ["campaign"] = o.SourceCampaign, ["email"] = contact.Email,
+            }, now);
+    }
 
     /// <summary>A won sale with a customer opens its activation once (REQ-ATV-002); without a customer it waits for the email match.</summary>
     private async Task OpenActivationAsync(Guid? me, Opportunity o, CancellationToken ct)

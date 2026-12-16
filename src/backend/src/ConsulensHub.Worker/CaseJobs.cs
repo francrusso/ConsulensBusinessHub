@@ -24,7 +24,7 @@ public sealed class CaseOrderWorker(IServiceScopeFactory scopes, ILogger<CaseOrd
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                logger.LogWarning(ex, "Cases from orders not read (hub.Orders available after D-081?); retrying in {Interval}", Interval);
+                logger.LogWarning(ex, "Cases from orders not read; retrying in {Interval}", Interval);
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));

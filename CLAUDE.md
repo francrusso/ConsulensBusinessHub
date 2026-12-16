@@ -7,6 +7,7 @@ Fase 1 (ORG, CLI, HUB): requisiti (D-080), modello dati (D-082), API (D-083) e s
 Fase 2 (SUP, Customer Care): requisiti (D-103), modello dati (D-104), API (D-105) e sicurezza (D-106) approvati: sviluppo della Fase 2 sbloccato.
 Fase 3 (PRA, ATT): requisiti (D-117), modello dati, API e sicurezza (D-118) approvati: sviluppo della Fase 3 sbloccato.
 Versione base delle Fasi 4–6 (CRM, ATV, PRJ, EML): requisiti (D-122), modello dati, API e sicurezza (D-123) approvati: sviluppo sbloccato.
+Automazioni (Fase 4 completa): requisiti (D-130), modello dati, API e sicurezza (D-131) approvati: sviluppo sbloccato.
 Prima della produzione della Fase 1: testo della politica di conservazione (D-069) e prova di ripristino.
 
 ## Documenti da leggere prima di lavorare

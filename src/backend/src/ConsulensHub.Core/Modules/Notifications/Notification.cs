@@ -12,6 +12,8 @@ public enum NotificationKind
     CaseStartLate, CaseStuck, CasesReassigned, CaseOrderUnmatched, TaskAssigned, TaskDueToday, TaskOverdue,
     // Base version of phases 4–6 (B.13): sales.
     LeadAssigned, LeadInactive,
+    // Automations (B.17).
+    AutomationNotice, AutomationPaused,
 }
 
 /// <summary>A notification to one staff member (D-072). Email delivery comes later (EmailSentAt).</summary>

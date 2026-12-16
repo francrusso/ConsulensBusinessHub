@@ -83,8 +83,8 @@ internal sealed class RolePermissionConfiguration : IEntityTypeConfiguration<Rol
         builder.ToTable("RolePermissions");
         builder.HasKey(x => new { x.RoleId, x.Permission });
         builder.Property(x => x.Permission).HasMaxLength(60);
-        // Bulk email is never part of the default role: it is given explicitly (SECURITY §13.2).
-        builder.HasData(Permissions.All.Where(p => p.Code != Permissions.CampaignsManage)
+        // Bulk email and automations are never part of the default role: they are given explicitly (SECURITY §13.2, §14.1).
+        builder.HasData(Permissions.All.Where(p => !Permissions.ExplicitOnly.Contains(p.Code))
             .Select(p => new { RoleId = Role.DefaultRoleId, Permission = p.Code }).ToArray());
     }
 }

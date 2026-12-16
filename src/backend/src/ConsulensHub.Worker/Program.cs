@@ -1,5 +1,6 @@
 using ConsulensHub.Core;
 using ConsulensHub.Worker;
+using ConsulensHub.Worker.Automations;
 
 // One-off command: import of the Tidio history (D-112), without starting the background jobs.
 if (args.FirstOrDefault() == TidioImportCommand.Name) return await TidioImportCommand.RunAsync(args[1..]);
@@ -20,6 +21,8 @@ builder.Services.AddHostedService<CaseOrderWorker>();
 builder.Services.AddHostedService<CaseMonitor>();
 builder.Services.AddHostedService<CrmMonitor>();
 builder.Services.AddHostedService<EmailWorker>();
+builder.Services.AddHostedService<CommerceWorker>();
+builder.Services.AddAutomationEngine(builder.Configuration);
 
 var host = builder.Build();
 host.Run();

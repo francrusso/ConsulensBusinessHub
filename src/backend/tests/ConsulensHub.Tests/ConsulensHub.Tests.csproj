@@ -24,6 +24,8 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\ConsulensHub.Core\ConsulensHub.Core.csproj" />
     <ProjectReference Include="..\..\src\ConsulensHub.Api\ConsulensHub.Api.csproj" />
+    <!-- The Worker has its own top-level Program: aliased so that Program means the API's. -->
+    <ProjectReference Include="..\..\src\ConsulensHub.Worker\ConsulensHub.Worker.csproj" Aliases="worker" />
   </ItemGroup>
 
 </Project>

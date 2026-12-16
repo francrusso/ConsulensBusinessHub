@@ -1,3 +1,4 @@
+using ConsulensHub.Core.Modules.Automations;
 using System.Globalization;
 using ConsulensHub.Core.Common;
 using ConsulensHub.Core.Modules.Audit;
@@ -120,6 +121,7 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
         var task = await LoadAsync(id, ct);
         VersionCheck.Ensure(task, expectedVersion);
         var before = task.AuditView();
+        var wasDone = task.Status == WorkTaskStatus.Done;
         var previousAssignee = (task.AssigneeStaffUserId, task.AssigneeMicroTeamId);
         if (change.Title is not null || change.Description is not null || change.ClearDescription || change.DueDate is not null || change.ClearDue)
         {
@@ -163,6 +165,7 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
         }
         audit.Record(me, "task.updated", EntityType, task.Id, before, task.AuditView());
         if ((task.AssigneeStaffUserId, task.AssigneeMicroTeamId) != previousAssignee) await NotifyAssignedAsync(me, task, ct);
+        if (!wasDone && task.Status == WorkTaskStatus.Done) await RaiseCompletedAsync(task, ct);
         await db.SaveChangesAsync(ct);
         return await DetailAsync(task, ct);
     }
@@ -178,6 +181,18 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
         task.Delete(clock.GetUtcNow());
         audit.Record(me, "task.deleted", EntityType, task.Id, before, task.AuditView());
         await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Automations can start from a completed task (REQ-AUT-003).</summary>
+    private async Task RaiseCompletedAsync(WorkTask task, CancellationToken ct)
+    {
+        // The person of a sales task is the contact of its opportunity: an automation waiting for this task finds it.
+        var contactId = task.OpportunityId is { } oid
+            ? await db.Set<Crm.Opportunity>().Where(o => o.Id == oid).Select(o => (long?)o.ContactId).SingleOrDefaultAsync(ct) : null;
+        db.Raise(AutomationEventKinds.TaskCompleted, AutomationSubject.Task, task.Id, task.CustomerId, contactId, new Dictionary<string, object?>
+        {
+            ["caseId"] = task.CaseId, ["opportunityId"] = task.OpportunityId, ["projectId"] = task.ProjectId, ["title"] = task.Title,
+        }, clock.GetUtcNow());
     }
 
     // ---------------------------------------------------------------- checklist

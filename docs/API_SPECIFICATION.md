@@ -229,6 +229,40 @@ Permessi nuovi: `email.send` (1:1, ruolo "Personale"), `campaigns.manage` (invii
 
 ---
 
+### Automazioni (Fase 4 completa) · APPROVATO (D-131)
+Permessi: `automations.read` per leggere, `automations.manage` per tutto il resto (REQ-AUT-012).
+
+| Metodo e percorso | Scopo | Requisito |
+|---|---|---|
+| `GET /api/v1/automations?state=&q=` | Elenco con stato, inizio, esecuzioni degli ultimi 7 giorni, errori | REQ-AUT-002 |
+| `POST /api/v1/automations` | Nuova bozza `{ name, description }` (idempotente) | REQ-AUT-001 |
+| `GET /api/v1/automations/{id}` | Dettaglio: bozza, versione attiva, ultima simulazione, `ETag` | REQ-AUT-001 |
+| `PATCH /api/v1/automations/{id}` | Nome, descrizione, grafo della bozza `{ graph }`, soglia oraria (`If-Match`); il grafo viene **validato** (un solo inizio, nessun blocco scollegato, campi obbligatori, valori esistenti): `422` con l'elenco degli errori per blocco | REQ-AUT-001 |
+| `GET /api/v1/automations/catalog` | Blocchi disponibili e valori da scegliere: fasi e tipi di pratica, fasi delle opportunità, prodotti, regimi, micro team, persone, tipi di evento Calendly, tag, liste, campi e automazioni di AC | REQ-AUT-003…006 |
+| `POST /api/v1/automations/catalog/refresh` | Riaggiorna subito gli elenchi di AC e Calendly | REQ-AUT-006 |
+| `POST /api/v1/automations/{id}/simulate` | `{ days: 30 }` (max 90): riapplica la bozza agli eventi del periodo **senza eseguire azioni**; restituisce quante persone, azioni per tipo, prime 50 persone, avvisi (es. "manderebbe 1.200 contatti in un'automazione AC") | REQ-AUT-010 |
+| `POST /api/v1/automations/{id}/activate` | `{ simulationId }` (`If-Match`): pubblica la bozza come nuova versione; `409` se la simulazione non è della bozza attuale o ha più di 24 ore | REQ-AUT-002, 010 |
+| `POST /api/v1/automations/{id}/pause`, `.../resume`, `.../archive` | Sospendi subito (le esecuzioni in attesa restano ferme), riprendi, archivia (annulla le esecuzioni in attesa) | REQ-AUT-010 |
+| `GET /api/v1/automations/{id}/versions` | Versioni pubblicate, chi e quando | REQ-AUT-002 |
+| `GET /api/v1/automations/{id}/runs?state=&cursor=` | Esecuzioni con passo attuale ed errori | REQ-AUT-011 |
+| `GET /api/v1/automation-runs/{runId}` | Passi di un'esecuzione | REQ-AUT-011 |
+| `POST /api/v1/automation-runs/{runId}/cancel` | Ferma un'esecuzione in attesa | REQ-AUT-011 |
+| `GET /api/v1/automation-runs?customerId=` (o `contactId=`, `opportunityId=`) | Automazioni che hanno agito su una persona (schede) | REQ-AUT-011 |
+| `POST /api/v1/automations/{id}/start` | Avvio manuale `{ customerId }` o `{ contactId }`, solo se l'inizio è "Avvio manuale" (idempotente) | REQ-AUT-003 |
+| `GET /api/v1/calendly-bookings?customerId=` (o `contactId=`) | Call prenotate della persona | REQ-AUT-008 |
+
+Endpoint pubblici (esposti come il widget e il modulo lead):
+
+| Metodo e percorso | Scopo | Protezione |
+|---|---|---|
+| `POST /api/public/v1/calendly/webhook` | `invitee.created`, `invitee.canceled`, `invitee_no_show.created`, `invitee_no_show.deleted` | firma `Calendly-Webhook-Signature` (HMAC-SHA256 con la chiave del webhook, tolleranza 5 minuti); 64 KB |
+| `POST /api/public/v1/woocommerce/webhook` | `order.created`, `order.updated`, `subscription.created`, `subscription.updated` | firma `X-WC-Webhook-Signature` (HMAC-SHA256); 256 KB; il Hub rilegge comunque l'oggetto dall'API prima di usarlo |
+| `POST /api/public/v1/activecampaign/webhook/{segreto}` | Disiscrizione e rimbalzo dei contatti AC (REQ-AUT-007) | segreto nel percorso (AC non firma), facoltativo elenco IP; 64 KB |
+
+Tutti rispondono `200` anche a eventi ripetuti (idempotenti per identificativo dell'oggetto e data di modifica) e `401` a firma errata, senza dettagli.
+
+**Verso i servizi esterni** (dal Worker): AC API v3 (`contact/sync`, `contactTags`, `fieldValues`, `contactLists`, `contactAutomations`), al massimo 4 richieste al secondo, coda `AcCommands` con tentativi; WooCommerce REST `wc/v3` (`orders`, `subscriptions`) in sola lettura, riallineamento ogni 15 minuti sugli oggetti modificati; Calendly API v2 (tipi di evento, registrazione del webhook).
+
 ## 2. API della Piattaforma per il Hub (`ConsulensNew`)
 
 Da sviluppare nella Piattaforma (D-079). Usate **solo** dal backend del Hub.

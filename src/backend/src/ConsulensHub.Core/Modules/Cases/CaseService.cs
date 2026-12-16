@@ -1,3 +1,4 @@
+using ConsulensHub.Core.Modules.Automations;
 using System.Diagnostics;
 using System.Globalization;
 using ConsulensHub.Core.Common;
@@ -227,6 +228,14 @@ public sealed class CaseService(HubDbContext db, PlatformDbContext platform, Aud
         return (c.Id, true);
     }
 
+    /// <summary>Automations can start from a change of stage (REQ-AUT-003).</summary>
+    private void RaiseCaseStageChanged(Case c, Guid? fromStageId, CaseStage target, DateTimeOffset now) =>
+        db.Raise(AutomationEventKinds.CaseStageChanged, AutomationSubject.Case, c.Id, c.CustomerId, null, new Dictionary<string, object?>
+        {
+            ["caseTypeId"] = c.CaseTypeId, ["fromStageId"] = fromStageId, ["stageId"] = target.Id, ["closed"] = target.IsFinal,
+            ["serviceName"] = c.ServiceName, ["microTeamId"] = c.MicroTeamId,
+        }, now);
+
     /// <summary>The tax year of a campaign: the return filed in 2027 is about 2026.</summary>
     public int DefaultTaxYear() => clock.GetUtcNow().Year - 1;
 
@@ -248,6 +257,10 @@ public sealed class CaseService(HubDbContext db, PlatformDbContext platform, Aud
             db.Set<CaseEvent>().Add(CaseEvent.For(c, CaseEventKind.StageChanged, first.Name, stage.Name, null, null, now));
         }
         audit.Record(createdBy, "case.created", EntityType, $"{type.Code}:{customerId}:{sourceKey ?? taxYear?.ToString() ?? "manual"}", after: c.AuditView());
+        db.RaiseLater(AutomationEventKinds.CaseCreated, AutomationSubject.Case, () => c.Id, customerId, null, new Dictionary<string, object?>
+        {
+            ["caseTypeId"] = type.Id, ["stageId"] = c.StageId, ["source"] = source.ToString(), ["serviceName"] = serviceName, ["microTeamId"] = c.MicroTeamId,
+        }, now);
         if (enqueue) EnqueueStatus(type, c, stageId is { } s2 ? stages.Single(x => x.Id == s2) : first, stages);
         return c;
     }
@@ -309,6 +322,7 @@ public sealed class CaseService(HubDbContext db, PlatformDbContext platform, Aud
             {
                 c.MoveTo(target, leavingFirstStage: current is null || current.SortOrder == stages[0].SortOrder, now);
                 db.Set<CaseEvent>().Add(CaseEvent.Create(c.Id, CaseEventKind.StageChanged, current?.Name, target.Name, null, "Dalla Piattaforma", now));
+                RaiseCaseStageChanged(c, current?.Id, target, now);
                 audit.Record(null, "case.stage_changed", EntityType, c.Id, new { From = current?.Name }, new { To = target.Name, Source = "Platform" });
                 EnqueueStatus(type, c, target, stages);
                 record.Resolve(InboundOutcome.Applied, c, $"Fase: {target.Name}");
@@ -494,6 +508,7 @@ public sealed class CaseService(HubDbContext db, PlatformDbContext platform, Aud
         var now = clock.GetUtcNow();
         c.MoveTo(target, leavingFirstStage: current.Id == firstActive.Id || current.SortOrder <= firstActive.SortOrder, now);
         db.Set<CaseEvent>().Add(CaseEvent.Create(c.Id, CaseEventKind.StageChanged, current.Name, target.Name, me, null, now));
+        RaiseCaseStageChanged(c, current.Id, target, now);
         if (!string.IsNullOrWhiteSpace(note))
         {
             var n = CaseNote.Create(c.Id, me, note, now);

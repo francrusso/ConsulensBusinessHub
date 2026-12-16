@@ -1,6 +1,6 @@
 # Automation Engine
 
-> Stato: IN COMPILAZIONE.
+> Stato: IN ANALISI. Requisiti in bozza: `REQUIREMENTS.md` sezione AUT (REQ-AUT-001…014); decisioni D-125…D-129.
 
 ## Tecnologia (D-070)
 - Motore di esecuzione: **Elsa Workflows 3** (licenza MIT, verificata 2026-12-03), eseguito nel servizio Windows in background (D-061).
@@ -14,5 +14,5 @@ Trigger, condizioni, azioni, attese, attesa evento, ramificazioni, interruzione,
 Vedi `AC_AUTOMATIONS_MIGRATION.md` (criterio D-055).
 
 ## Vincoli
-- Email inviate tramite ActiveCampaign fino alla Fase 6, poi Brevo (D-057, D-058).
+- Email automatiche scritte e inviate in ActiveCampaign, comandate dal Hub (D-125); Brevo solo per gli invii massivi del Hub (D-058).
 - Conferma esplicita per azioni massive (D-025).

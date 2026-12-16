@@ -1072,3 +1072,54 @@ Vedi `OPEN_ISSUES.md` (OI-01 … OI-16).
 - Attuazione dell'import (PROPOSTA AI, nel perimetro confermato): comando del Worker `ac-import` con prova `--dry-run`. Regole: pipeline e fasi come sopra; perse prima dell'acquisto → persa "Altro" con nota "Chiusa come persa in ActiveCampaign"; vinte in fase precedente all'acquisto → vinta senza attivazione; pratiche servizio plus e dichiarazione solo per contatti clienti della Piattaforma, le perse non si importano, le vinte vanno nella fase finale; valore AC in centesimi; responsabile e autore delle note abbinati per email agli utenti del Hub (altrimenti vuoti); note delle offerte importate sull'opportunità o sulla pratica, note dei contatti nella scheda cliente se clienti, altrimenti sul contatto; note delle offerte non importate nella scheda cliente solo se clienti; disiscritti da una lista AC → nessuna email di marketing; consenso marketing dal CSV solo dalle colonne indicate in configurazione (nessuna per ora, DA DECIDERE). Le vendite importate senza attivazione non ne aprono una dal Worker: la apre il nuovo lancio dell'import. Prova sui dati reali (2026-12-15, database in memoria, senza clienti della Piattaforma): 28.827 contatti, 30.050 offerte lette, 20.354 opportunità, 117.599 note importate; nessun errore.
 - Conseguenze: il comando di import del Worker legge `ContattiAC.csv` e i file dello script; le note di offerte e contatti vanno sull'opportunità, sulla pratica o sul cliente (REQ-CRM-008).
 
+### D-125 — Email delle automazioni: restano in ActiveCampaign
+- Stato: **CONFERMATO** (decisione dell'utente, analisi delle automazioni, Fase 4 completa)
+- Data: 2026-12-15
+- Decisione: le **email automatiche** (sequenze di attivazione, solleciti, rinnovi, call prenotate) restano scritte e inviate in **ActiveCampaign**. Il Hub le comanda tramite le API di AC; i testi non si riportano nel Hub. Conferma D-057 per le email automatiche; Brevo (D-058) resta per gli invii massivi del Hub.
+- Conseguenze: ActiveCampaign resta attivo, come motore di invio delle email automatiche, fino alla Fase 6 completa. Le automazioni AC che oggi partono da un cambio di fase di una pipeline AC vanno riagganciate a un segnale mandato dal Hub, perché le pipeline passano al Hub (D-124). Contatti e consensi vanno tenuti allineati tra Hub e AC.
+- Proposta AI da confermare nell'analisi: spostare in "Da ridisegnare" PRECOMPILATA RICHIESTA e PRECOMPILATA SCARICATA (sono della dichiarazione, D-116) e archiviare le tre automazioni del risparmio fiscale (pipeline non importate, D-124).
+
+### D-126 — Chi crea le automazioni: anche i colleghi non tecnici
+- Stato: **CONFERMATO** (decisione dell'utente, analisi delle automazioni)
+- Data: 2026-12-15
+- Decisione: le automazioni del Hub le creano e modificano **anche colleghi non tecnici, in autonomia**. Serve quindi l'**editor visuale a blocchi** previsto da D-070 (React Flow, blocchi Consulens, motore Elsa), non solo regole configurate dallo sviluppo.
+- Conseguenze: i blocchi devono parlare la lingua del lavoro (pratiche, fasi, opportunità, attività, tag di ActiveCampaign), con controlli che impediscano errori costosi (invii ripetuti, cicli, automazioni attivate per sbaglio su migliaia di contatti).
+
+### D-127 — Attivazione delle automazioni: chi la crea, dopo la simulazione
+- Stato: **CONFERMATO** (decisione dell'utente, analisi delle automazioni)
+- Data: 2026-12-15
+- Decisione: un'automazione la **attiva direttamente chi la crea**, senza approvazione di un'altra persona.
+- Protezioni (PROPOSTA AI, da confermare con i requisiti): simulazione obbligatoria prima dell'attivazione (su quante persone avrebbe agito nell'ultimo mese e con quali azioni); ogni attivazione, modifica e disattivazione nel registro delle modifiche; limiti automatici (stessa azione sulla stessa persona una sola volta per evento, blocco dei cicli tra automazioni, pausa automatica e notifica se un'automazione supera una soglia di esecuzioni in un'ora); pulsante per sospendere subito un'automazione.
+
+### D-128 — Prenotazione delle call: Calendly
+- Stato: **CONFERMATO (as-is)** (risposta dell'utente, analisi delle automazioni)
+- Data: 2026-12-15
+- Fatto: clienti e lead prenotano le call (deleghe, pre apertura P.IVA, consulenza gratuita + demo, consulenze) con **Calendly**.
+- Proposta AI: il Hub riceve da Calendly gli eventi prenotata, annullata e no-show tramite webhook firmato (endpoint pubblico come il modulo lead), li collega al contatto o al cliente per email e li rende disponibili come **inizio** delle automazioni. Piano in uso: **Teams** (risposta dell'utente), che comprende i webhook.
+
+### D-129 — Abbonamenti letti direttamente da WooCommerce
+- Stato: **CONFERMATO** (decisione dell'utente, analisi delle automazioni) · perimetro sugli ordini da chiarire
+- Data: 2026-12-15
+- Decisione: il Hub legge gli **abbonamenti direttamente da WooCommerce** (WooCommerce Subscriptions), non dalla copia nella Piattaforma (`hub.Subscriptions`, A.5). Modifica D-081, che aveva scelto la Piattaforma come unica fonte e scartato la lettura diretta.
+- Proposta AI: API REST di WooCommerce con una chiave in **sola lettura** (nei segreti del server), webhook di WooCommerce per i cambi di stato e controllo periodico di riallineamento; scheda cliente, filtri degli invii e inizi delle automazioni (rinnovo in arrivo, rinnovo fallito, abbonamento scaduto o annullato) usano questi dati.
+- 2026-12-15 (utente): la lettura da WooCommerce è **transitoria**: in seguito il Hub leggerà di nuovo dalla Piattaforma, quando avrà i dati completi. Interpretazione AI, da confermare con i requisiti: vale per **abbonamenti e ordini**; la lettura sta dietro un'interfaccia unica, così il passaggio alla Piattaforma non tocca scheda cliente, pratiche, CRM e automazioni; la modifica alla Piattaforma di D-081 non blocca più servizi plus e opportunità vinta in automatico.
+- Da chiarire: cosa fanno oggi le automazioni AC dei rinnovi e con quali tempi.
+
+### D-130 — Approvazione dei requisiti delle automazioni
+- Stato: **CONFERMATO** (approvazione dell'utente)
+- Data: 2026-12-15
+- Decisione: approvati i requisiti delle automazioni (REQ-AUT-001…014 in `REQUIREMENTS.md`), **comprese le proposte AI**: blocchi e stati, inizi, condizioni e azioni, allineamento con ActiveCampaign, Calendly, abbonamenti e ordini da WooCommerce (transitorio), protezioni, storico, permesso dedicato, ordine di migrazione, campi dei rinnovi in AC.
+- Prossimo passo: modello dati, API e sicurezza delle automazioni da approvare, poi codice.
+
+### D-131 — Approvazione di modello dati, API e sicurezza delle automazioni
+- Stato: **CONFERMATO** (approvazione dell'utente)
+- Data: 2026-12-15
+- Decisione: approvati `DATABASE_SCHEMA.md` B.17, `API_SPECIFICATION.md` "Automazioni (Fase 4 completa)" e `SECURITY.md` §14, comprese le proposte AI (conservazione da allineare a D-069). Lo sviluppo delle automazioni è sbloccato.
+- Dipendenze verificate: Elsa Workflows 3.11.3 (MIT, .NET 10), `@xyflow/react` 13.1 (MIT).
+
+### D-132 — Esecuzione delle automazioni con Elsa Workflows (conferma di D-070)
+- Stato: **CONFERMATO** (decisione dell'utente, 15/12/2026)
+- Contesto: realizzata la gestione delle automazioni (bozze, simulazione, attivazione), l'AI ha proposto di eseguirle direttamente nel Worker del Hub senza Elsa (meno dipendenze, un solo stato da allineare).
+- Decisione: si resta su **Elsa Workflows 3** come motore di esecuzione, come deciso in D-070. Elsa gestisce l'avanzamento e le attese (tempo, data, evento); lo storico leggibile resta nelle tabelle del Hub (`AutomationRuns`, `AutomationRunSteps`).
+- Conseguenze: Elsa gira solo nel Worker, con persistenza nello schema `elsa` dello stesso database; ogni blocco Consulens è un'attività Elsa; nessuna interfaccia di Elsa esposta (SECURITY §14). Va tenuto allineato lo stato di Elsa con quello delle esecuzioni del Hub.
+

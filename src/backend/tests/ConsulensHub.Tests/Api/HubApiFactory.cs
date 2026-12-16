@@ -1,3 +1,4 @@
+extern alias worker;
 using ConsulensHub.Api.Auth;
 using ConsulensHub.Core.Modules.Customers;
 using ConsulensHub.Core.Modules.Organization;
@@ -21,7 +22,7 @@ namespace ConsulensHub.Tests.Api;
 /// The API with an in-memory database, a controllable clock and a test-only sign-in endpoint
 /// (Google cannot be reached from tests: the session cookie is issued exactly as after a Google sign-in).
 /// </summary>
-public sealed class HubApiFactory(bool supportEnabled = false) : WebApplicationFactory<Program>
+public sealed class HubApiFactory(bool supportEnabled = false, bool automationEngine = false) : WebApplicationFactory<Program>
 {
     // Starts at the real time; tests may move it anywhere (cookies are made session cookies, see below).
     public FakeTimeProvider Clock { get; } = new(DateTimeOffset.UtcNow);
@@ -35,6 +36,7 @@ public sealed class HubApiFactory(bool supportEnabled = false) : WebApplicationF
 
     /// <summary>Brevo of the tests: the bulk emails sent, in memory.</summary>
     public FakeBulkSender Bulk { get; } = new();
+    public FakeCommerceFeed Commerce { get; } = new();
 
     /// <summary>Files the Tidio chats link to (the Tidio storage cannot be reached from tests): address → content.</summary>
     public FakeTidioFiles TidioFiles { get; } = new();
@@ -60,6 +62,7 @@ public sealed class HubApiFactory(bool supportEnabled = false) : WebApplicationF
         builder.UseSetting("Modules:Email:AllowedSenders:0", "news@consulens.test");
         builder.UseSetting("Modules:Email:PublicBaseUrl", "https://hub.consulens.test");
         builder.UseSetting("Modules:Email:BatchSize", "2");
+        builder.UseSetting("Modules:Commerce:WooWebhookSecret", "segreto-woo-di-prova");
         builder.ConfigureServices(services =>
         {
             services.AddDbContext<HubDbContext>(o => o.UseInMemoryDatabase(_databaseName));
@@ -68,8 +71,11 @@ public sealed class HubApiFactory(bool supportEnabled = false) : WebApplicationF
             services.AddSingleton<IAttachmentScanner>(Scanner);
             services.AddSingleton<IGmailClient>(Gmail);
             services.AddSingleton<ConsulensHub.Core.Modules.Email.IBulkEmailSender>(Bulk);
+            services.AddSingleton<ConsulensHub.Core.Modules.Commerce.ICommerceFeed>(Commerce);
             services.AddSingleton<ITidioFileSource>(TidioFiles);
             services.AddSingleton<IStartupFilter, TestSignInStartupFilter>();
+            // Elsa runs only in the Worker; tests that need it add it here, in memory.
+            if (automationEngine) worker::ConsulensHub.Worker.Automations.AutomationElsa.AddAutomationEngine(services, null, runDispatcher: false);
         });
     }
 
@@ -77,6 +83,28 @@ public sealed class HubApiFactory(bool supportEnabled = false) : WebApplicationF
     {
         base.Dispose(disposing);
         if (disposing && Directory.Exists(AttachmentsPath)) Directory.Delete(AttachmentsPath, recursive: true);
+    }
+
+    /// <summary>WooCommerce in memory: the "modified after" pages are computed from the lists, as the REST API does.</summary>
+    public sealed class FakeCommerceFeed : ConsulensHub.Core.Modules.Commerce.ICommerceFeed
+    {
+        public List<ConsulensHub.Core.Modules.Commerce.WooOrderData> Orders { get; } = [];
+        public List<ConsulensHub.Core.Modules.Commerce.WooSubscriptionData> Subscriptions { get; } = [];
+        public bool IsConfigured => true;
+
+        public Task<ConsulensHub.Core.Modules.Commerce.FeedPage<ConsulensHub.Core.Modules.Commerce.WooOrderData>> OrdersModifiedAfterAsync(DateTimeOffset after, int page, CancellationToken ct) =>
+            Task.FromResult(new ConsulensHub.Core.Modules.Commerce.FeedPage<ConsulensHub.Core.Modules.Commerce.WooOrderData>(
+                Orders.Where(o => o.ModifiedAt > after).OrderBy(o => o.ModifiedAt).Skip((page - 1) * 100).Take(100).ToList(), false));
+
+        public Task<ConsulensHub.Core.Modules.Commerce.FeedPage<ConsulensHub.Core.Modules.Commerce.WooSubscriptionData>> SubscriptionsModifiedAfterAsync(DateTimeOffset after, int page, CancellationToken ct) =>
+            Task.FromResult(new ConsulensHub.Core.Modules.Commerce.FeedPage<ConsulensHub.Core.Modules.Commerce.WooSubscriptionData>(
+                Subscriptions.Where(o => o.ModifiedAt > after).OrderBy(o => o.ModifiedAt).Skip((page - 1) * 100).Take(100).ToList(), false));
+
+        public Task<ConsulensHub.Core.Modules.Commerce.WooOrderData?> OrderAsync(long id, CancellationToken ct) =>
+            Task.FromResult(Orders.LastOrDefault(o => o.Id == id));
+
+        public Task<ConsulensHub.Core.Modules.Commerce.WooSubscriptionData?> SubscriptionAsync(long id, CancellationToken ct) =>
+            Task.FromResult(Subscriptions.LastOrDefault(o => o.Id == id));
     }
 
     public sealed class FakeBulkSender : ConsulensHub.Core.Modules.Email.IBulkEmailSender

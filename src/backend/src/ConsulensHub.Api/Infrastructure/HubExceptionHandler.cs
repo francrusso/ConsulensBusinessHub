@@ -22,11 +22,13 @@ public sealed class HubExceptionHandler(IProblemDetailsService problems) : IExce
             _ => (StatusCodes.Status400BadRequest, "Richiesta non valida"),
         };
         context.Response.StatusCode = status;
-        return await problems.TryWriteAsync(new ProblemDetailsContext
+        var problem = new ProblemDetailsContext
         {
             HttpContext = context,
             Exception = exception,
             ProblemDetails = { Status = status, Title = title, Detail = hub.Message },
-        });
+        };
+        if (hub.Details is { } details) problem.ProblemDetails.Extensions["problems"] = details;
+        return await problems.TryWriteAsync(problem);
     }
 }

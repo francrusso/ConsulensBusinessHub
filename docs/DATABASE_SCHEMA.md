@@ -289,6 +289,56 @@ Notifiche nuove (D-072): `TaskAssigned`, `TaskDueToday` (alle 8:30 del giorno di
 
 ---
 
+### B.17 Automazioni (Fase 4 completa, REQ-AUT-001…014) · APPROVATO (D-131)
+**Definizioni** (schema `dbo`, tabelle del Hub):
+
+| Tabella | Colonne principali | Note |
+|---|---|---|
+| `Automations` | Id (identity da 1000, mostrato `AU-…`), Name, Description, State (`Draft`, `Active`, `Paused`, `Archived`), PausedReason (`Manual`, `RateLimit`, `Errors`), DraftGraph (JSON dell'editor), DraftHash, ActiveVersionNumber, HourlyLimit (predefinito 200), CreatedBy/At, UpdatedBy/At, Version | una sola bozza per automazione; il grafo descrive blocchi e collegamenti dell'editor |
+| `AutomationVersions` | AutomationId + Number (chiave), Graph (JSON, immutabile), TriggerKind, TriggerFilter (JSON), GraphHash, SimulationId, PublishedBy/At | creata all'attivazione; le esecuzioni restano legate al proprio numero di versione |
+| `AutomationSimulations` | Id, AutomationId, GraphHash, RunBy/At, PeriodFrom/To, Matches, ActionCounts (JSON), Sample (JSON, prime 50 persone con le azioni previste), Warnings (JSON) | l'attivazione richiede una simulazione dello **stesso** `GraphHash` fatta da meno di 24 ore |
+
+**Esecuzione**:
+
+| Tabella | Colonne principali | Note |
+|---|---|---|
+| `AutomationEvents` | Id (bigint), Kind, SubjectType (`Customer`, `Contact`, `Opportunity`, `Case`, `Task`, `Order`, `Subscription`, `CalendlyBooking`), SubjectId, CustomerId, ContactId, Payload (JSON, solo identificativi e valori del filtro), OccurredAt, CausedByRunId, Depth, ProcessedAt | scritti dai moduli nella **stessa transazione** del cambiamento (outbox); il Worker li consuma in ordine |
+| `AutomationRuns` | Id (bigint), AutomationId, VersionNumber, EventId, SubjectType, SubjectId, CustomerId, ContactId, State (`Running`, `Waiting`, `Completed`, `Failed`, `Cancelled`), CurrentStepKey, WaitingUntil, WaitingForEvent, ElsaInstanceId, Depth, StartedAt, FinishedAt, Error | indice unico (AutomationId, EventId): **una sola esecuzione per evento**; avvio manuale con un evento `ManualStart` dedicato |
+| `AutomationRunSteps` | Id (bigint), RunId, StepKey, BlockKind, At, Outcome (`Done`, `Skipped`, `Failed`, `Retrying`), Detail (max 1.000) | storico leggibile da persona e automazione |
+
+- Blocco dei cicli: un evento generato da un'azione di automazione porta `CausedByRunId` e `Depth + 1`; oltre **profondità 3** l'evento non avvia altre automazioni (passo `Skipped`, avviso a chi l'ha creata).
+- Soglia oraria: più di `HourlyLimit` esecuzioni avviate in un'ora → `Paused` con `RateLimit` e notifica; 5 errori consecutivi → `Paused` con `Errors`.
+- **Elsa** (D-070): tabelle proprie nello schema `elsa` dello stesso database (pacchetto `Elsa.Persistence.EFCore.SqlServer`, migrazioni di Elsa). Il Hub traduce ogni versione in una definizione Elsa con attività Consulens; Elsa tiene attese e ripresa delle esecuzioni, il Hub tiene lo storico leggibile (`AutomationRuns`, `AutomationRunSteps`).
+  - *Come realizzato (D-132):* le tabelle di Elsa stanno nello schema predefinito di Elsa nello stesso database e si creano con le migrazioni di Elsa all'avvio del Worker. Invece di una definizione Elsa per ogni versione c'è **un solo flusso Elsa fisso** (`consulens-automation-run`, un'istanza per esecuzione, correlata dall'id dell'esecuzione) con un'unica attività Consulens: chiede al Hub di eseguire i blocchi della versione fino alla prossima attesa e poi attende con Elsa (timer, data, oppure un evento indirizzato a quell'istanza). Così il disegno resta nel Hub e una nuova versione non richiede definizioni nuove in Elsa. Il passo corrente dell'esecuzione (`CurrentStepKey`) è la fonte di verità: se il Worker si ferma a metà, la ripresa non ripete le azioni già fatte, e una seconda istanza Elsa per la stessa esecuzione si chiude subito.
+  - *Come realizzato:* il **tempo massimo** di un'attesa di evento lo controlla il Hub (ogni 5 secondi), che riprende l'esecuzione sul ramo "tempo scaduto"; Elsa attende solo l'evento.
+  - *Come realizzato:* una **bozza incompleta si salva** comunque, con l'elenco dei problemi blocco per blocco; simulazione e attivazione la rifiutano finché i problemi restano.
+
+**ActiveCampaign** (D-125, REQ-AUT-006, 007):
+
+| Tabella | Colonne principali | Note |
+|---|---|---|
+| `AcContacts` | Email (chiave, minuscolo), AcContactId, LastPushedHash, LastPushedAt, LastError | collegamento Hub ↔ contatto AC |
+| `AcCommands` | Id (bigint), Email, Kind (`UpsertContact`, `AddTag`, `RemoveTag`, `SetField`, `AddToList`, `RemoveFromList`, `AddToAutomation`), Target (id AC), Value, RunId, CreatedAt, Attempts, NextAttemptAt, DoneAt, Error | coda verso AC (al massimo 4 richieste al secondo); un `UpsertContact` precede sempre le altre azioni sulla stessa email |
+| `AcCatalog` | Kind (`Tag`, `List`, `Field`, `Automation`) + AcId (chiave), Name, RefreshedAt | elenchi per l'editor, aggiornati ogni ora e a richiesta |
+
+**Calendly** (D-128, REQ-AUT-008):
+
+| Tabella | Colonne principali | Note |
+|---|---|---|
+| `CalendlyBookings` | Id (bigint), InviteeUri (unico), EventTypeUri, EventTypeName, InviteeEmail, InviteeName, StartAt, EndAt, State (`Scheduled`, `Canceled`, `NoShow`), CanceledAt, CustomerId, ContactId, ReceivedAt, UpdatedAt | le risposte alle domande del modulo Calendly **non** si salvano |
+
+**WooCommerce** (D-129, REQ-AUT-009; transitorio, poi Piattaforma):
+
+| Tabella | Colonne principali | Note |
+|---|---|---|
+| `WooSubscriptions` | Id (id Woo), WooCustomerId, CustomerId, Email, Status, PlanName, ProductId, BillingPeriod, BillingInterval, Total, PaymentMethodTitle, StartDate, NextPaymentDate, LastPaymentDate, PaymentRetryDate, EndDate, ModifiedAt (Woo), SyncedAt | `CustomerId` da `hub.Customers.WordPressId = WooCustomerId`, altrimenti per email |
+| `WooOrders` | Id (id Woo), WooCustomerId, CustomerId, Email, Status, Total, PaymentMethodTitle, CreatedAt, PaidAt, SubscriptionId, ModifiedAt (Woo), SyncedAt | |
+| `WooOrderItems` | OrderId + LineId (chiave), ProductId, VariationId, Name, Quantity, Total | |
+
+- Letti tramite l'interfaccia `ICommerceSource` (oggi WooCommerce, poi Piattaforma): scheda cliente, servizi plus automatici (B.10, sostituisce `hub.Orders`), opportunità vinta all'acquisto (B.13), filtri degli invii (B.16) e inizi delle automazioni.
+- Eventi di automazione generati dal confronto con lo stato precedente: `OrderPaid`, `SubscriptionRenewalDue` (N giorni prima di `NextPaymentDate`, calcolato ogni ora), `SubscriptionRenewalFailed`, `SubscriptionOnHold`, `SubscriptionExpired`, `SubscriptionCancelled`.
+- Rinnovi verso AC (REQ-AUT-014): a ogni cambio di `NextPaymentDate` o `Status` il Hub accoda `SetField` sui campi AC "Prossimo Rinnovo" e stato abbonamento (campi configurabili).
+
 ## Punti decisi
 - Stato e metodo di pagamento degli ordini: estensione della sincronizzazione nella Piattaforma (D-081).
 - Tentativi di addebito: la scheda mostra "Prossimo tentativo il …" (D-081).
