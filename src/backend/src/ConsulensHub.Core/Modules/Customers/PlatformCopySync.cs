@@ -224,12 +224,13 @@ public sealed class PlatformCopyRefresher(IServiceScopeFactory scopes, IOptions<
     public async Task TryRefreshAsync(int customerId, CancellationToken ct)
     {
         if (!options.Value.IsConfigured) return;
+        using var scope = scopes.CreateScope();
+        if (scope.ServiceProvider.GetService<PlatformSource>() is { UsesViews: true }) return;   // views are always current
         var now = clock.GetUtcNow();
         if (_lastRefresh.TryGetValue(customerId, out var last) && now - last < MinInterval) return;
         _lastRefresh[customerId] = now;
         try
         {
-            using var scope = scopes.CreateScope();
             if (scope.ServiceProvider.GetService<HubDbContext>() is null) return;
             await scope.ServiceProvider.GetRequiredService<PlatformCopySync>().RefreshCustomerAsync(_http, customerId, ct);
         }

@@ -1,15 +1,31 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace ConsulensHub.Core.Modules.Customers;
 
+/// <summary>Where the Platform customers are read from (D-158).</summary>
+/// <param name="Schema"><see cref="PlatformDbContext.ViewsSchema"/>: contract views of the Platform database (ConnectionStrings:Platform);
+/// <see cref="PlatformDbContext.Schema"/>: local copy in the Hub database, filled from the Platform API (D-157).</param>
+public sealed record PlatformSource(string Schema)
+{
+    public static readonly PlatformSource LocalCopy = new(PlatformDbContext.Schema);
+    public static readonly PlatformSource Views = new(PlatformDbContext.ViewsSchema);
+    public bool UsesViews => Schema == PlatformDbContext.ViewsSchema;
+}
+
 /*
- * Read-only access to the local copy of the Platform customers (schema `platform` of the Hub database, D-155, D-157), kept up to date
- * by the Worker from the Platform read API (API_SPECIFICATION §2bis, PlatformCopySync). Same shape as the former contract views `hub.*`
- * (DATABASE_SCHEMA §A), so the services read as before. The Hub never writes here: only PlatformCopySync, through HubDbContext.
+ * Read-only access to the Platform customers, in one of two places with the same shape (DATABASE_SCHEMA §A), D-158:
+ *  - the contract views `hub.*` of the Platform database (db/platform/hub-views.sql), when ConnectionStrings:Platform is set;
+ *  - otherwise the local copy in schema `platform` of the Hub database, kept up to date by the Worker from the Platform read API
+ *    (D-157, API_SPECIFICATION §2bis, PlatformCopySync).
+ * The Hub never writes here (the copy is written only by PlatformCopySync, through HubDbContext).
  */
-public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> options) : DbContext(options)
+public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> options, PlatformSource? source = null) : DbContext(options)
 {
     public const string Schema = "platform";
+    public const string ViewsSchema = "hub";
+
+    public PlatformSource Source { get; } = source ?? PlatformSource.LocalCopy;
 
     public IQueryable<PlatformCustomer> Customers => Set<PlatformCustomer>().AsNoTracking();
     public IQueryable<PlatformTaxProfile> TaxProfiles => Set<PlatformTaxProfile>().AsNoTracking();
@@ -18,20 +34,43 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public IQueryable<PlatformAdvisor> Advisors => Set<PlatformAdvisor>().AsNoTracking();
     public IQueryable<PlatformCustomerSearch> CustomerSearch => Set<PlatformCustomerSearch>().AsNoTracking();
 
+    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder) =>
+        optionsBuilder.ReplaceService<IModelCacheKeyFactory, PlatformModelCacheKeyFactory>();
+
     protected override void OnModelCreating(ModelBuilder b)
     {
-        b.Entity<PlatformCustomer>(e => { e.ToView("Customers", Schema); e.HasKey(x => x.CustomerId); });
-        b.Entity<PlatformTaxProfile>(e => { e.ToView("CustomerTaxProfiles", Schema); e.HasKey(x => x.CustomerId); });
-        b.Entity<PlatformDelegation>(e => { e.ToView("CustomerDelegations", Schema); e.HasKey(x => new { x.CustomerId, x.DelegationId }); });
-        b.Entity<PlatformCustomerAdvisor>(e => { e.ToView("CustomerAdvisors", Schema); e.HasKey(x => x.CustomerId); });
-        b.Entity<PlatformAdvisor>(e => { e.ToView("Advisors", Schema); e.HasKey(x => x.AdvisorId); });
-        // The search columns of the same copy (no separate table).
+        var schema = Source.Schema;
+        b.Entity<PlatformCustomer>(e =>
+        {
+            e.ToView("Customers", schema);
+            e.HasKey(x => x.CustomerId);
+            if (Source.UsesViews)
+            {
+                // Copy bookkeeping only: the views have no such columns.
+                e.Ignore(x => x.Fingerprint);
+                e.Ignore(x => x.CopiedAt);
+            }
+        });
+        b.Entity<PlatformTaxProfile>(e => { e.ToView("CustomerTaxProfiles", schema); e.HasKey(x => x.CustomerId); });
+        b.Entity<PlatformDelegation>(e => { e.ToView("CustomerDelegations", schema); e.HasKey(x => new { x.CustomerId, x.DelegationId }); });
+        b.Entity<PlatformCustomerAdvisor>(e => { e.ToView("CustomerAdvisors", schema); e.HasKey(x => x.CustomerId); });
+        b.Entity<PlatformAdvisor>(e => { e.ToView("Advisors", schema); e.HasKey(x => x.AdvisorId); });
         b.Entity<PlatformCustomerSearch>(e =>
         {
             e.HasKey(x => x.CustomerId);
-            if (Database.IsRelational())
-                e.ToSqlQuery($"SELECT CustomerId, FirstName, LastName, BusinessName, Email, Phone, TaxCode, VatNumber FROM [{Schema}].[Customers]");
+            if (Source.UsesViews)
+                e.ToView("CustomerSearch", schema);
+            else if (Database.IsRelational())
+                // The search columns of the same copy (no separate table).
+                e.ToSqlQuery($"SELECT CustomerId, FirstName, LastName, BusinessName, Email, Phone, TaxCode, VatNumber FROM [{schema}].[Customers]");
         });
+    }
+
+    /// <summary>One model per source: views and copy differ in schema and columns.</summary>
+    private sealed class PlatformModelCacheKeyFactory : IModelCacheKeyFactory
+    {
+        public object Create(DbContext context, bool designTime) =>
+            (context.GetType(), (context as PlatformDbContext)?.Source.Schema, designTime);
     }
 
     /// <summary>The copy is read-only here: a write would be a bug.</summary>

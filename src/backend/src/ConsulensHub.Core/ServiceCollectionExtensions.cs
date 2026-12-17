@@ -31,13 +31,21 @@ public static class ServiceCollectionExtensions
         // "Database:CompatibilityLevel" raises it when the server is upgraded.
         var compatibilityLevel = configuration.GetValue("Database:CompatibilityLevel", 150);
         var hubConnection = configuration.GetConnectionString("Hub");
+        var platformConnection = configuration.GetConnectionString("Platform");
         if (!string.IsNullOrWhiteSpace(hubConnection))
         {
             services.AddDbContext<HubDbContext>(options =>
                 options.UseSqlServer(hubConnection, sql => sql.EnableRetryOnFailure().UseCompatibilityLevel(compatibilityLevel)));
-            // Local copy of the Platform customers (schema `platform` of the same database, D-155, D-157): no access to the Platform database.
+            // Platform customers (D-158): the read-only contract views hub.* of the Platform database when ConnectionStrings:Platform
+            // is set (login in role hub_reader only), otherwise the local copy in schema `platform` of the Hub database (D-157).
+            var useViews = !string.IsNullOrWhiteSpace(platformConnection);
+            services.AddSingleton(useViews ? PlatformSource.Views : PlatformSource.LocalCopy);
             services.AddDbContext<PlatformDbContext>(options => options
-                .UseSqlServer(hubConnection, sql => sql.EnableRetryOnFailure().UseCompatibilityLevel(compatibilityLevel))
+                // Short retries: a read the Platform refuses (e.g. login not in the database, error 4060) must fail in seconds, not keep
+                // the customer pages loading for a minute.
+                .UseSqlServer(useViews ? platformConnection : hubConnection, sql => sql
+                    .EnableRetryOnFailure(maxRetryCount: 2, maxRetryDelay: TimeSpan.FromSeconds(2), errorNumbersToAdd: null)
+                    .CommandTimeout(30).UseCompatibilityLevel(compatibilityLevel))
                 .UseQueryTrackingBehavior(QueryTrackingBehavior.NoTracking));
         }
 

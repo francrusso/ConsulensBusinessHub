@@ -1264,7 +1264,7 @@ Vedi `OPEN_ISSUES.md` (OI-01 … OI-16).
 - Decisione: la chat interna ha tre livelli: (1) il **canale dello spazio**, accessibile a tutto il team dello spazio (a tutti per gli spazi condivisi); (2) i **messaggi privati** tra colleghi, visibili solo ai partecipanti (D-147); (3) un **canale generale "Consulens"** per tutti i team e tutto il personale.
 - Conseguenze: il canale generale è uno solo, si crea da solo e ci entra ogni collega attivo che usa la chat; non si lascia e nessuno ne toglie i membri (si può silenziare); i Super Amministratori ne sono amministratori, quindi solo loro scrivono @canale a tutti (regola dei canali con più di 20 membri, SECURITY §17). Integra REQ-PRJ-301.
 
-### D-155 — Lettura dei dati della Piattaforma tramite API
+### D-155 — (sul .21 modificata da D-158) Lettura dei dati della Piattaforma tramite API
 - Stato: **CONFERMATO** (decisione dell'utente, 16/12/2026) · sostituisce la parte "Lettura" di D-079
 - Decisione: il Hub legge i dati della Piattaforma (anagrafica, profilo fiscale, deleghe, commercialisti, ricerca dei clienti) **solo tramite API della Piattaforma**, come già per la scrittura. Il Hub non accede al database `Consulens`: le viste `hub.*` (`db/platform/hub-views.sql`) e l'utente SQL in sola lettura non si usano.
 - Conseguenze:
@@ -1284,4 +1284,15 @@ Vedi `OPEN_ISSUES.md` (OI-01 … OI-16).
 - Stato: **CONFERMATO** (approvazione dell'utente, 16/12/2026)
 - Decisione: approvato API_SPECIFICATION §2bis: tre API di lettura nella Piattaforma (elenco clienti a pagine con impronta, dettaglio del cliente con profilo fiscale e deleghe, commercialisti) e **copia locale in sola lettura** nel database del Hub (schema `platform`), aggiornata dal Worker ogni 15 minuti, all'apertura della scheda cliente e dopo le scritture del Hub.
 - Conseguenze: i dati anagrafici e fiscali dei clienti sono copiati nel Hub (solo i campi del contratto): la copia va citata nel registro dei trattamenti, si cancella con la cancellazione GDPR del cliente e quando il cliente non compare più nella Piattaforma. Sviluppo sbloccato nel Hub e nella Piattaforma (insieme alle API di scrittura di §2, D-090).
+
+### D-158 — Hub di test: clienti dalle viste del database Consulens di test
+- Stato: **CONFERMATO** (decisione dell'utente, 17/12/2026) · modifica D-155 per il .21
+- Decisione: per ora il Hub del .21 legge i clienti dalle viste in sola lettura `hub.*` del database `Consulens` **di test** dello
+  stesso server, come previsto da D-079 (`db/platform/hub-views.sql`, ruolo `hub_reader`, identità Windows del sito e del Worker,
+  nessuna password). Nessun accesso alla Piattaforma di produzione e nessun dato reale dei clienti nel Hub di test.
+- Motivo: la Piattaforma non ha API per i clienti (verificato 17/12/2026: solo login, fatture, licenze, VIES e ordini WooCommerce
+  per amministratori) e le API di lettura di D-157 non vengono pubblicate: restano nel branch locale `feature/hub-api` di ConsulensNew.
+- Conseguenze: il Hub sceglie la fonte dalla configurazione: con `ConnectionStrings:Platform` legge le viste, senza legge la copia
+  locale di D-157 (che resta nel codice, ferma). Le scritture verso la Piattaforma (commercialista, micro team, D-090) restano in coda.
+- Da decidere prima della produzione: fonte dei clienti reali (viste sul database di produzione, come D-079, o API).
 

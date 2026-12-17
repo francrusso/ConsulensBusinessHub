@@ -17,6 +17,11 @@ public sealed class PlatformCopyWorker(IServiceScopeFactory scopes, IOptions<Pla
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
+        if (scopes.CreateScope().ServiceProvider.GetService<PlatformSource>() is { UsesViews: true })
+        {
+            logger.LogInformation("Customer copy not used: the Platform customers are read from the views (ConnectionStrings:Platform)");
+            return;
+        }
         if (!options.Value.IsConfigured)
         {
             logger.LogWarning("Customer copy not refreshed: PlatformApi:BaseUrl (https) and PlatformApi:ApiKey are not configured");

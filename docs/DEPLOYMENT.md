@@ -53,8 +53,18 @@ DENY UPDATE, DELETE ON dbo.AuditLog TO [hub_app];   -- registro delle modifiche 
 DENY UPDATE, DELETE ON dbo.AccessLog TO [hub_app];  -- registro degli accessi in sola aggiunta
 ```
 
-**Piattaforma: nessun accesso al suo database** (D-155). Il Hub leggerà i clienti tramite le API della Piattaforma, ancora da
-costruire: l'utente `hub_platform_ro` non si crea e lo script `db/platform/hub-views.sql` **non** si esegue.
+**Piattaforma: viste in sola lettura sul database `Consulens` di test del .21** (D-158). Lo script `db/platform/hub-views.sql`
+(copia in `publish/hub-views.sql`) si esegue sul database `Consulens` **di test**, mai su quello di produzione: crea lo schema `hub`
+con le viste e il ruolo `hub_reader`, senza toccare tabelle o dati. Poi le identità del sito e del Worker entrano solo in quel ruolo:
+```sql
+USE Consulens;
+CREATE USER [IIS APPPOOL\ConsulensHub] FOR LOGIN [IIS APPPOOL\ConsulensHub];
+CREATE USER [NT SERVICE\ConsulensHubWorker] FOR LOGIN [NT SERVICE\ConsulensHubWorker];
+ALTER ROLE hub_reader ADD MEMBER [IIS APPPOOL\ConsulensHub];
+ALTER ROLE hub_reader ADD MEMBER [NT SERVICE\ConsulensHubWorker];
+```
+e sul pool `ConsulensHub` e nel valore `Environment` del servizio si aggiunge
+`ConnectionStrings__Platform=Server=localhost;Database=Consulens;Integrated Security=True;Encrypt=True;TrustServerCertificate=True`.
 
 ### 2.2 Migrazioni del Hub
 Lo script `migrations.sql` contiene tutte le migrazioni (dalla prima, `InitialOrganization`, all'ultima, `AddProjectsRelease3`).
@@ -187,8 +197,8 @@ Gli errori di avvio si leggono nel **Visualizzatore eventi › Registri di Windo
 2. Il Super Amministratore indicato in `BootstrapSuperAdminEmail` accede con Google: viene creato al primo accesso.
 3. **Amministrazione › Personale**: abilitare i colleghi del collaudo, poi team e micro team.
 4. **Amministrazione › Spazi**: creare gli spazi (o lasciarli all'import di ClickUp, passo 7).
-5. Scheda cliente e ricerca dei clienti rispondono "dati dei clienti non ancora collegati": è atteso finché non ci sono le
-   API di lettura della Piattaforma (D-155).
+5. Aprire un cliente dalla ricerca: anagrafica, profilo fiscale, deleghe e commercialista arrivano dalle viste del database
+   `Consulens` di test (D-158).
 6. Aprire la **Chat** da due browser: un messaggio deve comparire nell'altro senza ricaricare. Se non succede, mancano i
    WebSocket su IIS.
 7. Visualizzatore eventi: nessun errore ripetuto del Worker.
@@ -237,9 +247,10 @@ Da chiudere prima di ripetere questi passi sul database di produzione:
   ActiveCampaign (`/api/public/v1/*`). Tutto il resto resta interno;
 - parere del consulente del lavoro (**OI-37**): fino ad allora rapporto del tempo e accesso eccezionale restano spenti.
 
-## Collegamento ai clienti della Piattaforma (D-155, D-157)
+## Collegamento ai clienti della Piattaforma tramite API (D-157, non in uso)
 
-Il Hub legge i clienti dalle API della Piattaforma e ne tiene una copia nello schema `platform` del proprio database
+Non in uso sul .21 (D-158): con `ConnectionStrings__Platform` impostata il Hub legge le viste e la copia resta ferma.
+Le API della Piattaforma sono solo nel branch locale `feature/hub-api` di ConsulensNew. Per usarle, il Hub legge i clienti dalle API della Piattaforma e ne tiene una copia nello schema `platform` del proprio database
 (migrazione `AddPlatformCustomerCopy`). Finché le API non sono configurate la copia è vuota: le pagine dei clienti non mostrano nessuno.
 
 1. **Chiave condivisa**: generarla sul server (almeno 32 caratteri) e non scriverla in nessun file né in chat:
