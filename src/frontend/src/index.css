@@ -49,6 +49,9 @@
     --color-info: var(--info);
     --color-info-foreground: var(--info-foreground);
     --color-title: var(--title);
+    --color-canvas: var(--canvas);
+    --color-line: var(--line);
+    --color-subtle: var(--subtle);
     --shadow-card: 0 3px 10px rgba(29, 45, 68, 0.045);
     --shadow-float: 0 10px 28px rgba(38, 65, 100, 0.15), 0 3px 8px rgba(38, 65, 100, 0.06);
     --radius-sm: calc(var(--radius) * 0.6);
@@ -69,6 +72,9 @@
     --background: #f0f7ff;          /* consulens-canvas */
     --foreground: #345577;          /* consulens-text */
     --title: #1d2d44;               /* consulens-page-title */
+    --canvas: #f2f5fa;              /* work area behind the cards (D-163) */
+    --line: #e8eef7;                /* separators inside cards */
+    --subtle: #8496ab;              /* captions, table headings */
     --card: #ffffff;
     --card-foreground: #345577;
     --popover: #ffffff;

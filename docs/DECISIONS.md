@@ -1341,3 +1341,17 @@ Vedi `OPEN_ISSUES.md` (OI-01 … OI-16).
   l'attivazione si apre appena il commerciale lo indica. Le attivazioni da ActiveCampaign hanno sempre il regime (dalla pipeline).
   Alternative scartate: attivazione nel forfettario per difetto; quarta bacheca "da smistare".
 
+### D-163 — Nuova grafica del Hub secondo il Figma "Schermate attuali"
+- Stato: **CONFERMATO** (decisione dell'utente, 17/12/2026) · aggiorna D-089 (struttura) e `UI_UX_GUIDELINES.md`
+- Decisione: tutte le schermate del Hub si ridisegnano secondo il file Figma `LcRigo7He0z4DFF9Ui22tV` (pagina "Schermate attuali",
+  con la sezione "Componenti" come riferimento per menu, schede, pulsanti, filtri ed etichette). Struttura: menu laterale **richiudibile**
+  (72px solo icone, 300px aperto, scelta ricordata nel browser) su `#f0f7ff`; area di lavoro `#f2f5fa` con le pagine in **card bianche**
+  (bordo `#dbe7fa`, raggio 16px, margine 12px); intestazione con titolo, sottotitolo o percorso, campanella e **persone online**; schede di
+  filtro a pillola con pallino colorato; filtri a tendina arrotondati.
+- Perimetro (decisione dell'utente, 17/12/2026): **restyling più le funzioni nuove** mostrate nel Figma, cioè la pagina **Lead**
+  (REQ-CRM-010), le **persone online** nell'intestazione (REQ-HUB-004) e le schermate marcate "(proposta)": Impostazioni assistenza con
+  menu a sinistra (Risposte predefinite, Categorie e tag, Orari e tempi di risposta, Caselle email), Email come elenco di invii e
+  dettaglio dell'invio con andamento ed esclusioni. Le proposte usano dati e API già esistenti.
+- Nomi nel menu: "Vendite" diventa **Pipeline contatti** (stesso indirizzo `/vendite`), "Assistenza" nel CRM diventa **Chat Assistenza**.
+- Alternative scartate: solo restyling con le funzioni nuove rinviate; nuove schermate solo lato frontend.
+

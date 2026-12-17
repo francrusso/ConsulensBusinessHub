@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { RiAddLine, RiMoreFill } from '@remixicon/react'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { DataTable, type HubColumn } from '@/components/common/DataTable'
-import { FilterTabs, ListMessage, PageHeader, StatStrip, StatusChip, Toolbar, TintedButton } from '@/components/common/PageHeader'
+import { FilterTabs, ListMessage, Page, PageHeader, StatusChip, Toolbar } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -49,7 +49,6 @@ export function MicroTeamsPage() {
   const groups: Record<ActiveFilter, MicroTeam[]> = { all, active: all.filter((t) => t.isActive), inactive: all.filter((t) => !t.isActive) }
   const q = search.trim().toLowerCase()
   const rows = groups[filter].filter((t) => !q || t.name.toLowerCase().includes(q) || (names.get(t.advisorStaffUserId) ?? '').toLowerCase().includes(q))
-  const analysts = new Set(groups.active.flatMap((t) => t.taxAnalystStaffUserIds))
 
   const columns: HubColumn<MicroTeam>[] = [
     { id: 'name', header: 'Micro team', accessorFn: (t) => t.name, cell: ({ row }) => <span className="font-medium">{row.original.name}</span> },
@@ -94,19 +93,13 @@ export function MicroTeamsPage() {
   ]
 
   return (
-    <>
+    <Page>
       <PageHeader title="Micro team" count={microTeams.data?.length} />
-      <StatStrip stats={[
-        { label: 'Micro team attivi', value: groups.active.length },
-        { label: 'Commercialisti', value: new Set(groups.active.map((t) => t.advisorStaffUserId)).size },
-        { label: 'Tax analyst assegnati', value: analysts.size },
-        { label: 'Disattivati', value: groups.inactive.length },
-      ]} />
       <FilterTabs label="Filtra i micro team" value={filter} onChange={setFilter} tabs={[
-        { id: 'all', label: 'Tutti' }, { id: 'active', label: 'Attivi' }, { id: 'inactive', label: 'Disattivati' },
+        { id: 'all', label: 'Tutti' }, { id: 'active', label: 'Attivi', dot: 'green' }, { id: 'inactive', label: 'Disattivati', dot: 'red' },
       ]} />
       <Toolbar search={search} onSearch={setSearch} placeholder="Cerca per nome o commercialista">
-        <TintedButton onClick={() => setPending({ kind: 'create' })}><RiAddLine aria-hidden /> Nuovo micro team</TintedButton>
+        <Button onClick={() => setPending({ kind: 'create' })}><RiAddLine aria-hidden /> Nuovo micro team</Button>
       </Toolbar>
       {microTeams.isPending ? <ListMessage>Caricamento…</ListMessage>
         : microTeams.isError ? <ListMessage error>Impossibile caricare i micro team.</ListMessage>
@@ -122,7 +115,7 @@ export function MicroTeamsPage() {
         confirmLabel="Disattiva" pending={deactivate.isPending}
         onConfirm={() => pending?.kind === 'deactivate' && deactivate.mutate(pending.team, { onError: close })}
       />
-    </>
+    </Page>
   )
 }
 

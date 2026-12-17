@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { RiAddLine } from '@remixicon/react'
-import { ListMessage, PageHeader, StatusChip, TintedButton } from '@/components/common/PageHeader'
+import { ListMessage, Page, PageHeader, StatusChip } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -11,6 +11,7 @@ import { FormError } from '@/features/admin/FormError'
 import { StaffPicker } from '@/features/admin/StaffPicker'
 import { apiPatch, apiPost, apiPut, errorMessage } from '@/lib/api'
 import { type Space, useProjectMutation, useSpaces } from './api'
+import { SpaceIcon } from './ui'
 
 /** Amministrazione › Spazi (REQ-PRJ-001, D-046): one per team plus shared ones. Super Administrator only. */
 export function SpacesPage() {
@@ -19,20 +20,20 @@ export function SpacesPage() {
   const archive = useProjectMutation((s: Space) => apiPatch<Space>(`/spaces/${s.id}`, { isArchived: !s.isArchived }, s.version), 'Spazio aggiornato')
   const all = spaces.data ?? []
   return (
-    <>
+    <Page>
       <PageHeader title="Spazi" count={spaces.data?.length}
-        actions={<TintedButton onClick={() => setEditing('new')}><RiAddLine aria-hidden /> Nuovo spazio</TintedButton>} />
+        actions={<Button onClick={() => setEditing('new')}><RiAddLine aria-hidden /> Nuovo spazio</Button>} />
       {spaces.isPending ? <ListMessage>Caricamento…</ListMessage>
         : spaces.isError ? <ListMessage error>{errorMessage(spaces.error)}</ListMessage>
           : all.length === 0 ? <ListMessage>Nessuno spazio. Di solito se ne crea uno per team, più quelli condivisi.</ListMessage>
             : (
-              <ul className="border-t">
+              <ul className="flex flex-col gap-2.5 px-[22px] py-4">
                 {all.map((s) => (
-                  <li key={s.id} className="flex items-center gap-4 border-b px-5 py-3">
-                    <span className="size-3 rounded-full" style={{ background: s.color ?? '#8496ab' }} aria-hidden />
+                  <li key={s.id} className="flex flex-wrap items-center gap-3 rounded-[12px] bg-[#f6f8fc] px-3 py-3.5">
+                    <SpaceIcon color={s.color} size={28} />
                     <div className="min-w-0 flex-1">
-                      <div className="text-[15px] font-medium text-title">{s.name}</div>
-                      <div className="text-[13px] text-muted-foreground">
+                      <div className="text-[15px] leading-[22px] font-medium text-title">{s.name}</div>
+                      <div className="text-[13px] leading-5 text-muted-foreground">
                         {s.teamName ? `Team ${s.teamName}` : 'Condiviso'} · {s.activeProjects} progetti
                         {s.members.length > 0 && ` · ${s.members.map((m) => m.name).join(', ')}`}
                       </div>
@@ -45,7 +46,7 @@ export function SpacesPage() {
               </ul>
             )}
       {editing && <SpaceDialog space={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
-    </>
+    </Page>
   )
 }
 

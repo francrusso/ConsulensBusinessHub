@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { RiAddLine } from '@remixicon/react'
-import { FilterTabs, ListMessage, PageHeader, StatusChip, TintedButton } from '@/components/common/PageHeader'
+import { FilterTabs, ListMessage, Page, PageHeader, StatusChip } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -24,40 +24,40 @@ export function AutomationsPage() {
   const items = list.data ?? []
 
   return (
-    <>
+    <Page>
       <PageHeader title="Automazioni" count={list.data?.length}
-        actions={canManage && <TintedButton onClick={() => setCreating(true)}><RiAddLine aria-hidden /> Nuova automazione</TintedButton>} />
-      <FilterTabs label="Stato" value={filter} onChange={setFilter} tabs={[
-        { id: 'all', label: 'Tutte' }, { id: 'Active', label: 'Attive' }, { id: 'Draft', label: 'Bozze' }, { id: 'Paused', label: 'In pausa' },
-        { id: 'Archived', label: 'Archiviate' },
+        actions={canManage && <Button onClick={() => setCreating(true)}><RiAddLine aria-hidden /> Nuova automazione</Button>} />
+      <FilterTabs label="Stato" value={filter} onChange={setFilter} className="border-b px-[22px] py-3" tabs={[
+        { id: 'all', label: 'Tutte' }, { id: 'Active', label: 'Attive', dot: 'green' }, { id: 'Draft', label: 'Bozze', dot: 'gray' },
+        { id: 'Paused', label: 'In pausa', dot: 'yellow' }, { id: 'Archived', label: 'Archiviate', dot: 'gray' },
       ]} />
       {list.isPending ? <ListMessage>Caricamento…</ListMessage>
         : list.isError ? <ListMessage error>{errorMessage(list.error)}</ListMessage>
           : items.length === 0 ? <ListMessage>{filter === 'all' ? 'Non ci sono ancora automazioni.' : 'Nessuna automazione in questo stato.'}</ListMessage>
-            : <ul className="border-t">{items.map((a) => <AutomationRow key={a.id} automation={a} />)}</ul>}
+            : <ul>{items.map((a) => <AutomationRow key={a.id} automation={a} />)}</ul>}
       {creating && <NewAutomationDialog onClose={() => setCreating(false)} />}
-    </>
+    </Page>
   )
 }
 
 function AutomationRow({ automation: a }: { automation: AutomationSummary }) {
   return (
-    <li className="border-b">
-      <Link to={`/automazioni/${a.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 hover:bg-muted/50">
-        <span className="w-20 text-sm text-muted-foreground">{a.number}</span>
+    <li className="border-b border-line">
+      <Link to={`/automazioni/${a.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-[22px] py-3 no-underline hover:bg-[#f5f9ff]">
+        <span className="w-[76px] text-[13px] text-muted-foreground">{a.number}</span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium">{a.name}</span>
-          <span className="block truncate text-sm text-muted-foreground">
+          <span className="block truncate text-[15px] leading-[22px] font-medium text-title">{a.name}</span>
+          <span className="block truncate text-[13px] leading-5 text-muted-foreground">
             {a.triggerLabel ? `Parte con: ${a.triggerLabel}` : 'Inizio non ancora scelto'}
             {a.state === 'Paused' && a.pausedReason ? ` · ${pauseLabels[a.pausedReason]}` : ''}
             {a.draftDiffers && a.state !== 'Draft' ? ' · modifiche non ancora attivate' : ''}
           </span>
         </span>
-        <span className="text-sm text-muted-foreground" title="Esecuzioni negli ultimi 7 giorni">
+        <span className="text-[13px] text-foreground" title="Esecuzioni negli ultimi 7 giorni">
           {a.runsLast7Days} esecuzioni{a.failedLast7Days > 0 && <span className="text-danger-foreground"> · {a.failedLast7Days} non riuscite</span>}
         </span>
-        <span className="hidden w-36 text-sm text-muted-foreground md:block">{formatDateTime(a.updatedAt)}</span>
-        <StatusChip tone={stateTone(a.state)}>{stateLabels[a.state]}</StatusChip>
+        <span className="hidden w-32 text-[13px] text-foreground md:block">{formatDateTime(a.updatedAt)}</span>
+        <span className="flex w-[76px] justify-end"><StatusChip tone={stateTone(a.state)}>{stateLabels[a.state]}</StatusChip></span>
       </Link>
     </li>
   )

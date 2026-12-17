@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { FilterTabs, ListMessage, PageHeader, StatStrip } from '@/components/common/PageHeader'
+import { FilterTabs, ListMessage, Page, PageHeader } from '@/components/common/PageHeader'
 import { apiGet, errorMessage } from '@/lib/api'
 import { slaKindLabels, workingTime, type SlaKind } from './api'
 
@@ -42,27 +42,27 @@ export function SupportStatsPage() {
   const s = stats.data
 
   return (
-    <>
+    <Page>
       <PageHeader title="Statistiche dell'assistenza" />
-      <FilterTabs label="Periodo" value={period} onChange={setPeriod} tabs={[
+      <FilterTabs label="Periodo" value={period} onChange={setPeriod} className="px-[22px] py-3" tabs={[
         { id: '7', label: 'Ultimi 7 giorni' }, { id: '30', label: 'Ultimi 30 giorni' }, { id: '90', label: 'Ultimi 90 giorni' }, { id: '365', label: 'Ultimo anno' },
       ]} />
       {stats.isPending ? <ListMessage>Caricamento…</ListMessage>
         : stats.isError ? <ListMessage error>{errorMessage(stats.error)}</ListMessage>
           : s && (
             <>
-              <StatStrip stats={[
+              <Indicators items={[
                 { label: 'Conversazioni', value: s.conversations, hint: `${s.resolved} risolte` },
                 { label: 'Aperte adesso', value: s.openNow, hint: 'in coda, in carico o in attesa' },
                 { label: 'Prima risposta nei tempi', value: percent(s.sla.met, s.sla.measured), hint: `${s.sla.met} su ${s.sla.measured}` },
                 { label: 'Voto medio', value: s.ratings.average?.toLocaleString('it-IT') ?? '—', hint: `${s.ratings.count} ${s.ratings.count === 1 ? 'voto' : 'voti'}` },
               ]} />
-              <div className="grid gap-x-10 gap-y-8 px-5 py-6 xl:grid-cols-2">
+              <div className="grid gap-x-12 gap-y-9 px-[22px] pt-7 pb-8 xl:grid-cols-2">
                 <Panel title="Nuove conversazioni al giorno" wide>
                   <DailyBars days={s.perDay} />
                 </Panel>
                 <Panel title="Tempi (solo orario di apertura)">
-                  <dl className="grid grid-cols-2 gap-4">
+                  <dl className="grid gap-3.5 sm:grid-cols-2">
                     <Duration label="Prima risposta" d={s.firstResponse} />
                     <Duration label="Fino alla risoluzione" d={s.resolution} />
                   </dl>
@@ -88,7 +88,24 @@ export function SupportStatsPage() {
               </div>
             </>
           )}
-    </>
+    </Page>
+  )
+}
+
+/** The four numbers under the period (Figma "Statistiche"): cells divided by thin lines, value with its hint beside it. */
+function Indicators({ items }: { items: { label: string; value: number | string; hint: string }[] }) {
+  return (
+    <dl className="grid border-y border-line sm:grid-cols-2 xl:grid-cols-4">
+      {items.map((i) => (
+        <div key={i.label} className="flex flex-col gap-1 border-line px-[18px] py-5 max-sm:border-b sm:even:border-l xl:border-l xl:first:border-l-0">
+          <dt className="text-[14px] leading-5 text-foreground">{i.label}</dt>
+          <dd className="flex items-baseline gap-2">
+            <span className="text-[26px] leading-8 font-medium text-title">{i.value}</span>
+            <span className="max-w-[150px] text-[12px] leading-[17px] text-subtle">{i.hint}</span>
+          </dd>
+        </div>
+      ))}
+    </dl>
   )
 }
 
@@ -100,7 +117,7 @@ const counts = (items: CountItem[]) => {
 function Panel({ title, wide, children }: { title: string; wide?: boolean; children: ReactNode }) {
   return (
     <section className={wide ? 'xl:col-span-2' : undefined}>
-      <h2 className="mb-3 text-[16px] font-medium text-title">{title}</h2>
+      <h2 className="mb-3.5 text-[16px] leading-6 font-medium text-title">{title}</h2>
       {children}
     </section>
   )
@@ -108,12 +125,12 @@ function Panel({ title, wide, children }: { title: string; wide?: boolean; child
 
 function Duration({ label, d }: { label: string; d: Durations }) {
   return (
-    <div className="rounded-lg border px-4 py-3">
-      <dt className="text-[14px] text-foreground">{label}</dt>
-      <dd className="mt-1">
-        <span className="text-[24px] leading-none font-medium whitespace-nowrap text-title">{d.medianMinutes === null ? '—' : workingTime(d.medianMinutes)}</span>
-        <span className="ml-2 text-[13px] text-muted-foreground">mediana</span>
-        <div className="mt-1 text-[13px] text-muted-foreground">
+    <div className="rounded-[14px] border px-3.5 py-3.5">
+      <dt className="text-[13px] leading-5 text-foreground">{label}</dt>
+      <dd>
+        <span className="text-[22px] leading-7 font-medium whitespace-nowrap text-title">{d.medianMinutes === null ? '—' : workingTime(d.medianMinutes)}</span>
+        <span className="ml-2 text-[12px] text-subtle">mediana</span>
+        <div className="mt-1.5 text-[12px] leading-[17px] text-subtle">
           {d.averageMinutes === null ? 'nessun dato' : `media ${workingTime(d.averageMinutes)} · ${d.count} conversazioni`}
         </div>
       </dd>
@@ -127,14 +144,14 @@ function HBars({ label, items, empty }: {
 }) {
   if (items.length === 0) return <p className="text-[14px] text-muted-foreground">{empty}</p>
   return (
-    <ul aria-label={label} className="grid gap-2.5">
+    <ul aria-label={label} className="grid gap-3">
       {items.map((i) => (
-        <li key={i.key} className="grid grid-cols-[minmax(0,15rem)_1fr_auto] items-center gap-3 text-[14px]">
+        <li key={i.key} className="grid grid-cols-[minmax(0,15rem)_1fr_auto] items-center gap-3 text-[13px] leading-5">
           <span className="truncate text-foreground" title={i.label}>{i.label}</span>
-          <span className="h-3 rounded-[4px] bg-[#eef3fa]" aria-hidden>
-            <span className="block h-full rounded-[4px] bg-primary" style={{ width: `${i.max === 0 ? 0 : (i.value / i.max) * 100}%` }} />
+          <span className="h-2 rounded-full bg-[#eef3fa]" aria-hidden>
+            <span className="block h-full rounded-full bg-primary" style={{ width: `${i.max === 0 ? 0 : (i.value / i.max) * 100}%` }} />
           </span>
-          <span className="text-right text-title tabular-nums">{i.text}</span>
+          <span className="min-w-6 text-right text-[12px] text-title tabular-nums">{i.text}</span>
         </li>
       ))}
     </ul>
@@ -149,7 +166,7 @@ function DailyBars({ days }: { days: { date: string; count: number }[] }) {
   const shown = active === null ? null : days[active]
   return (
     <div>
-      <p className="mb-2 text-[12px] text-muted-foreground" aria-hidden>Giorno più alto: {max} {max === 1 ? 'conversazione' : 'conversazioni'}</p>
+      <p className="mb-2 text-[11px] text-muted-foreground" aria-hidden>Giorno più alto: {max} {max === 1 ? 'conversazione' : 'conversazioni'}</p>
       <div className="relative">
         <div className="flex h-40 items-end gap-[2px] border-b border-[#dbe4ef]" onMouseLeave={() => setActive(null)} aria-hidden>
           {days.map((d, i) => (
@@ -166,7 +183,7 @@ function DailyBars({ days }: { days: { date: string; count: number }[] }) {
             <div className="font-medium text-title">{shown.count} {shown.count === 1 ? 'conversazione' : 'conversazioni'}</div>
           </div>
         )}
-        <div className="mt-1 flex text-[12px] text-muted-foreground" aria-hidden>
+        <div className="mt-1.5 flex text-[11px] text-subtle" aria-hidden>
           {days.map((d, i) => <span key={d.date} className="min-w-0 flex-1 overflow-visible whitespace-nowrap">{i % step === 0 ? dayLabel(d.date) : ''}</span>)}
         </div>
       </div>

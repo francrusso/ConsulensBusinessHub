@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { RiAddLine, RiMoreFill } from '@remixicon/react'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { DataTable, type HubColumn } from '@/components/common/DataTable'
-import { FilterTabs, ListMessage, PageHeader, StatStrip, StatusChip, Toolbar, TintedButton } from '@/components/common/PageHeader'
+import { FilterTabs, ListMessage, Page, PageHeader, StatusChip, Toolbar } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -104,20 +104,14 @@ export function StaffPage() {
   ]
 
   return (
-    <>
+    <Page>
       <PageHeader title="Personale" count={staff.data?.length} />
-      <StatStrip stats={[
-        { label: 'Persone attive', value: groups.active.length, hint: 'possono accedere' },
-        { label: 'Super Amministratori', value: all.filter((s) => s.isActive && s.isSuperAdmin).length },
-        { label: 'Disattivate', value: groups.inactive.length },
-        { label: 'Uscite', value: groups.left.length, hint: 'storico conservato' },
-      ]} />
       <FilterTabs label="Filtra il personale" value={filter} onChange={setFilter} tabs={[
-        { id: 'all', label: 'Tutti' }, { id: 'active', label: 'Attivi' },
-        { id: 'inactive', label: 'Disattivati' }, { id: 'left', label: 'Usciti' },
+        { id: 'all', label: 'Tutti' }, { id: 'active', label: 'Attivi', dot: 'green' },
+        { id: 'inactive', label: 'Disattivati', dot: 'red' }, { id: 'left', label: 'Usciti', dot: 'gray' },
       ]} />
       <Toolbar search={search} onSearch={setSearch} placeholder="Cerca per nome o email">
-        <TintedButton onClick={() => setPending({ kind: 'create' })}><RiAddLine aria-hidden /> Abilita persona</TintedButton>
+        <Button onClick={() => setPending({ kind: 'create' })}><RiAddLine aria-hidden /> Abilita persona</Button>
       </Toolbar>
       {staff.isPending ? <ListMessage>Caricamento…</ListMessage>
         : staff.isError ? <ListMessage error>Impossibile caricare il personale.</ListMessage>
@@ -140,7 +134,7 @@ export function StaffPage() {
         confirmLabel="Registra uscita" pending={leave.isPending}
         onConfirm={() => pending?.kind === 'leave' && leave.mutate(pending.staff, { onError: close })}
       />
-    </>
+    </Page>
   )
 }
 

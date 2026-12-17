@@ -88,7 +88,7 @@ export const statusLabels: Record<Status, string> = {
 
 export const supportKeys = {
   all: ['support'] as const,
-  list: (view: View, q: string) => ['support', 'list', view, q] as const,
+  list: (view: View, q: string, filters: ListFilters = {}) => ['support', 'list', view, q, filters] as const,
   detail: (id: number) => ['support', 'detail', id] as const,
   messages: (id: number) => ['support', 'messages', id] as const,
   categories: ['support', 'categories'] as const,
@@ -98,13 +98,18 @@ export const supportKeys = {
   mailboxes: ['support', 'mailboxes'] as const,
 }
 
-export function useConversations(view: View, q: string) {
+/** Optional narrowing of a view: one status (e.g. only "In attesa del cliente") and/or one channel. */
+export type ListFilters = { status?: Status; channel?: Channel }
+
+export function useConversations(view: View, q: string, filters: ListFilters = {}) {
   return useInfiniteQuery({
-    queryKey: supportKeys.list(view, q),
+    queryKey: supportKeys.list(view, q, filters),
     initialPageParam: null as string | null,
     queryFn: ({ pageParam, signal }) => {
       const params = new URLSearchParams({ view, limit: '50' })
       if (q.trim()) params.set('q', q.trim())
+      if (filters.status) params.set('status', filters.status)
+      if (filters.channel) params.set('channel', filters.channel)
       if (pageParam) params.set('cursor', pageParam)
       return apiGet<{ items: ConversationSummary[]; nextCursor: string | null }>(`/support/conversations?${params}`, signal)
     },
@@ -143,4 +148,12 @@ export function waited(since: string, now = Date.now()): string {
   if (minutes < 60) return `${minutes} min`
   if (minutes < 60 * 24) return `${Math.floor(minutes / 60)} h`
   return `${Math.floor(minutes / 1440)} g`
+}
+
+/** Tag colours of the Figma: one per name, always the same. */
+const tagTones = ['success', 'info', 'warning', 'violet', 'danger', 'neutral'] as const
+export function tagTone(name: string) {
+  let hash = 0
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) | 0
+  return tagTones[Math.abs(hash) % tagTones.length]
 }

@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router'
-import { RiArrowLeftLine, RiFlaskLine, RiPauseLine, RiPlayLine, RiRefreshLine, RiSettings3Line } from '@remixicon/react'
+import { RiFlaskLine, RiPauseLine, RiPlayLine, RiRefreshLine, RiSettings3Line } from '@remixicon/react'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
-import { FilterTabs, ListMessage, StatusChip, TintedButton } from '@/components/common/PageHeader'
+import { FilterTabs, ListMessage, Page, StatusChip, TintedButton } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
@@ -11,6 +11,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '
 import { useCan } from '@/features/auth/useCurrentUser'
 import { textareaClass } from '@/features/tasks/NewTaskDialog'
 import { apiPatch, apiPost, errorMessage } from '@/lib/api'
+import { DetailHeader } from '@/features/projects/ui'
 import { AutomationEditor } from './AutomationEditor'
 import { selectClass } from './styles'
 import {
@@ -39,48 +40,49 @@ export function AutomationPage() {
   const archive = useAutomationMutation(() => apiPost<AutomationDetail>(`/automations/${id}/archive`), 'Automazione archiviata', () => setArchiving(false))
   const refresh = useAutomationMutation(() => apiPost<Catalog>('/automations/catalog/refresh'), 'Elenchi aggiornati')
 
-  if (detail.isPending) return <ListMessage>Caricamento…</ListMessage>
-  if (detail.isError) return <ListMessage error>{errorMessage(detail.error)}</ListMessage>
+  if (detail.isPending) return <Page><ListMessage>Caricamento…</ListMessage></Page>
+  if (detail.isError) return <Page><ListMessage error>{errorMessage(detail.error)}</ListMessage></Page>
   const { automation: a, draft, problems } = detail.data
   const archived = a.state === 'Archived'
   const readOnly = !canManage || archived
 
   return (
-    <div className="flex min-h-full flex-col">
-      <header className="border-b px-5 pt-4 pb-4">
-        <Link to="/automazioni" className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-          <RiArrowLeftLine className="size-4" aria-hidden /> Automazioni
-        </Link>
-        <div className="mt-2 flex flex-wrap items-center gap-3">
-          <span className="text-sm text-muted-foreground">{a.number}</span>
-          <h1 className="text-xl font-semibold">{a.name}</h1>
+    <Page>
+      <DetailHeader back={{ to: '/automazioni', label: 'Automazioni' }}>
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <span className="text-[14px] text-muted-foreground">{a.number}</span>
+          <h1 className="font-sans text-[20px] leading-7 font-semibold text-title">{a.name}</h1>
           <StatusChip tone={stateTone(a.state)}>{stateLabels[a.state]}</StatusChip>
-          {a.activeVersionNumber && <span className="text-sm text-muted-foreground">Versione attiva {a.activeVersionNumber}</span>}
+          {a.activeVersionNumber && <span className="text-[14px] text-muted-foreground">Versione attiva {a.activeVersionNumber}</span>}
           <span className="flex-1" />
-          {canManage && !archived && <>
+          {canManage && !archived && <div className="flex flex-wrap items-center gap-2">
             <Button variant="ghost" size="sm" onClick={() => setEditing(true)}><RiSettings3Line aria-hidden /> Impostazioni</Button>
             {a.state === 'Active' && <Button variant="outline" size="sm" disabled={pause.isPending} onClick={() => pause.mutate(undefined)}>
               <RiPauseLine aria-hidden /> Sospendi subito</Button>}
             {a.state === 'Paused' && <Button variant="outline" size="sm" disabled={resume.isPending} onClick={() => resume.mutate(undefined)}>
               <RiPlayLine aria-hidden /> Riprendi</Button>}
+          </div>}
+        </div>
+        {canManage && !archived && (
+          <div className="mt-3">
             <TintedButton disabled={dirty} title={dirty ? 'Salva prima la bozza' : undefined} onClick={() => setSimulating(true)}>
               <RiFlaskLine aria-hidden /> {a.state === 'Draft' ? 'Simula e attiva' : 'Simula'}</TintedButton>
-          </>}
-        </div>
-        {a.description && <p className="mt-2 max-w-3xl text-sm text-muted-foreground">{a.description}</p>}
-        <p className="mt-2 text-sm text-muted-foreground">
+          </div>
+        )}
+        {a.description && <p className="mt-2 max-w-3xl text-[14px] leading-5 text-foreground">{a.description}</p>}
+        <p className="mt-2 text-[14px] leading-5 text-muted-foreground">
           {a.state === 'Paused' && a.pausedReason && <span className="text-[#8a5a00]">In pausa: {pauseLabels[a.pausedReason]}. </span>}
           {a.draftDiffers && a.state !== 'Draft' && 'La bozza ha modifiche non ancora attivate: simulala e attivala per usarle. '}
           Al massimo {detail.data.hourlyLimit} esecuzioni in un'ora · creata da {detail.data.createdBy}, ultima modifica di {detail.data.updatedBy}.
         </p>
-      </header>
-      <FilterTabs label="Sezione" value={tab} onChange={setTab} tabs={[
+      </DetailHeader>
+      <FilterTabs label="Sezione" value={tab} onChange={setTab} className="px-[22px] pt-3" tabs={[
         { id: 'design', label: 'Disegno' }, { id: 'runs', label: 'Esecuzioni' }, { id: 'versions', label: 'Versioni' },
       ]} />
       {tab === 'design' && (
         <>
           {catalog.data && canManage && !archived && (
-            <div className="flex items-center gap-2 px-5 pt-2 text-xs text-muted-foreground">
+            <div className="flex flex-wrap items-center gap-2 px-[22px] pt-3 text-[12px] text-muted-foreground">
               Elenchi di ActiveCampaign e Calendly: {catalog.data.externalRefreshedAt ? `aggiornati il ${formatDateTime(catalog.data.externalRefreshedAt)}` : 'mai letti'}
               {(catalog.data.activeCampaignConfigured || catalog.data.calendlyConfigured) &&
                 <Button variant="ghost" size="sm" disabled={refresh.isPending} onClick={() => refresh.mutate(undefined)}><RiRefreshLine aria-hidden /> Aggiorna</Button>}
@@ -99,7 +101,7 @@ export function AutomationPage() {
       <ConfirmDialog open={archiving} onOpenChange={setArchiving} title="Archiviare l'automazione?" pending={archive.isPending}
         description="Smette di partire e le esecuzioni in attesa vengono annullate. Resta consultabile con il suo storico." confirmLabel="Archivia"
         onConfirm={() => archive.mutate(undefined)} />
-    </div>
+    </Page>
   )
 }
 
@@ -159,7 +161,7 @@ function SimulationDialog({ detail, onClose }: { detail: AutomationDetail; onClo
           </DialogDescription>
         </DialogHeader>
         {blocked ? (
-          <div className="rounded-md bg-[#fdecee] px-3 py-2 text-sm text-danger-foreground">
+          <div className="rounded-[10px] bg-[#fdecee] px-3 py-2 text-sm text-danger-foreground">
             Prima di simulare correggi i problemi del disegno:
             <ul className="mt-1 list-disc pl-5">{detail.problems.slice(0, 8).map((p, i) => <li key={i}>{p.message}</li>)}</ul>
           </div>
@@ -198,7 +200,7 @@ function SimulationResult({ simulation: s }: { simulation: Simulation }) {
         Negli ultimi {s.days} giorni sarebbe partita per <strong>{s.matches}</strong> {s.matches === 1 ? 'persona' : 'persone'}
         <span className="text-muted-foreground"> · simulata da {s.runBy} il {formatDateTime(s.runAt)}</span>
       </p>
-      {s.warnings.length > 0 && <ul className="space-y-1 rounded-md bg-[#fff8e6] px-3 py-2 text-[#8a5a00]">{s.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
+      {s.warnings.length > 0 && <ul className="space-y-1 rounded-[10px] bg-[#fff8e6] px-3 py-2 text-[#8a5a00]">{s.warnings.map((w) => <li key={w}>{w}</li>)}</ul>}
       {counts.length > 0 && (
         <table className="w-full text-left"><tbody>
           {counts.map(([label, n]) => <tr key={label} className="border-b last:border-0"><td className="py-1">{label}</td><td className="py-1 text-right">{n}</td></tr>)}
@@ -209,7 +211,7 @@ function SimulationResult({ simulation: s }: { simulation: Simulation }) {
           <summary className="cursor-pointer text-muted-foreground">Esempi ({s.sample.length})</summary>
           <ul className="mt-2 max-h-56 space-y-2 overflow-y-auto">
             {s.sample.map((p, i) => (
-              <li key={i} className="rounded-md border px-3 py-2">
+              <li key={i} className="rounded-[10px] border px-3 py-2">
                 <div className="flex justify-between gap-2"><span className="font-medium">{p.label}</span><span className="text-muted-foreground">{formatDateTime(p.at)}</span></div>
                 <div className="text-muted-foreground">{p.actions.join(' → ') || 'Nessuna azione'}</div>
               </li>
@@ -228,7 +230,7 @@ function RunsTab({ automationId, canManage }: { automationId: number; canManage:
   const items = runs.data?.items ?? []
   return (
     <>
-      <FilterTabs label="Esito" value={state} onChange={setState} tabs={[
+      <FilterTabs label="Esito" value={state} onChange={setState} className="border-b px-[22px] py-3" tabs={[
         { id: 'all', label: 'Tutte' }, { id: 'Waiting', label: 'In attesa' }, { id: 'Completed', label: 'Completate' }, { id: 'Failed', label: 'Non riuscite' },
         { id: 'Cancelled', label: 'Annullate' },
       ]} />
@@ -236,17 +238,17 @@ function RunsTab({ automationId, canManage }: { automationId: number; canManage:
         : runs.isError ? <ListMessage error>{errorMessage(runs.error)}</ListMessage>
           : items.length === 0 ? <ListMessage>Nessuna esecuzione.</ListMessage>
             : (
-              <ul className="border-t">
+              <ul>
                 {items.map((r) => (
-                  <li key={r.id} className="border-b">
-                    <button type="button" onClick={() => setOpen(r.id)} className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-5 py-3 text-left hover:bg-muted/50">
-                      <span className="w-36 text-sm text-muted-foreground">{formatDateTime(r.startedAt)}</span>
-                      <span className="min-w-0 flex-1 truncate text-sm">
+                  <li key={r.id} className="border-b border-line">
+                    <button type="button" onClick={() => setOpen(r.id)} className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-[22px] py-3 text-left hover:bg-[#f5f9ff]">
+                      <span className="w-36 text-[13px] text-muted-foreground">{formatDateTime(r.startedAt)}</span>
+                      <span className="min-w-0 flex-1 truncate text-[14px] text-title">
                         {r.personLabel ?? (r.customerId ? `Cliente ${r.customerId}` : r.contactId ? `Contatto ${r.contactId}` : `${r.subjectType} ${r.subjectId}`)}
                         {r.state === 'Waiting' && r.waitingUntil && <span className="text-muted-foreground"> · fino al {formatDateTime(r.waitingUntil)}</span>}
                         {r.error && <span className="text-danger-foreground"> · {r.error}</span>}
                       </span>
-                      <span className="text-sm text-muted-foreground">v{r.versionNumber}</span>
+                      <span className="text-[13px] text-muted-foreground">v{r.versionNumber}</span>
                       <StatusChip tone={r.state === 'Completed' ? 'success' : r.state === 'Failed' ? 'danger' : r.state === 'Cancelled' ? 'neutral' : 'primary'}>
                         {runStateLabels[r.state]}
                       </StatusChip>
@@ -276,7 +278,7 @@ function RunSheet({ runId, canManage, onClose }: { runId: number | null; canMana
           {run.isError && <p className="text-sm text-danger-foreground">{errorMessage(run.error)}</p>}
           <ol className="space-y-2">
             {run.data?.steps.map((s, i) => (
-              <li key={i} className="rounded-md border px-3 py-2 text-sm">
+              <li key={i} className="rounded-[10px] border px-3 py-2 text-sm">
                 <div className="flex justify-between gap-2">
                   <span className="font-medium">{s.label ?? s.stepKey}</span>
                   <span className={s.outcome === 'Failed' ? 'text-danger-foreground' : 'text-muted-foreground'}>{outcomeLabels[s.outcome]}</span>
@@ -299,10 +301,10 @@ function VersionsTab({ automationId }: { automationId: number }) {
   if (versions.isError) return <ListMessage error>{errorMessage(versions.error)}</ListMessage>
   if (versions.data.length === 0) return <ListMessage>Non è ancora stata attivata nessuna versione.</ListMessage>
   return (
-    <ul className="border-t">
+    <ul className="mt-3 border-t">
       {versions.data.map((v) => (
-        <li key={v.number} className="flex flex-wrap items-center gap-4 border-b px-5 py-3 text-sm">
-          <span className="w-24 font-medium">Versione {v.number}</span>
+        <li key={v.number} className="flex flex-wrap items-center gap-4 border-b border-line px-[22px] py-3 text-[14px]">
+          <span className="w-24 font-medium text-title">Versione {v.number}</span>
           <span className="flex-1 text-muted-foreground">Parte con: {v.trigger}</span>
           <span className="text-muted-foreground">attivata da {v.publishedBy} il {formatDateTime(v.publishedAt)}</span>
         </li>

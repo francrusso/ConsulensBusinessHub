@@ -45,7 +45,7 @@ export function ProjectTableView({ project }: { project: ProjectDetail }) {
 
   return (
     <div className="border-t">
-      <div className="flex flex-wrap items-center gap-2 px-5 py-2">
+      <div className="flex flex-wrap items-center gap-2 px-[22px] py-3">
         <FilterBar fields={fields} project={project} filters={view.filters ?? []} onChange={(filters) => update({ filters })} />
         <div className="flex-1" />
         <label className="flex items-center gap-1.5 text-sm text-foreground">
@@ -59,13 +59,13 @@ export function ProjectTableView({ project }: { project: ProjectDetail }) {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[720px] border-collapse text-sm">
                 <thead>
-                  <tr className="border-y bg-muted/50 text-left">
+                  <tr className="border-y text-left">
                     {columns.map((c) => {
                       const label = allColumns.find(([k]) => k === c)?.[1] ?? c
                       return (
-                        <th key={c} scope="col" className="px-3 py-2 font-medium text-muted-foreground"
+                        <th key={c} scope="col" className="px-3 py-3 text-[12px] font-medium tracking-[.08em] whitespace-nowrap text-[#8496ab] uppercase first:pl-[22px]"
                           aria-sort={view.sort === c ? (view.descending ? 'descending' : 'ascending') : undefined}>
-                          <button type="button" onClick={() => sortBy(c)} className="inline-flex items-center gap-1 hover:text-title">
+                          <button type="button" onClick={() => sortBy(c)} className="inline-flex items-center gap-1 tracking-[.08em] uppercase hover:text-title">
                             {label}{view.sort === c && (view.descending ? <RiArrowDownLine className="size-3.5" aria-hidden /> : <RiArrowUpLine className="size-3.5" aria-hidden />)}
                           </button>
                         </th>
@@ -75,12 +75,12 @@ export function ProjectTableView({ project }: { project: ProjectDetail }) {
                 </thead>
                 <tbody>
                   {table.data.rows.map(({ task: t }) => (
-                    <tr key={t.id} className="border-b align-top hover:bg-muted/30">
+                    <tr key={t.id} className="border-b border-line align-top hover:bg-[#f5f9ff]">
                       {columns.map((c) => {
                         const field = fields.find((f) => f.id === c)
                         if (field) {
                           return (
-                            <td key={c} className="min-w-40 px-3 py-1.5">
+                            <td key={c} className="min-w-40 px-3 py-2 first:pl-[22px]">
                               <FieldInput key={`${t.id}-${t.version}`} task={t}
                                 field={{ fieldId: field.id, name: field.name, type: field.type, options: field.options, value: table.data.rows.find((r) => r.task.id === t.id)?.fields[field.id] ?? null }}
                                 disabled={!canWrite} />
@@ -88,7 +88,7 @@ export function ProjectTableView({ project }: { project: ProjectDetail }) {
                           )
                         }
                         return (
-                          <td key={c} className="px-3 py-2">
+                          <td key={c} className="px-3 py-3 first:pl-[22px]">
                             {c === 'title' && (
                               <Link to={`/attivita/${t.id}`} className={`font-medium ${t.parentTaskId ? 'pl-5' : ''} ${t.status === 'Done' ? 'text-muted-foreground line-through' : 'text-title'}`}>
                                 {t.parentTaskId ? '↳ ' : ''}{t.title}
@@ -110,7 +110,7 @@ export function ProjectTableView({ project }: { project: ProjectDetail }) {
                   {table.data.rows.length === 0 && <tr><td colSpan={columns.length} className="px-3 py-6 text-center text-muted-foreground">Nessuna attività.</td></tr>}
                 </tbody>
               </table>
-              {table.data.nextCursor && <p className="px-5 py-2 text-[13px] text-muted-foreground">Mostrate le prime 500 di {table.data.total}: restringi con i filtri.</p>}
+              {table.data.nextCursor && <p className="px-[22px] py-2 text-[13px] text-muted-foreground">Mostrate le prime 500 di {table.data.total}: restringi con i filtri.</p>}
             </div>
           )}
       {columnsOpen && <ColumnsDialog all={allColumns} chosen={columns} onClose={() => setColumnsOpen(false)} onSave={(c) => { update({ columns: c }); setColumnsOpen(false) }} />}

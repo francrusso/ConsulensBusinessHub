@@ -3,37 +3,45 @@ import { Link, useNavigate } from 'react-router'
 import { RiAddLine, RiAlarmWarningLine, RiLayoutColumnLine, RiListUnordered } from '@remixicon/react'
 import { DataTable, type HubColumn } from '@/components/common/DataTable'
 import { CustomerPicker, type PickedCustomer } from '@/components/common/CustomerPicker'
-import { FilterTabs, ListMessage, PageHeader, StatusChip, TintedButton } from '@/components/common/PageHeader'
+import { FilterTabs, ListMessage, Page, PageHeader, StatusChip } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { useMicroTeams } from '@/features/admin/api'
 import { useCan } from '@/features/auth/useCurrentUser'
 import { formatDate } from '@/features/customers/api'
+import { ViewSwitch } from '@/features/tasks/ViewSwitch'
 import { apiPost, errorMessage } from '@/lib/api'
 import {
-  type CaseSummary, type CaseType, daysAgo, slaLabel, slaTone, sourceLabels, useCaseBoard, useCaseList, useCaseMutation, useCaseTypes,
+  type BoardFilters, type CaseSummary, type CaseType, type Stage, daysAgo, slaLabel, slaTone, sourceLabels, useCaseBoard, useCaseList, useCaseMutation,
+  useCaseTypes,
 } from './api'
 
 type View = 'board' | 'list'
+type Status = 'open' | 'closed' | 'all'
 
 /** Pratiche (REQ-PRA-005, 009): board by stage of a type, or list; "mine" = my micro teams and me as responsible. */
 export function CasesPage() {
   const types = useCaseTypes()
+  const teams = useMicroTeams()
   const [typeId, setTypeId] = useState<string>()
   const [view, setView] = useState<View>('board')
   const [mine, setMine] = useState(false)
   const [late, setLate] = useState(false)
+  const [microTeamId, setMicroTeamId] = useState<string>()
+  const [status, setStatus] = useState<Status>('open')
   const [creating, setCreating] = useState(false)
   const canWrite = useCan('cases.write')
   const activeType = types.data?.find((t) => t.id === typeId) ?? types.data?.[0]
+  const filters: BoardFilters = { mine, late, microTeamId }
 
   return (
-    <>
+    <Page>
       <PageHeader title="Pratiche" actions={canWrite && (
-        <TintedButton onClick={() => setCreating(true)}><RiAddLine aria-hidden /> Nuova pratica</TintedButton>
+        <Button onClick={() => setCreating(true)}><RiAddLine aria-hidden /> Nuova pratica</Button>
       )} />
       {types.isPending ? <ListMessage>Caricamento…</ListMessage>
         : types.isError ? <ListMessage error>{errorMessage(types.error)}</ListMessage>
@@ -41,51 +49,71 @@ export function CasesPage() {
             <>
               <FilterTabs label="Tipo di pratica" value={activeType.id} onChange={setTypeId}
                 tabs={(types.data ?? []).map((t) => ({ id: t.id, label: t.name }))} />
-              <div className="flex flex-wrap items-center gap-4 px-5 py-3">
-                <label className="flex items-center gap-2 text-[15px]">
-                  <Checkbox checked={mine} onCheckedChange={(v) => setMine(v === true)} /> Solo le mie
-                </label>
-                <label className="flex items-center gap-2 text-[15px]">
+              <div className="flex flex-wrap items-center gap-2.5 px-[22px] py-4">
+                <Select value={mine ? 'mine' : 'all'} onValueChange={(v) => setMine(v === 'mine')}>
+                  <SelectTrigger aria-label="Di chi" className="w-[170px]"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="mine">Le mie pratiche</SelectItem>
+                    <SelectItem value="all">Tutte le pratiche</SelectItem>
+                  </SelectContent>
+                </Select>
+                {view === 'list' && (
+                  <Select value={status} onValueChange={(v) => setStatus(v as Status)}>
+                    <SelectTrigger aria-label="Stato" className="w-[160px]"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="open">Aperte</SelectItem>
+                      <SelectItem value="closed">Evase</SelectItem>
+                      <SelectItem value="all">Tutti gli stati</SelectItem>
+                    </SelectContent>
+                  </Select>
+                )}
+                <Select value={microTeamId ?? 'all'} onValueChange={(v) => setMicroTeamId(v === 'all' ? undefined : v)}>
+                  <SelectTrigger aria-label="Micro team" className="w-[180px]"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Tutti i micro team</SelectItem>
+                    {(teams.data ?? []).filter((t) => t.isActive || t.id === microTeamId).map((t) => <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+                <label className="flex items-center gap-2 pl-1 text-[15px] text-foreground">
                   <Checkbox checked={late} onCheckedChange={(v) => setLate(v === true)} /> In ritardo
                 </label>
                 <div className="flex-1" />
-                <div role="group" aria-label="Vista" className="flex rounded-[9px] border p-0.5">
-                  <ViewButton current={view} value="board" onClick={setView} label="Bacheca" icon={<RiLayoutColumnLine aria-hidden />} />
-                  <ViewButton current={view} value="list" onClick={setView} label="Elenco" icon={<RiListUnordered aria-hidden />} />
-                </div>
+                <ViewSwitch label="Vista" value={view} onChange={setView} options={[
+                  { id: 'board', label: 'Bacheca', icon: <RiLayoutColumnLine aria-hidden /> },
+                  { id: 'list', label: 'Elenco', icon: <RiListUnordered aria-hidden /> },
+                ]} />
               </div>
-              {view === 'board' ? <Board type={activeType} mine={mine} late={late} /> : <CaseList type={activeType} mine={mine} late={late} />}
+              {view === 'board' ? <Board type={activeType} filters={filters} /> : <CaseList type={activeType} filters={filters} status={status} />}
             </>
           )}
       {creating && types.data && <NewCaseDialog types={types.data} defaultTypeId={activeType?.id} onClose={() => setCreating(false)} />}
-    </>
+    </Page>
   )
 }
 
-function ViewButton({ current, value, onClick, label, icon }: { current: View; value: View; onClick: (v: View) => void; label: string; icon: React.ReactNode }) {
-  const selected = current === value
-  return (
-    <button type="button" aria-pressed={selected} onClick={() => onClick(value)}
-      className={`flex h-8 items-center gap-1.5 rounded-[7px] px-3 text-sm [&_svg]:size-4 ${selected ? 'bg-[#e2edfc] font-medium text-primary' : 'text-foreground hover:text-title'}`}>
-      {icon}{label}
-    </button>
-  )
-}
+/** Colour of a stage column: the stages have none of their own, so one from the Figma palette by position; the final one is green. */
+const stagePalette = ['#2c6bff', '#8b5cf6', '#f97316', '#0ea5e9', '#d946ef', '#eab308', '#64748b']
+const stageColor = (s: Stage, i: number) => s.isFinal ? '#1f9d6b' : stagePalette[i % stagePalette.length]
 
-function Board({ type, mine, late }: { type: CaseType; mine: boolean; late: boolean }) {
-  const board = useCaseBoard(type.id, { mine, late })
+function Board({ type, filters }: { type: CaseType; filters: BoardFilters }) {
+  const board = useCaseBoard(type.id, filters)
   if (board.isPending) return <ListMessage>Caricamento…</ListMessage>
   if (board.isError) return <ListMessage error>{errorMessage(board.error)}</ListMessage>
   return (
-    <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto border-t bg-muted/40 px-5 py-4">
-      {board.data.columns.map((col) => (
-        <section key={col.stage.id} aria-label={col.stage.name} className="flex w-[290px] shrink-0 flex-col rounded-[12px] bg-[#eef3fa]">
+    <div className="flex min-h-[420px] flex-1 gap-3 overflow-x-auto border-t border-line px-[22px] py-4">
+      {board.data.columns.map((col, i) => (
+        <section key={col.stage.id} aria-label={col.stage.name}
+          className="relative flex min-w-[218px] flex-[1_0_218px] flex-col overflow-hidden rounded-[14px] bg-[#f6f8fc]">
+          <span aria-hidden className="absolute inset-x-0 top-0 h-[3px]" style={{ backgroundColor: stageColor(col.stage, i) }} />
           <header className="flex items-center gap-2 px-3 pt-3 pb-2">
-            <h2 className="text-[14px] font-medium text-title">{col.stage.name}</h2>
+            <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: stageColor(col.stage, i) }} />
+            <h2 className="min-w-0 truncate font-sans text-[14px] leading-[21px] font-medium text-title">{col.stage.name}</h2>
             <span className="text-[13px] text-muted-foreground">{col.cases.length}</span>
-            {col.stage.waitingOnCustomer && <span className="ml-auto text-[11px] text-muted-foreground">attesa cliente</span>}
           </header>
-          <div className="flex flex-col gap-2 overflow-y-auto px-2 pb-3">
+          {col.stage.waitingOnCustomer && (
+            <span className="mx-2 self-start rounded-[6px] bg-[#fff4e5] px-2 py-0.5 text-[11px] leading-4 font-medium text-[#9a3412]">In attesa del cliente</span>
+          )}
+          <div className="flex flex-col gap-2 overflow-y-auto px-2 pt-1 pb-3">
             {col.cases.length === 0 && <p className="px-2 py-4 text-center text-[13px] text-muted-foreground">Nessuna pratica</p>}
             {col.cases.map((c) => <CaseCard key={c.id} c={c} />)}
           </div>
@@ -99,17 +127,17 @@ function CaseCard({ c }: { c: CaseSummary }) {
   const tone = slaTone(c.sla)
   return (
     <Link to={`/pratiche/${c.id}`}
-      className={`block rounded-[10px] border bg-card p-3 no-underline shadow-[0_1px_2px_rgba(29,45,68,.06)] hover:border-primary/40 ${
+      className={`block rounded-[10px] border bg-card p-3 no-underline shadow-[0_1px_1px_rgba(29,45,68,.06)] hover:border-primary/40 ${
         tone === 'danger' ? 'border-l-4 border-l-[#d64550]' : tone === 'warning' ? 'border-l-4 border-l-[#e0a526]' : ''}`}>
-      <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
+      <div className="flex items-center gap-2 text-[12px] leading-[18px] text-muted-foreground">
         <span className="font-medium text-secondary">{c.number}</span>
         {c.taxYear && <span>· {c.taxYear}</span>}
         <span className="ml-auto">{daysAgo(c.stageEnteredAt)}</span>
       </div>
-      <div className="mt-1 text-[14px] font-medium text-title">{c.customer.name}</div>
-      <div className="truncate text-[13px] text-foreground">{c.serviceName}</div>
-      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
-        {c.microTeam ? <span>{c.microTeam.name}</span> : <span className="text-danger-foreground">Senza micro team</span>}
+      <div className="pt-1 text-[14px] leading-[21px] font-medium text-title">{c.customer.name}</div>
+      <div className="truncate text-[13px] leading-[19.5px] text-foreground">{c.serviceName}</div>
+      <div className="flex flex-wrap items-center gap-1.5 pt-2 text-[12px] leading-[18px] text-muted-foreground">
+        {c.microTeam ? <span>{c.microTeam.name}</span> : <span className="text-[#b12a38]">Senza micro team</span>}
         {c.responsible && <span>· {c.responsible.name}</span>}
       </div>
       {c.sla && c.sla.state !== 'Ok' && (
@@ -123,10 +151,10 @@ function CaseCard({ c }: { c: CaseSummary }) {
 
 const listColumns: HubColumn<CaseSummary>[] = [
   { id: 'number', header: 'Pratica', accessorFn: (c) => c.id, cell: ({ row }) => <Link to={`/pratiche/${row.original.id}`} className="font-medium text-secondary">{row.original.number}</Link> },
-  { id: 'customer', header: 'Cliente', accessorFn: (c) => c.customer.name, cell: ({ row }) => <Link to={`/clienti/${row.original.customer.customerId}`}>{row.original.customer.name}</Link> },
+  { id: 'customer', header: 'Cliente', accessorFn: (c) => c.customer.name, cell: ({ row }) => <Link to={`/clienti/${row.original.customer.customerId}`} className="text-title">{row.original.customer.name}</Link> },
   { id: 'service', header: 'Servizio', accessorFn: (c) => c.serviceName, cell: ({ row }) => <span>{row.original.serviceName}{row.original.taxYear ? ` ${row.original.taxYear}` : ''}</span> },
   { id: 'stage', header: 'Fase', accessorFn: (c) => c.stageName, cell: ({ row }) => <StatusChip tone={row.original.closedAt ? 'success' : 'primary'}>{row.original.stageName}</StatusChip> },
-  { id: 'team', header: 'Micro team', accessorFn: (c) => c.microTeam?.name ?? '', cell: ({ row }) => <span>{row.original.microTeam?.name ?? '—'}</span> },
+  { id: 'team', header: 'Micro team', accessorFn: (c) => c.microTeam?.name ?? '', cell: ({ row }) => row.original.microTeam ? <span>{row.original.microTeam.name}</span> : <span className="text-[#b12a38]">Senza micro team</span> },
   {
     id: 'sla', header: 'SLA', accessorFn: (c) => c.sla?.elapsedDays ?? -1,
     cell: ({ row }) => row.original.sla && row.original.sla.state !== 'Ok'
@@ -137,16 +165,14 @@ const listColumns: HubColumn<CaseSummary>[] = [
   { id: 'opened', header: 'Aperta il', accessorFn: (c) => c.openedAt, cell: ({ row }) => <span className="whitespace-nowrap">{formatDate(row.original.openedAt)}</span> },
 ]
 
-function CaseList({ type, mine, late }: { type: CaseType; mine: boolean; late: boolean }) {
-  const [status, setStatus] = useState<'open' | 'closed' | 'all'>('open')
+function CaseList({ type, filters, status }: { type: CaseType; filters: BoardFilters; status: Status }) {
   const params = new URLSearchParams({ typeId: type.id, status, limit: '100' })
-  if (mine) params.set('mine', 'true')
-  if (late) params.set('late', 'true')
+  if (filters.mine) params.set('mine', 'true')
+  if (filters.late) params.set('late', 'true')
+  if (filters.microTeamId) params.set('microTeamId', filters.microTeamId)
   const list = useCaseList(params)
   return (
-    <div className="border-t">
-      <FilterTabs label="Stato" value={status} onChange={setStatus}
-        tabs={[{ id: 'open', label: 'Aperte' }, { id: 'closed', label: 'Evase' }, { id: 'all', label: 'Tutte' }]} />
+    <div className="border-t border-line">
       {list.isPending ? <ListMessage>Caricamento…</ListMessage>
         : list.isError ? <ListMessage error>{errorMessage(list.error)}</ListMessage>
           : <DataTable label="Pratiche" data={list.data.items} columns={listColumns} empty="Nessuna pratica in questo elenco." />}

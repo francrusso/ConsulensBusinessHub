@@ -2,8 +2,8 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { RiAddLine, RiArrowLeftLine, RiDeleteBinLine, RiFlagLine, RiFolderAddLine, RiHistoryLine } from '@remixicon/react'
-import { FilterTabs, ListMessage, PageHeader, TintedButton } from '@/components/common/PageHeader'
+import { RiAddLine, RiDeleteBinLine, RiFlagLine, RiFolderAddLine, RiHistoryLine } from '@remixicon/react'
+import { FilterTabs, ListMessage, Page, PageHeader, StatusChip, type TabDot } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -15,6 +15,7 @@ import { useCan, useCurrentUser } from '@/features/auth/useCurrentUser'
 import { useTasks } from '@/features/tasks/api'
 import { apiDelete, apiGet, apiPatch, apiPost, errorMessage } from '@/lib/api'
 import { useProjects } from './api'
+import { DetailHeader, HeaderField } from './ui'
 
 /** Goals (REQ-PRJ-308, 309, D-149): targets as a number, an amount, yes/no, tasks or a whole project; the progress is their average. */
 
@@ -32,16 +33,16 @@ type HistoryRow = { at: string; oldValue: number | null; newValue: number | null
 
 const kindLabels: Record<GoalTargetKind, string> = { Number: 'Numero', Currency: 'Importo', Boolean: 'Sì/No', Tasks: 'Attività', Project: 'Progetto' }
 const goalKeys = { all: ['goals'] as const, folders: ['goals', 'folders'] as const, list: (f: string) => ['goals', 'list', f] as const, detail: (id: string) => ['goals', 'detail', id] as const }
-const formatValue = (t: GoalTarget, v: number | null) => v === null ? '—' : t.kind === 'Currency' ? v.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' }) : v.toLocaleString('it-IT')
+const formatValue = (t: GoalTarget, v: number | null) => v === null ? '—' : t.kind === 'Currency' ? v.toLocaleString('it-IT', { style: 'currency', currency: 'EUR', useGrouping: 'always' }) : v.toLocaleString('it-IT')
 const formatDate = (d: string | null) => d ? new Date(`${d}T00:00:00`).toLocaleDateString('it-IT') : '—'
 
 export function ProgressBar({ value, label }: { value: number; label?: string }) {
   return (
-    <span className="flex items-center gap-2">
-      <span className="h-1.5 w-28 overflow-hidden rounded-full bg-muted" role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} aria-label={label ?? 'Avanzamento'}>
+    <span className="flex shrink-0 items-center gap-3">
+      <span className="h-1.5 w-28 overflow-hidden rounded-full bg-[#eef3fa]" role="progressbar" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} aria-label={label ?? 'Avanzamento'}>
         <span className={`block h-full rounded-full ${value >= 100 ? 'bg-success-foreground' : 'bg-primary'}`} style={{ width: `${Math.min(100, value)}%` }} />
       </span>
-      <span className="text-[13px] text-title tabular-nums">{Math.round(value)}%</span>
+      <span className="w-10 text-right text-[13px] text-title tabular-nums">{Math.round(value)}%</span>
     </span>
   )
 }
@@ -65,28 +66,29 @@ export function GoalsPage() {
     queryFn: ({ signal }) => apiGet<Goal[]>(`/goals${folder === 'all' ? '' : folder === 'archived' ? '?includeArchived=true' : `?folderId=${folder}`}`, signal),
   })
   const items = (goals.data ?? []).filter((g) => folder === 'archived' ? g.isArchived : !g.isArchived)
-  const tabs = [{ id: 'all', label: 'Tutti' }, ...(folders.data ?? []).filter((f) => !f.isArchived).map((f) => ({ id: f.id, label: f.name, count: f.goals })), { id: 'archived', label: 'Archiviati' }]
+  const tabs: { id: string; label: string; count?: number; dot?: TabDot }[] = [
+    { id: 'all', label: 'Tutti' }, ...(folders.data ?? []).filter((f) => !f.isArchived).map((f) => ({ id: f.id, label: f.name, count: f.goals })),
+    { id: 'archived', label: 'Archiviati', dot: 'gray' },
+  ]
   return (
-    <>
-      <PageHeader title="Obiettivi" count={items.length} actions={canWrite && (
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={() => setCreating('folder')}><RiFolderAddLine aria-hidden /> Nuova cartella</Button>
-          <TintedButton onClick={() => setCreating('goal')}><RiAddLine aria-hidden /> Nuovo obiettivo</TintedButton>
-        </div>
-      )} />
-      <FilterTabs tabs={tabs} value={folder} onChange={setFolder} label="Cartelle" />
+    <Page>
+      <PageHeader title="Obiettivi" count={items.length} actions={canWrite && <>
+        <Button variant="outline" onClick={() => setCreating('folder')}><RiFolderAddLine aria-hidden /> Nuova cartella</Button>
+        <Button onClick={() => setCreating('goal')}><RiAddLine aria-hidden /> Nuovo obiettivo</Button>
+      </>} />
+      <FilterTabs tabs={tabs} value={folder} onChange={setFolder} label="Cartelle" className="border-b px-[22px] py-3" />
       {goals.isPending ? <ListMessage>Caricamento…</ListMessage>
         : goals.isError ? <ListMessage error>{errorMessage(goals.error)}</ListMessage>
           : items.length === 0 ? <ListMessage>Nessun obiettivo.</ListMessage>
             : (
-              <ul className="divide-y">
+              <ul>
                 {items.map((g) => (
-                  <li key={g.id}>
-                    <Link to={`/obiettivi/${g.id}`} className="flex flex-wrap items-center gap-4 px-5 py-3 no-underline hover:bg-[#f7f9fc]">
-                      <RiFlagLine className="size-5 text-muted-foreground" aria-hidden />
+                  <li key={g.id} className="border-b border-line">
+                    <Link to={`/obiettivi/${g.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-[22px] py-3.5 no-underline hover:bg-[#f5f9ff]">
+                      <RiFlagLine className="size-5 text-foreground" aria-hidden />
                       <span className="min-w-48 flex-1">
-                        <span className="block text-[15px] font-medium text-title">{g.name}</span>
-                        <span className="text-[13px] text-muted-foreground">{g.folderName ? `${g.folderName} · ` : ''}{g.targets.length} traguardi · {g.owner.name}</span>
+                        <span className="block text-[15px] leading-[22px] font-medium text-title">{g.name}</span>
+                        <span className="text-[13px] leading-5 text-muted-foreground">{g.folderName ? `${g.folderName} · ` : ''}{g.targets.length} traguardi · {g.owner.name}</span>
                       </span>
                       <span className={`text-[13px] ${g.overdue ? 'font-medium text-danger-foreground' : 'text-muted-foreground'}`}>Scadenza {formatDate(g.dueDate)}</span>
                       <ProgressBar value={g.progress} label={`Avanzamento di ${g.name}`} />
@@ -97,7 +99,7 @@ export function GoalsPage() {
             )}
       {creating === 'goal' && <GoalDialog folders={folders.data ?? []} defaultFolder={folder !== 'all' && folder !== 'archived' ? folder : null} onClose={() => setCreating(null)} />}
       {creating === 'folder' && <FolderDialog onClose={() => setCreating(null)} />}
-    </>
+    </Page>
   )
 }
 
@@ -164,36 +166,38 @@ export function GoalPage() {
   const [history, setHistory] = useState<GoalTarget | null>(null)
   const archive = useGoalMutation((g: Goal) => apiPatch(`/goals/${g.id}`, { archived: !g.isArchived }, g.version), 'Fatto.')
   const remove = useGoalMutation((t: GoalTarget) => apiDelete(`/goals/${goalId}/targets/${t.id}`), 'Traguardo tolto.')
-  if (goal.isPending) return <ListMessage>Caricamento…</ListMessage>
-  if (goal.isError) return <ListMessage error>{errorMessage(goal.error)}</ListMessage>
+  if (goal.isPending) return <Page><ListMessage>Caricamento…</ListMessage></Page>
+  if (goal.isError) return <Page><ListMessage error>{errorMessage(goal.error)}</ListMessage></Page>
   const g = goal.data
   const canUpdate = g.owner.staffUserId === me?.id || !!me?.isSuperAdmin
   return (
-    <>
-      <header className="border-b px-5 pt-4 pb-4">
-        <Link to="/obiettivi" className="inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-primary"><RiArrowLeftLine className="size-4" aria-hidden /> Obiettivi</Link>
-        <div className="mt-1 flex flex-wrap items-center gap-3">
-          <h1 className="text-[22px] font-medium text-title">{g.name}</h1>
-          <ProgressBar value={g.progress} />
+    <Page>
+      <DetailHeader back={{ to: '/obiettivi', label: 'Obiettivi' }}>
+        <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <h1 className="font-sans text-[22px] leading-[33px] font-medium text-title">{g.name}</h1>
+          <ProgressBar value={g.progress} label={`Avanzamento di ${g.name}`} />
+          {g.isArchived && <StatusChip>Archiviato</StatusChip>}
           <div className="flex-1" />
-          {canWrite && <Button variant="outline" onClick={() => setDialog('edit')}>Modifica</Button>}
-          {canWrite && <Button variant="outline" onClick={() => archive.mutate(g)}>{g.isArchived ? 'Ripristina' : 'Archivia'}</Button>}
-          {canWrite && !g.isArchived && <TintedButton onClick={() => setDialog('target')}><RiAddLine aria-hidden /> Traguardo</TintedButton>}
+          {canWrite && <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => setDialog('edit')}>Modifica</Button>
+            <Button variant="outline" onClick={() => archive.mutate(g)}>{g.isArchived ? 'Ripristina' : 'Archivia'}</Button>
+            {!g.isArchived && <Button onClick={() => setDialog('target')}><RiAddLine aria-hidden /> Traguardo</Button>}
+          </div>}
         </div>
-        <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
-          <div className="flex gap-1.5"><dt className="text-muted-foreground">Responsabile</dt><dd className="text-title">{g.owner.name}</dd></div>
-          <div className="flex gap-1.5"><dt className="text-muted-foreground">Scadenza</dt><dd className={g.overdue ? 'font-medium text-danger-foreground' : 'text-title'}>{formatDate(g.dueDate)}</dd></div>
-          <div className="flex gap-1.5"><dt className="text-muted-foreground">Cartella</dt><dd className="text-title">{g.folderName ?? '—'}</dd></div>
+        <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1">
+          <HeaderField label="Responsabile">{g.owner.name}</HeaderField>
+          <HeaderField label="Scadenza"><span className={g.overdue ? 'text-danger-foreground' : undefined}>{formatDate(g.dueDate)}</span></HeaderField>
+          <HeaderField label="Cartella">{g.folderName ?? '—'}</HeaderField>
         </dl>
-        {g.description && <p className="mt-2 max-w-3xl text-sm whitespace-pre-wrap">{g.description}</p>}
-      </header>
+        {g.description && <p className="mt-2 max-w-3xl text-[14px] leading-5 whitespace-pre-wrap text-foreground">{g.description}</p>}
+      </DetailHeader>
       {g.targets.length === 0 ? <ListMessage>Nessun traguardo: l'avanzamento si calcola dai traguardi.</ListMessage> : (
-        <ul className="divide-y">
+        <ul>
           {g.targets.map((t) => (
-            <li key={t.id} className="flex flex-wrap items-center gap-4 px-5 py-3">
+            <li key={t.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-[22px] py-3.5">
               <span className="min-w-48 flex-1">
-                <span className="block text-[15px] font-medium text-title">{t.name}</span>
-                <span className="text-[13px] text-muted-foreground">{kindLabels[t.kind]}
+                <span className="block text-[15px] leading-[22px] font-medium text-title">{t.name}</span>
+                <span className="text-[13px] leading-5 text-muted-foreground">{kindLabels[t.kind]}
                   {t.kind === 'Tasks' && ` · ${t.tasksDone} di ${t.tasksTotal} attività fatte`}
                   {t.kind === 'Project' && <> · <Link to={`/progetti/${t.projectId}`}>{t.projectName}</Link> · {t.tasksDone} di {t.tasksTotal}</>}
                   {(t.kind === 'Number' || t.kind === 'Currency') && ` · ${formatValue(t, t.currentValue)} di ${formatValue(t, t.targetValue)} (partenza ${formatValue(t, t.startValue)})`}
@@ -212,7 +216,7 @@ export function GoalPage() {
       {dialog === 'edit' && <GoalDialog goal={g} folders={folders.data ?? []} onClose={() => setDialog(null)} />}
       {dialog === 'target' && <TargetDialog goalId={g.id} onClose={() => setDialog(null)} />}
       {history && <HistoryDialog goalId={g.id} target={history} onClose={() => setHistory(null)} />}
-    </>
+    </Page>
   )
 }
 
@@ -223,7 +227,7 @@ function ValueEditor({ goalId, target }: { goalId: string; target: GoalTarget })
     return <label className="flex items-center gap-2 text-sm"><Checkbox checked={target.done} onCheckedChange={(v) => save.mutate({ done: v === true })} /> Fatto</label>
   return (
     <form className="flex items-center gap-1" onSubmit={(e) => { e.preventDefault(); save.mutate({ value: Number(value.replace(',', '.')) }) }}>
-      <Input aria-label={`Valore di ${target.name}`} inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} className="h-8 w-28" />
+      <Input aria-label={`Valore di ${target.name}`} inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} className="h-8 w-28 rounded-[15px]" />
       <Button size="sm" variant="outline" type="submit" disabled={save.isPending || value.trim() === '' || Number.isNaN(Number(value.replace(',', '.')))}>Aggiorna</Button>
     </form>
   )

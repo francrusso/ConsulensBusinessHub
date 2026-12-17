@@ -25,6 +25,21 @@ Identità visiva Consulens, coerente con la Piattaforma.
 ## Design system di riferimento
 Design system "Consulens" (artifact https://claude.ai/artifact/BBs2HjXDp3nzB1JJUaWmdX): registro **Piattaforma**. Valori usati nei wireframe: fondo `#f0f7ff`, superfici `#ffffff`, bordi `#dbe7fa`, accento `#2c6bff`, titoli `#1d2d44`, testo `#345577`, testo secondario `#627793`; raggi 7px (bottoni), 10px (campi), 12px (avvisi), 15px (card); icone Remix Icon al tratto. I token della tabella sopra vanno allineati a questi valori.
 
+## Grafica attuale: Figma (D-163)
+Riferimento per tutte le schermate: file Figma `LcRigo7He0z4DFF9Ui22tV`, pagina "Schermate attuali" (sezioni CRM, Operatività,
+Analisi, Amministrazione, Altro, più "Componenti" per menu, schede, pulsanti, filtri, etichette). Regole:
+- **Struttura**: menu laterale su `#f0f7ff`, richiudibile (72px solo icone con nome al passaggio del mouse, 300px aperto; la scelta resta
+  nel browser); area di lavoro `#f2f5fa` con margine 12px; ogni pagina in **card bianche** (bordo `#dbe7fa`, raggio 16px). Pagine elenco:
+  una card con intestazione, schede, barra e tabella. Pagine di dettaglio e dashboard: intestazione in una card a sé, poi le card dei blocchi.
+- **Intestazione**: titolo 20px, sottotitolo 12px `#8496ab` oppure percorso "← Sezione / Nome"; azioni della pagina, campanella, persone
+  online (REQ-HUB-004).
+- **Schede di filtro** a pillola (selezionata `#dce9ff`/accento, altrimenti `#f1f5fb`), con numero tra parentesi e pallino colorato.
+- **Filtri** a tendina alti 32px con raggio 15px; voci delle tendine con raggio 12px ed evidenza `#e2edfc`.
+- **Pulsanti**: Primario (accento), Secondario (bianco con bordo), Tenue (`#e2edfc`), Fantasma; Normale 38px (raggio 7px) o Piccolo 28px (raggio 12px).
+- **Etichette di stato** maiuscole con bordo e fondo tenue (successo, errore, info, neutro); **tag** piccoli a 6px per priorità, regime, tipo.
+- Componenti comuni in `src/frontend/src/components/common/PageHeader.tsx`: `Page`, `PageHeader`, `Panel`, `StatStrip`, `FilterTabs`, `Pill`,
+  `Toolbar`, `SearchBox`, `StatusChip`, `Tag`, `EmptyState`.
+
 ## Wireframe approvati
 | Schermata | Tavola | Stato |
 |---|---|---|
@@ -33,7 +48,7 @@ Design system "Consulens" (artifact https://claude.ai/artifact/BBs2HjXDp3nzB1JJU
 | Centro notifiche | https://claude.ai/artifact/WqZHepRjaGTqCirSRnVLEX#artboard-Notifiche | Approvato (D-030) |
 
 ## Stato dell'implementazione (frontend)
-- **Struttura** (`src/frontend/src/app/AppShell.tsx`, D-089): menu laterale su `#f0f7ff` con logotipo, ricerca, sezioni richiudibili e utente in basso; pagine bianche composte da intestazione (titolo + numero), indicatori, schede di filtro, barra con ricerca e azione principale, tabella a tutta larghezza (`src/frontend/src/components/common/PageHeader.tsx`). Ricerca globale e notifiche sono presenti ma non ancora attive (arrivano con i dati dei clienti e con le note).
+- **Struttura** (`src/frontend/src/app/AppShell.tsx`, D-089, ridisegnata con D-163): menu laterale richiudibile con logotipo "Business Hub", ricerca, sezioni e utente in basso; pagine in card bianche secondo il Figma (vedi sopra). Ricerca globale e notifiche sono presenti ma non ancora attive (arrivano con i dati dei clienti e con le note).
 - **Clienti** (`/clienti`, `/clienti/:id`): elenco letto dalle viste `hub.*` della Piattaforma, più recenti prima, con indicatori, filtri (attivi, disattivati, senza commercialista), ricerca lato server e "Mostra altri clienti"; scheda con anagrafica, commercialista e micro team, profilo fiscale e deleghe. Abbonamento, acquisti e cronologia arrivano dopo D-081. Ogni apertura della scheda e del profilo fiscale è registrata in `AccessLog`.
 - **Cronologia della scheda**: nota interna in cima (testo semplice, "Menziona" per scegliere chi riceve la notifica: le persone scelte compaiono come `@Nome`), schede Tutto / Note / Contatti, pulsante "Registra contatto" (motivo, canale, esito, note). Modifica e cancellazione della nota dal menu "⋯" (autore o Super Amministratore).
 - **Notifiche**: campanella con il numero di non lette nell'intestazione di ogni pagina; pannello a destra con Tutte / Non lette / Menzioni e "Segna tutte come lette"; un clic apre la voce collegata e la segna come letta. Per ora il numero si aggiorna ogni 30 secondi; il tempo reale (SignalR) e le email (D-072) arrivano dopo.

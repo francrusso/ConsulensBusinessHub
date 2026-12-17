@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { useSearchParams } from 'react-router'
-import { RiAddLine, RiDeleteBinLine, RiMoreFill } from '@remixicon/react'
+import { RiAddLine, RiDeleteBinLine, RiFileTextLine, RiFilter3Line, RiLink, RiMailLine, RiMoreFill, RiPencilLine, RiTimerLine } from '@remixicon/react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { DataTable, type HubColumn } from '@/components/common/DataTable'
-import { FilterTabs, ListMessage, PageHeader, StatusChip, TintedButton, Toolbar } from '@/components/common/PageHeader'
+import { ListMessage, PageHeader, SearchBox, StatusChip, Tag as TagChip } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -17,18 +17,44 @@ import { FormError } from '@/features/admin/FormError'
 import { formatDateTime, useTeams } from '@/features/admin/api'
 import { useCan, useCurrentUser } from '@/features/auth/useCurrentUser'
 import { ApiError, apiDelete, apiPatch, apiPost, apiPut, errorMessage } from '@/lib/api'
+import { cn } from '@/lib/utils'
 import {
-  cannedVariables, dayLabels, supportKeys, useCannedResponses, useCategories, useMailboxes, useSupportSettings, useTags, variableLabels,
+  cannedVariables, dayLabels, supportKeys, tagTone, useCannedResponses, useCategories, useMailboxes, useSupportSettings, useTags, variableLabels,
   type CannedResponse, type Category, type DayOfWeek, type Holiday, type Mailbox, type SupportSettings, type Tag,
 } from './api'
+import { HighlightVariables, IconButton, SubCard, Switch } from './ui'
 
 type Section = 'canned' | 'categories' | 'hours' | 'email'
 
-/** Configurazione assistenza (REQ-SUP-003, 007, 009, 010; D-038, D-102): canned responses, categories and tags, hours and SLA. */
+const sections: Record<Section, { title: string; subtitle: string; icon: ReactNode }> = {
+  canned: {
+    title: 'Risposte predefinite', icon: <RiFileTextLine aria-hidden />,
+    subtitle: 'Testi pronti da inserire in chat con "/". Le variabili tra graffe si compilano da sole.',
+  },
+  categories: {
+    title: 'Categorie e tag', icon: <RiFilter3Line aria-hidden />,
+    subtitle: 'Le categorie smistano le richieste; i tag le etichettano per ritrovarle.',
+  },
+  hours: {
+    title: 'Orari e tempi di risposta', icon: <RiTimerLine aria-hidden />,
+    subtitle: 'I tempi di risposta si contano solo in orario di apertura.',
+  },
+  email: {
+    title: 'Caselle email', icon: <RiMailLine aria-hidden />,
+    subtitle: 'Ogni email nuova diventa un ticket; le risposte tornano al ticket da cui partono.',
+  },
+}
+
+/**
+ * Configurazione assistenza (REQ-SUP-003, 007, 009, 010; D-038, D-102; layout D-163): the sections as a menu in the left card,
+ * the chosen section in the right card.
+ */
 export function SupportSettingsPage() {
   const [params, setParams] = useSearchParams()
   const outcome = params.get('casella')
   const [section, setSection] = useState<Section>(outcome ? 'email' : 'canned')
+  const canned = useCannedResponses()
+  const settings = useSupportSettings()
   // Back from the Google consent: the outcome is in the mailbox list; the address only says how it went.
   useEffect(() => {
     if (!outcome) return
@@ -36,18 +62,47 @@ export function SupportSettingsPage() {
     else toast.error('Autorizzazione non riuscita: il motivo è indicato sotto la casella.')
     setParams({}, { replace: true })
   }, [outcome, setParams])
+  const summaries: Record<Section, string> = {
+    canned: canned.data ? `${canned.data.length} ${canned.data.length === 1 ? 'risposta' : 'risposte'}` : 'Testi pronti per la chat',
+    categories: 'Argomenti e obiettivi di risposta',
+    hours: settings.data?.hoursDescription || 'Orari, festività e obiettivi',
+    email: 'Indirizzi collegati ai ticket',
+  }
+  const current = sections[section]
   return (
-    <>
-      <PageHeader title="Configurazione assistenza" />
-      <FilterTabs label="Sezione" value={section} onChange={setSection} tabs={[
-        { id: 'canned', label: 'Risposte predefinite' }, { id: 'categories', label: 'Categorie e tag' }, { id: 'hours', label: 'Orari e tempi di risposta' },
-        { id: 'email', label: 'Caselle email' },
-      ]} />
-      {section === 'canned' && <CannedSection />}
-      {section === 'categories' && <CategoriesSection />}
-      {section === 'hours' && <HoursSection />}
-      {section === 'email' && <MailboxesSection />}
-    </>
+    <div className="flex min-h-[calc(100vh-24px)] flex-col gap-3 lg:flex-row">
+      <nav aria-label="Configurazione dell'assistenza" className="shrink-0 overflow-hidden rounded-2xl border bg-card lg:w-[290px]">
+        <div className="flex flex-col gap-1 p-[18px]">
+          <p className="text-[20px] leading-7 font-medium text-title">Configurazione</p>
+          <p className="text-[12px] leading-[18px] text-subtle">Come lavora l&apos;assistenza: testi, tag, orari e caselle.</p>
+        </div>
+        <ul className="flex flex-col gap-1 px-2.5 pt-1 pb-3">
+          {(Object.keys(sections) as Section[]).map((id) => {
+            const active = id === section
+            return (
+              <li key={id}>
+                <button type="button" aria-current={active ? 'page' : undefined} onClick={() => setSection(id)}
+                  className={cn('flex w-full items-center gap-3 rounded-[12px] px-3 py-2.5 text-left transition-colors', active ? 'bg-[#eef3fb]' : 'hover:bg-[#f7faff]')}>
+                  <span className={cn('flex size-9 shrink-0 items-center justify-center rounded-[10px] [&_svg]:size-[18px]',
+                    active ? 'bg-[#dce9ff] text-primary' : 'bg-canvas text-foreground')}>{sections[id].icon}</span>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className={cn('text-[14px] leading-5 font-medium', active ? 'text-secondary' : 'text-title')}>{sections[id].title}</span>
+                    <span className="truncate text-[12px] leading-[18px] text-subtle">{summaries[id]}</span>
+                  </span>
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+      </nav>
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card">
+        <PageHeader title={current.title} subtitle={current.subtitle} />
+        {section === 'canned' && <CannedSection />}
+        {section === 'categories' && <CategoriesSection />}
+        {section === 'hours' && <HoursSection />}
+        {section === 'email' && <MailboxesSection />}
+      </div>
+    </div>
   )
 }
 
@@ -77,36 +132,32 @@ function CannedSection() {
   const q = search.trim().toLowerCase()
   const rows = (list.data ?? []).filter((r) => !q || r.title.toLowerCase().includes(q) || r.body.toLowerCase().includes(q))
 
-  const columns: HubColumn<CannedResponse>[] = [
-    { id: 'title', header: 'Titolo', accessorFn: (r) => r.title, cell: ({ row }) => <span className="font-medium">{row.original.title}</span> },
-    { id: 'body', header: 'Testo', enableSorting: false, cell: ({ row }) => <span className="line-clamp-2 text-foreground">{row.original.body}</span> },
-    {
-      id: 'updated', header: 'Ultima modifica', accessorFn: (r) => r.updatedAt,
-      cell: ({ row }) => <span className="text-muted-foreground">{formatDateTime(row.original.updatedAt)}{row.original.updatedByName && ` · ${row.original.updatedByName}`}</span>,
-    },
-    {
-      id: 'actions', header: () => <span className="sr-only">Azioni</span>, enableSorting: false,
-      cell: ({ row }) => (
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={`Azioni per ${row.original.title}`}><RiMoreFill /></Button></DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onSelect={() => setEditing(row.original)}>Modifica</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setDeleting(row.original)}>Elimina</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      ),
-    },
-  ]
-
   return (
     <>
-      <Toolbar search={search} onSearch={setSearch} placeholder="Cerca una risposta">
-        <TintedButton onClick={() => setEditing('new')}><RiAddLine aria-hidden /> Nuova risposta</TintedButton>
-      </Toolbar>
+      <div className="flex flex-wrap items-center gap-2.5 px-[22px] py-3.5">
+        <SearchBox value={search} onChange={setSearch} placeholder="Cerca una risposta" />
+        <Button onClick={() => setEditing('new')}><RiAddLine aria-hidden /> Nuova risposta</Button>
+      </div>
       {list.isPending ? <ListMessage>Caricamento…</ListMessage>
         : list.isError ? <ListMessage error>{errorMessage(list.error)}</ListMessage>
-          : <DataTable label="Risposte predefinite" data={rows} columns={columns}
-              empty={q ? 'Nessuna risposta corrisponde alla ricerca.' : 'Nessuna risposta predefinita: tutti gli operatori possono crearne.'} />}
+          : rows.length === 0 ? <ListMessage>{q ? 'Nessuna risposta corrisponde alla ricerca.' : 'Nessuna risposta predefinita: tutti gli operatori possono crearne.'}</ListMessage>
+            : (
+              <ul aria-label="Risposte predefinite" className="flex flex-col gap-2.5 px-[22px] pt-1 pb-5">
+                {rows.map((r) => (
+                  <li key={r.id} className="flex flex-col gap-2 rounded-[14px] border px-4 py-3.5">
+                    <div className="flex items-center gap-2">
+                      <h2 className="min-w-0 flex-1 truncate text-[15px] leading-[22px] font-medium text-title">{r.title}</h2>
+                      <IconButton outline={false} label={`Modifica ${r.title}`} onClick={() => setEditing(r)}><RiPencilLine aria-hidden /></IconButton>
+                      <IconButton outline={false} label={`Elimina ${r.title}`} onClick={() => setDeleting(r)}><RiDeleteBinLine aria-hidden /></IconButton>
+                    </div>
+                    <p className="line-clamp-4 text-[14px] leading-[22px] whitespace-pre-wrap text-foreground"><HighlightVariables text={r.body} /></p>
+                    <p className="text-[12px] leading-[18px] text-subtle">
+                      Ultima modifica {formatDateTime(r.updatedAt)}{r.updatedByName && ` · ${r.updatedByName}`}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
       {editing && <CannedDialog response={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
       <ConfirmDialog open={!!deleting} onOpenChange={(o) => !o && setDeleting(null)} title="Eliminare la risposta predefinita?"
         description={`"${deleting?.title}" non sarà più disponibile per gli operatori. Resta nel registro delle modifiche.`}
@@ -176,11 +227,11 @@ function CategoriesSection() {
   const toggleTag = useSupportMutation((t: Tag) => apiPatch(`/support/tags/${t.id}`, { isActive: !t.isActive }, 0), 'Tag aggiornato.')
 
   const columns: HubColumn<Category>[] = [
-    { id: 'order', header: 'Ordine', accessorFn: (c) => c.sortOrder, cell: ({ row }) => <span className="text-muted-foreground">{row.original.sortOrder}</span> },
+    { id: 'order', header: '#', accessorFn: (c) => c.sortOrder, cell: ({ row }) => <span className="text-muted-foreground">{row.original.sortOrder}</span> },
     { id: 'name', header: 'Categoria', accessorFn: (c) => c.name, cell: ({ row }) => <span className="font-medium">{row.original.name}</span> },
     {
       id: 'route', header: 'Gestita di solito da', enableSorting: false,
-      cell: ({ row }) => <span className="text-foreground">{row.original.routeToCustomerMicroTeam ? 'Micro team del cliente (domanda fiscale)'
+      cell: ({ row }) => <span className="text-foreground">{row.original.routeToCustomerMicroTeam ? 'Micro team del cliente'
         : row.original.defaultTeamId ? teamNames.get(row.original.defaultTeamId) ?? '…' : 'Supporto'}</span>,
     },
     {
@@ -190,45 +241,42 @@ function CategoriesSection() {
     {
       id: 'actions', header: () => <span className="sr-only">Azioni</span>, enableSorting: false,
       cell: ({ row }) => canConfigure && (
-        <Button variant="ghost" size="sm" onClick={() => setEditing(row.original)}>Modifica</Button>
+        <IconButton outline={false} label={`Modifica ${row.original.name}`} onClick={() => setEditing(row.original)}><RiPencilLine aria-hidden /></IconButton>
       ),
     },
   ]
 
   return (
-    <div className="grid gap-6 pb-8">
-      <section aria-labelledby="categories-title">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 pt-4 pb-2">
-          <h2 id="categories-title" className="text-[18px] font-medium text-title">Categorie</h2>
-          <p className="text-[13px] text-muted-foreground">Chi gestisce di solito una categoria è un suggerimento: chiunque può prendere qualsiasi conversazione (D-038).</p>
-          {canConfigure && <div className="ml-auto whitespace-nowrap"><TintedButton onClick={() => setEditing('new')}><RiAddLine aria-hidden /> Nuova categoria</TintedButton></div>}
-        </div>
+    <div className="flex flex-col gap-3 px-[22px] py-3.5">
+      <SubCard labelledBy="categories-title" title="Categorie"
+        text="Chi gestisce di solito una categoria è un suggerimento: chiunque può prendere qualsiasi conversazione (D-038)."
+        actions={canConfigure && <Button variant="outline" size="sm" onClick={() => setEditing('new')}><RiAddLine aria-hidden /> Nuova categoria</Button>}>
         {categories.isPending ? <ListMessage>Caricamento…</ListMessage>
-          : <DataTable label="Categorie" data={categories.data ?? []} columns={columns} empty="Nessuna categoria." />}
-      </section>
-      <section aria-labelledby="tags-title" className="px-5">
-        <h2 id="tags-title" className="text-[18px] font-medium text-title">Tag</h2>
-        <p className="mb-3 text-[13px] text-muted-foreground">Un tag disattivato resta sulle conversazioni passate ma non si può più scegliere.</p>
-        <form className="mb-3 flex max-w-md gap-2" onSubmit={(e) => { e.preventDefault(); if (newTag.trim()) createTag.mutate(undefined) }}>
+          : <div className="-mx-4 -mb-4"><DataTable label="Categorie" data={categories.data ?? []} columns={columns} empty="Nessuna categoria." /></div>}
+      </SubCard>
+      <SubCard labelledBy="tags-title" title="Tag" text="Un tag disattivato resta sulle conversazioni passate ma non si può più scegliere.">
+        <form className="flex max-w-md gap-2" onSubmit={(e) => { e.preventDefault(); if (newTag.trim()) createTag.mutate(undefined) }}>
           <Input value={newTag} maxLength={50} onChange={(e) => setNewTag(e.target.value)} placeholder="Nuovo tag" aria-label="Nome del nuovo tag" />
-          <Button type="submit" variant="outline" disabled={!newTag.trim() || createTag.isPending}><RiAddLine aria-hidden /> Aggiungi</Button>
+          <Button type="submit" variant="tinted" disabled={!newTag.trim() || createTag.isPending}><RiAddLine aria-hidden /> Aggiungi</Button>
         </form>
         {tags.isPending ? <ListMessage>Caricamento…</ListMessage>
           : (tags.data ?? []).length === 0 ? <p className="text-[14px] text-muted-foreground">Nessun tag.</p>
             : (
               <ul className="flex flex-wrap gap-2">
                 {(tags.data ?? []).map((t) => (
-                  <li key={t.id} className="flex items-center gap-1.5 rounded-full border bg-white py-1 pr-1 pl-3 text-[14px]">
-                    <span className={t.isActive ? 'text-title' : 'text-muted-foreground line-through'}>{t.name}</span>
-                    {canConfigure && (
-                      <button type="button" onClick={() => toggleTag.mutate(t)} disabled={toggleTag.isPending}
-                        className="rounded-full px-2 py-0.5 text-[12px] text-primary hover:bg-[#e2edfc]">{t.isActive ? 'Disattiva' : 'Riattiva'}</button>
-                    )}
+                  <li key={t.id} className={t.isActive ? undefined : 'opacity-70'}>
+                    <TagChip tone={t.isActive ? tagTone(t.name) : 'neutral'}>
+                      <span className="text-[13px] leading-5">{t.name}{!t.isActive && <span className="sr-only"> (disattivato)</span>}</span>
+                      {canConfigure && (
+                        <button type="button" onClick={() => toggleTag.mutate(t)} disabled={toggleTag.isPending}
+                          className="ml-2 rounded px-0.5 text-[12px] font-normal text-primary hover:underline">{t.isActive ? 'Disattiva' : 'Riattiva'}</button>
+                      )}
+                    </TagChip>
                   </li>
                 ))}
               </ul>
             )}
-      </section>
+      </SubCard>
       {editing && <CategoryDialog category={editing === 'new' ? undefined : editing} onClose={() => setEditing(null)} />}
     </div>
   )
@@ -336,101 +384,101 @@ function HoursForm({ settings }: { settings: SupportSettings }) {
     setHolidays([...holidays, { date: holidayDate, name: holidayName.trim() }].sort((a, b) => a.date.localeCompare(b.date)))
     setHolidayDate(''); setHolidayName('')
   }
-  const numberField = (id: string, label: string, unit: string, value: string, set: (v: string) => void, min: number, max: number) => (
-    <div className="grid gap-1.5">
-      <Label htmlFor={id}>{label}</Label>
-      <div className="flex items-center gap-2">
-        <Input id={id} type="number" required min={min} max={max} value={value} disabled={disabled} onChange={(e) => set(e.target.value)} className="w-24" />
-        <span className="text-[14px] text-muted-foreground">{unit}</span>
+  const target = (id: string, dot: string, title: string, text: string, unit: string, value: string, set: (v: string) => void, min: number, max: number) => (
+    <div className="flex items-start gap-3 rounded-[12px] bg-canvas px-4 py-3">
+      <span aria-hidden className={cn('mt-[7px] size-2 shrink-0 rounded-full', dot)} />
+      <div className="min-w-0 flex-1">
+        <Label htmlFor={id} className="text-[14px] leading-5 font-medium text-title">{title}</Label>
+        <p className="text-[12px] leading-[18px] text-subtle">{text}</p>
+      </div>
+      <div className="flex shrink-0 items-center gap-2">
+        <Input id={id} type="number" required min={min} max={max} value={value} onChange={(e) => set(e.target.value)} className="w-16 bg-white" />
+        <span className="w-[72px] text-[12px] leading-[18px] text-muted-foreground">{unit}</span>
       </div>
     </div>
   )
 
   return (
-    <form className="grid max-w-3xl gap-8 px-5 py-5" onSubmit={(e) => { e.preventDefault(); save.mutate(undefined) }}>
+    <form className="flex flex-col gap-3 px-[22px] py-3.5" onSubmit={(e) => { e.preventDefault(); save.mutate(undefined) }}>
       {!isSuperAdmin && (
-        <p role="note" className="rounded-md border bg-[#f4f7fb] px-3 py-2 text-[14px] text-foreground">
+        <p role="note" className="rounded-[12px] border border-[#c9daf8] bg-[#eef4ff] px-4 py-2.5 text-[13px] text-secondary">
           Questi valori li cambia solo un Super Amministratore (D-038).
         </p>
       )}
-      <fieldset className="grid gap-3" disabled={disabled}>
-        <legend className="mb-1 text-[18px] font-medium text-title">Orari di apertura</legend>
-        <p className="text-[13px] text-muted-foreground">Oggi: {settings.hoursDescription}. Fuori orario il cliente riceve la risposta automatica e la chat diventa un ticket.</p>
-        <ul className="grid gap-2">
-          {days.map((d) => {
-            const h = hours.get(d)
-            return (
-              <li key={d} className="flex flex-wrap items-center gap-3">
-                <Label className="flex w-36 items-center gap-2.5 font-normal">
-                  <Checkbox checked={!!h} onCheckedChange={(v) => setDay(d, v === true ? { opensAt: '09:00', closesAt: '17:30' } : null)} /> {dayLabels[d]}
-                </Label>
-                {h ? (
-                  <>
-                    <Input type="time" aria-label={`${dayLabels[d]}: apertura`} value={h.opensAt} className="w-32" required
-                      onChange={(e) => setDay(d, { ...h, opensAt: e.target.value })} />
-                    <span className="text-muted-foreground">–</span>
-                    <Input type="time" aria-label={`${dayLabels[d]}: chiusura`} value={h.closesAt} className="w-32" required
-                      onChange={(e) => setDay(d, { ...h, closesAt: e.target.value })} />
-                  </>
-                ) : <span className="text-[14px] text-muted-foreground">Chiuso</span>}
-              </li>
-            )
-          })}
-        </ul>
-      </fieldset>
-
-      <fieldset className="grid gap-3" disabled={disabled}>
-        <legend className="mb-1 text-[18px] font-medium text-title">Festività</legend>
-        <p className="text-[13px] text-muted-foreground">Nei giorni di festività l'assistenza è chiusa e i tempi di risposta non corrono.</p>
-        {holidays.length === 0 ? <p className="text-[14px] text-muted-foreground">Nessuna festività.</p> : (
-          <ul className="grid gap-1">
-            {holidays.map((h) => (
-              <li key={h.date} className="flex items-center gap-3 text-[15px]">
-                <span className="w-28 text-foreground">{new Date(`${h.date}T12:00:00`).toLocaleDateString('it-IT')}</span>
-                <span className="text-title">{h.name}</span>
-                {!disabled && (
-                  <Button type="button" variant="ghost" size="icon" aria-label={`Togli ${h.name}`}
-                    onClick={() => setHolidays(holidays.filter((x) => x.date !== h.date))}><RiDeleteBinLine /></Button>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        {!disabled && (
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="grid gap-1.5">
-              <Label htmlFor="holiday-date">Data</Label>
-              <Input id="holiday-date" type="date" value={holidayDate} onChange={(e) => setHolidayDate(e.target.value)} className="w-44" />
+      <fieldset disabled={disabled} className="grid min-w-0 gap-3 lg:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-3">
+          <SubCard labelledBy="hours-title" title="Orari di apertura"
+            text={<>Oggi: {settings.hoursDescription}. Fuori orario il cliente riceve la risposta automatica e la chat diventa un ticket.</>}>
+            <ul className="flex flex-col gap-2.5">
+              {days.map((d) => {
+                const h = hours.get(d)
+                return (
+                  <li key={d} className="flex min-h-9 items-center gap-2.5">
+                    <Switch checked={!!h} label={`${dayLabels[d]} aperto`} disabled={disabled}
+                      onChange={(on) => setDay(d, on ? { opensAt: '09:00', closesAt: '17:30' } : null)} />
+                    <span className={cn('w-[84px] shrink-0 text-[14px] leading-5', h ? 'font-medium text-title' : 'text-subtle')}>{dayLabels[d]}</span>
+                    {h ? (
+                      <>
+                        <Input type="time" aria-label={`${dayLabels[d]}: apertura`} value={h.opensAt} className="w-[96px] min-w-0 px-2" required
+                          onChange={(e) => setDay(d, { ...h, opensAt: e.target.value })} />
+                        <span className="text-subtle" aria-hidden>–</span>
+                        <Input type="time" aria-label={`${dayLabels[d]}: chiusura`} value={h.closesAt} className="w-[96px] min-w-0 px-2" required
+                          onChange={(e) => setDay(d, { ...h, closesAt: e.target.value })} />
+                      </>
+                    ) : <span className="text-[14px] text-subtle">Chiuso</span>}
+                  </li>
+                )
+              })}
+            </ul>
+          </SubCard>
+          <SubCard labelledBy="holidays-title" title="Festività" text="Nei giorni di festività l'assistenza è chiusa e i tempi di risposta non corrono.">
+            {holidays.length === 0 ? <p className="text-[14px] text-muted-foreground">Nessuna festività.</p> : (
+              <ul className="flex flex-col gap-2">
+                {holidays.map((h) => (
+                  <li key={h.date} className="flex items-center gap-3 rounded-[8px] bg-canvas py-1 pr-1 pl-3 text-[13px] leading-5">
+                    <span className="w-24 font-medium text-title">{new Date(`${h.date}T12:00:00`).toLocaleDateString('it-IT')}</span>
+                    <span className="min-w-0 flex-1 truncate text-foreground">{h.name}</span>
+                    {!disabled && (
+                      <IconButton outline={false} label={`Togli ${h.name}`} onClick={() => setHolidays(holidays.filter((x) => x.date !== h.date))}>
+                        <RiDeleteBinLine aria-hidden />
+                      </IconButton>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {!disabled && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Input type="date" aria-label="Data della festività" value={holidayDate} onChange={(e) => setHolidayDate(e.target.value)} className="w-40" />
+                <Input aria-label="Nome della festività" maxLength={100} value={holidayName} onChange={(e) => setHolidayName(e.target.value)} placeholder="es. Natale"
+                  className="min-w-32 flex-1" />
+                <Button type="button" variant="tinted" onClick={addHoliday} disabled={!holidayDate || !holidayName.trim()}><RiAddLine aria-hidden /> Aggiungi</Button>
+              </div>
+            )}
+          </SubCard>
+        </div>
+        <div className="flex min-w-0 flex-col gap-3">
+          <SubCard labelledBy="sla-title" title="Tempi di risposta"
+            text="Misurati solo in orario di apertura e mostrati in coda, mai bloccanti (D-036). Mentre si attende il cliente non corrono.">
+            <div className="flex flex-col gap-2.5">
+              {target('sla-chat', 'bg-primary', 'Chat', 'Prima risposta. Al superamento la chat si evidenzia in coda.', 'minuti', chat, setChat, 1, 240)}
+              {target('sla-ticket', 'bg-[#8b5cf6]', 'Ticket ed email', 'Prima risposta. Al superamento si avvisa il team Marketing e Supporto.',
+                'ore lavorative', ticket, setTicket, 1, 200)}
+              {target('sla-fiscal', 'bg-[#f97316]', 'Domanda fiscale', 'Risposta. Al superamento si avvisa il micro team assegnato.',
+                'giorni lavorativi', fiscal, setFiscal, 1, 30)}
             </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="holiday-name">Nome</Label>
-              <Input id="holiday-name" maxLength={100} value={holidayName} onChange={(e) => setHolidayName(e.target.value)} placeholder="es. Natale" className="w-56" />
-            </div>
-            <Button type="button" variant="outline" onClick={addHoliday} disabled={!holidayDate || !holidayName.trim()}><RiAddLine aria-hidden /> Aggiungi</Button>
-          </div>
-        )}
-      </fieldset>
-
-      <fieldset className="grid gap-4" disabled={disabled}>
-        <legend className="mb-1 text-[18px] font-medium text-title">Tempi di risposta (SLA)</legend>
-        <p className="text-[13px] text-muted-foreground">
-          Misurati solo in orario di apertura e mostrati in coda, mai bloccanti (D-036). Mentre si attende il cliente non corrono.
-          Al superamento: chat evidenziata in coda; ticket notificato al team Marketing e Supporto; domanda fiscale al micro team assegnato.
-        </p>
-        <div className="flex flex-wrap gap-6">
-          {numberField('sla-chat', 'Chat: prima risposta', 'minuti', chat, setChat, 1, 240)}
-          {numberField('sla-ticket', 'Ticket ed email: prima risposta', 'ore lavorative', ticket, setTicket, 1, 200)}
-          {numberField('sla-fiscal', 'Domanda fiscale: risposta', 'giorni lavorativi', fiscal, setFiscal, 1, 30)}
+          </SubCard>
+          <SubCard labelledBy="autoclose-title" title="Chiusura automatica">
+            <p className="flex flex-wrap items-center gap-2 text-[14px] leading-[22px] text-foreground">
+              <Label htmlFor="auto-close" className="font-normal text-foreground">Una conversazione risolta si chiude dopo</Label>
+              <Input id="auto-close" type="number" required min={1} max={90} value={autoClose} onChange={(e) => setAutoClose(e.target.value)} className="w-16" />
+              <span>giorni senza messaggi del cliente</span>
+            </p>
+          </SubCard>
+          <FormError error={save.error} />
+          {isSuperAdmin && <div className="flex justify-end"><Button type="submit" disabled={save.isPending}>Salva le impostazioni</Button></div>}
         </div>
       </fieldset>
-
-      <fieldset className="grid gap-3" disabled={disabled}>
-        <legend className="mb-1 text-[18px] font-medium text-title">Chiusura automatica</legend>
-        {numberField('auto-close', 'Una conversazione risolta si chiude dopo', 'giorni senza messaggi del cliente', autoClose, setAutoClose, 1, 90)}
-      </fieldset>
-
-      <FormError error={save.error} />
-      {isSuperAdmin && <div><Button type="submit" disabled={save.isPending}>Salva le impostazioni</Button></div>}
     </form>
   )
 }
@@ -453,96 +501,87 @@ function MailboxesSection() {
     onError: (e) => toast.error(errorMessage(e)),
   })
 
-  const columns: HubColumn<Mailbox>[] = [
-    {
-      id: 'address', header: 'Casella', accessorFn: (m) => m.address,
-      cell: ({ row }) => (
-        <div className="flex flex-col">
-          <span className="font-medium text-title">{row.original.displayName}</span>
-          <span className="text-muted-foreground">{row.original.address}</span>
-        </div>
-      ),
-    },
-    {
-      id: 'state', header: 'Stato', enableSorting: false,
-      cell: ({ row }) => {
-        const m = row.original
-        return (
-          <div className="flex flex-wrap items-center gap-1.5">
-            {!m.isActive ? <StatusChip>Disattivata</StatusChip>
-              : !m.isAuthorized ? <StatusChip tone="danger">Da autorizzare</StatusChip>
-                : m.lastError ? <StatusChip tone="danger">Errore</StatusChip>
-                  : <StatusChip tone="success">Attiva</StatusChip>}
-            {m.isDefault && <StatusChip tone="primary">Predefinita</StatusChip>}
-          </div>
-        )
-      },
-    },
-    {
-      id: 'sync', header: 'Ultima lettura', enableSorting: false,
-      cell: ({ row }) => {
-        const m = row.original
-        return (
-          <div className="flex max-w-md flex-col">
-            <span className="text-muted-foreground">{m.lastSyncAt ? formatDateTime(m.lastSyncAt) : m.isAuthorized ? 'Entro un minuto' : '—'}</span>
-            {m.lastError && <span className="text-[13px] text-danger-foreground">{m.lastError}</span>}
-            {m.isAuthorized && m.authorizedAt && (
-              <span className="text-[12px] text-muted-foreground">Autorizzata il {formatDateTime(m.authorizedAt)}{m.authorizedBy && ` da ${m.authorizedBy}`}</span>
-            )}
-          </div>
-        )
-      },
-    },
-    {
-      id: 'actions', header: () => <span className="sr-only">Azioni</span>, enableSorting: false,
-      cell: ({ row }) => {
-        const m = row.original
-        if (!isSuperAdmin) return null
-        return (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild><Button variant="ghost" size="icon" aria-label={`Azioni per ${m.address}`}><RiMoreFill /></Button></DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => authorize.mutate(m)}>{m.isAuthorized ? 'Autorizza di nuovo' : 'Autorizza con Google'}</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setRenaming(m)}>Rinomina</DropdownMenuItem>
-              {!m.isDefault && <DropdownMenuItem onSelect={() => update.mutate({ m, change: { isDefault: true } })}>Usa come predefinita</DropdownMenuItem>}
-              <DropdownMenuItem onSelect={() => update.mutate({ m, change: { isActive: !m.isActive } })}>{m.isActive ? 'Disattiva' : 'Riattiva'}</DropdownMenuItem>
-              {m.isAuthorized && <DropdownMenuItem onSelect={() => setDisconnecting(m)}>Scollega</DropdownMenuItem>}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )
-      },
-    },
-  ]
-
   return (
-    <>
-      <div className="flex flex-col gap-2 px-5 pt-4 text-[14px] text-muted-foreground">
-        <p>
-          Il Hub legge ogni minuto le caselle attive: ogni email nuova diventa un ticket, le risposte tornano al ticket da cui partono.
-          La casella <strong className="font-medium text-title">predefinita</strong> invia anche le risposte della chat che il cliente non ha letto entro 2 minuti.
-        </p>
-        <p>Ogni casella si autorizza una volta, accedendo a Google con l'account della casella stessa: l'accesso vale solo per quella casella.</p>
-        {list.data && !list.data.configured && (
-          <p role="status" className="rounded-md border border-[#f5c6cc] bg-[#fdf2f2] px-3 py-2 text-danger-foreground">
-            Il client Google per le caselle non è ancora configurato sul server: le caselle si possono aggiungere ma non autorizzare.
+    <div className="flex flex-col gap-3 px-[22px] py-3.5">
+      <div className="flex gap-3 rounded-[14px] border border-[#c9daf8] bg-[#eef4ff] px-4 py-3.5 text-[13px] leading-5 text-secondary">
+        <RiMailLine className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <div className="flex flex-col gap-1">
+          <p>
+            Il Hub legge ogni minuto le caselle attive. La casella <strong className="font-medium">predefinita</strong> invia anche le risposte
+            della chat che il cliente non ha letto entro 2 minuti.
           </p>
-        )}
+          <p>Ogni casella si autorizza una volta, accedendo a Google con l&apos;account della casella stessa: l&apos;accesso vale solo per quella casella.</p>
+        </div>
       </div>
+      {list.data && !list.data.configured && (
+        <p role="status" className="rounded-[12px] border border-[#f5c6cc] bg-[#fdf2f2] px-4 py-2.5 text-[13px] text-danger-foreground">
+          Il client Google per le caselle non è ancora configurato sul server: le caselle si possono aggiungere ma non autorizzare.
+        </p>
+      )}
       {isSuperAdmin && (
-        <div className="flex justify-end px-5 py-4">
-          <TintedButton onClick={() => setAdding(true)}><RiAddLine aria-hidden /> Collega casella</TintedButton>
+        <div className="flex justify-end">
+          <Button onClick={() => setAdding(true)}><RiAddLine aria-hidden /> Collega casella</Button>
         </div>
       )}
       {list.isPending ? <ListMessage>Caricamento…</ListMessage>
         : list.isError ? <ListMessage error>{errorMessage(list.error)}</ListMessage>
-          : <DataTable label="Caselle email" data={list.data.items} columns={columns}
-              empty={isSuperAdmin ? 'Nessuna casella collegata: collega assistenza@ per ricevere i ticket via email.' : 'Nessuna casella collegata.'} />}
+          : list.data.items.length === 0
+            ? <ListMessage>{isSuperAdmin ? 'Nessuna casella collegata: collega assistenza@ per ricevere i ticket via email.' : 'Nessuna casella collegata.'}</ListMessage>
+            : (
+              <ul aria-label="Caselle email" className="flex flex-col gap-2.5">
+                {list.data.items.map((m) => {
+                  const broken = m.isActive && m.isAuthorized && !!m.lastError
+                  return (
+                    <li key={m.id} className="flex flex-wrap items-center gap-3 rounded-[14px] border px-4 py-3.5">
+                      <span className="flex size-[34px] shrink-0 items-center justify-center rounded-[10px] bg-canvas text-foreground">
+                        <RiMailLine className="size-4" aria-hidden />
+                      </span>
+                      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="min-w-0 truncate text-[15px] leading-[22px] font-medium text-title">{m.address}</span>
+                          {!m.isActive ? <StatusChip>Disattivata</StatusChip>
+                            : !m.isAuthorized ? <StatusChip tone="danger">Da autorizzare</StatusChip>
+                              : m.lastError ? <StatusChip tone="danger">Errore</StatusChip>
+                                : <StatusChip tone="success">Attiva</StatusChip>}
+                          {m.isDefault && <StatusChip tone="primary">Predefinita</StatusChip>}
+                        </div>
+                        <p className={cn('text-[12px] leading-[18px]', broken ? 'text-danger-foreground' : 'text-subtle')}>
+                          {m.displayName} · {m.lastSyncAt ? `Ultima lettura ${formatDateTime(m.lastSyncAt)}` : m.isAuthorized ? 'Prima lettura entro un minuto' : 'Mai letta'}
+                          {m.lastError && ` · ${m.lastError}`}
+                        </p>
+                        {m.isAuthorized && m.authorizedAt && (
+                          <p className="text-[12px] leading-[18px] text-subtle">Autorizzata il {formatDateTime(m.authorizedAt)}{m.authorizedBy && ` da ${m.authorizedBy}`}</p>
+                        )}
+                      </div>
+                      {isSuperAdmin && (
+                        <div className="flex items-center gap-1">
+                          <Button variant="outline" size="sm" disabled={authorize.isPending} onClick={() => authorize.mutate(m)}>
+                            <RiLink aria-hidden /> {m.isAuthorized ? 'Autorizza di nuovo' : 'Autorizza con Google'}
+                          </Button>
+                          <IconButton outline={false} label={`Rinomina ${m.address}`} onClick={() => setRenaming(m)}><RiPencilLine aria-hidden /></IconButton>
+                          <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                              <IconButton outline={false} label={`Altre azioni per ${m.address}`}><RiMoreFill aria-hidden /></IconButton>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                              {!m.isDefault && <DropdownMenuItem onSelect={() => update.mutate({ m, change: { isDefault: true } })}>Usa come predefinita</DropdownMenuItem>}
+                              <DropdownMenuItem onSelect={() => update.mutate({ m, change: { isActive: !m.isActive } })}>{m.isActive ? 'Disattiva' : 'Riattiva'}</DropdownMenuItem>
+                              {m.isAuthorized && <DropdownMenuItem onSelect={() => setDisconnecting(m)}>Scollega</DropdownMenuItem>}
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        </div>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
       {adding && <MailboxDialog onClose={() => setAdding(false)} />}
       {renaming && <MailboxDialog mailbox={renaming} onClose={() => setRenaming(null)} />}
       <ConfirmDialog open={!!disconnecting} onOpenChange={(o) => !o && setDisconnecting(null)} title="Scollegare la casella?"
         description={`Il Hub smette di leggere ${disconnecting?.address} e di inviare da lì; l'autorizzazione viene revocata anche su Google. I ticket già arrivati restano.`}
         confirmLabel="Scollega" pending={disconnect.isPending} onConfirm={() => disconnecting && disconnect.mutate(disconnecting)} />
-    </>
+    </div>
   )
 }
 

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { RiAddLine, RiMoreFill } from '@remixicon/react'
 import { DataTable, type HubColumn } from '@/components/common/DataTable'
-import { FilterTabs, ListMessage, PageHeader, StatStrip, StatusChip, Toolbar, TintedButton } from '@/components/common/PageHeader'
+import { FilterTabs, ListMessage, Page, PageHeader, StatusChip, Toolbar } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -35,7 +35,6 @@ export function TeamsPage() {
   const groups: Record<ActiveFilter, Team[]> = { all, active: all.filter((t) => t.isActive), inactive: all.filter((t) => !t.isActive) }
   const q = search.trim().toLowerCase()
   const rows = groups[filter].filter((t) => !q || t.name.toLowerCase().includes(q))
-  const people = new Set(groups.active.flatMap((t) => t.memberStaffUserIds))
 
   const columns: HubColumn<Team>[] = [
     { id: 'name', header: 'Team', accessorFn: (t) => t.name, cell: ({ row }) => <span className="font-medium">{row.original.name}</span> },
@@ -69,19 +68,13 @@ export function TeamsPage() {
   ]
 
   return (
-    <>
+    <Page>
       <PageHeader title="Team" count={teams.data?.length} />
-      <StatStrip stats={[
-        { label: 'Team attivi', value: groups.active.length },
-        { label: 'Persone nei team', value: people.size },
-        { label: 'Team disattivati', value: groups.inactive.length },
-        { label: 'Tipi di team', value: new Set(groups.active.map((t) => t.kind)).size },
-      ]} />
       <FilterTabs label="Filtra i team" value={filter} onChange={setFilter} tabs={[
-        { id: 'all', label: 'Tutti' }, { id: 'active', label: 'Attivi' }, { id: 'inactive', label: 'Disattivati' },
+        { id: 'all', label: 'Tutti' }, { id: 'active', label: 'Attivi', dot: 'green' }, { id: 'inactive', label: 'Disattivati', dot: 'red' },
       ]} />
       <Toolbar search={search} onSearch={setSearch} placeholder="Cerca un team">
-        <TintedButton onClick={() => setPending({ kind: 'create' })}><RiAddLine aria-hidden /> Nuovo team</TintedButton>
+        <Button onClick={() => setPending({ kind: 'create' })}><RiAddLine aria-hidden /> Nuovo team</Button>
       </Toolbar>
       {teams.isPending ? <ListMessage>Caricamento…</ListMessage>
         : teams.isError ? <ListMessage error>Impossibile caricare i team.</ListMessage>
@@ -91,7 +84,7 @@ export function TeamsPage() {
         <TeamDialog team={pending.kind === 'edit' ? pending.team : undefined} onClose={close} />
       )}
       {pending?.kind === 'members' && <MembersDialog team={pending.team} staff={staff.data ?? []} onClose={close} />}
-    </>
+    </Page>
   )
 }
 

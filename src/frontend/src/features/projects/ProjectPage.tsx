@@ -1,18 +1,20 @@
 import { ManagedNotice } from '@/components/common/ManagedNotice'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
-import { RiAddLine, RiArrowLeftLine, RiArrowDownLine, RiArrowUpLine, RiCalendarLine, RiDeleteBinLine, RiFileCopyLine, RiInputField, RiLayoutColumnLine, RiListUnordered, RiSettings3Line, RiTableLine, RiBarChartHorizontalLine, RiChat3Line, RiDashboardLine } from '@remixicon/react'
-import { ListMessage, StatusChip, TintedButton } from '@/components/common/PageHeader'
+import { RiAddLine, RiArrowDownLine, RiArrowUpLine, RiCalendarLine, RiDeleteBinLine, RiFileCopyLine, RiInputField, RiLayoutColumnLine, RiListUnordered, RiSettings3Line, RiTableLine, RiBarChartHorizontalLine, RiChat3Line, RiDashboardLine } from '@remixicon/react'
+import { ListMessage, Page, StatusChip } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useCan } from '@/features/auth/useCurrentUser'
+import { Avatar } from '@/features/customers/Avatar'
 import { NewTaskDialog } from '@/features/tasks/NewTaskDialog'
 import { Calendar, GroupedList } from '@/features/tasks/TasksPage'
 import { type TaskDetail, type TaskStatus, type TaskSummary, formatDue, priorityColors, priorityLabels, useTaskMutation, useTasks } from '@/features/tasks/api'
 import { apiPatch, apiPut, errorMessage } from '@/lib/api'
-import { type ProjectDetail, type ProjectState, type ProjectStatus, categoryLabels, projectStateLabels, useFolders, useProject, useProjectMutation } from './api'
+import { type ProjectDetail, type ProjectState, type ProjectStatus, categoryLabels, projectStateLabels, useFolders, useProject, useProjectMutation, useSpaces } from './api'
+import { Bar, DetailHeader, HeaderField, SpaceIcon } from './ui'
 import { FieldsEditor, FromTemplateDialog, ProjectTableView, SaveTemplatesDialog } from './ProjectTable'
 import { ProjectGantt } from './ProjectGantt'
 
@@ -31,12 +33,13 @@ export function ProjectPage() {
   const moveFolder = useProjectMutation((folderId: string | null) =>
     apiPut<ProjectDetail>(`/projects/${id}/folder`, { folderId }, project.data!.project.version), 'Progetto spostato')
   const canWrite = useCan('projects.write')
+  const spaces = useSpaces()
   const canWriteTasks = useCan('tasks.write')
   const setState = useProjectMutation((status: ProjectState) =>
     apiPatch<ProjectDetail>(`/projects/${id}`, { status }, project.data!.project.version), 'Progetto aggiornato')
 
-  if (project.isPending) return <ListMessage>Caricamento…</ListMessage>
-  if (project.isError) return <ListMessage error>{errorMessage(project.error)}</ListMessage>
+  if (project.isPending) return <Page><ListMessage>Caricamento…</ListMessage></Page>
+  if (project.isError) return <Page><ListMessage error>{errorMessage(project.error)}</ListMessage></Page>
   const { project: p, description, statuses } = project.data
   // Subtasks show inside their task (REQ-PRJ-102); the table lists them under it.
   const items = (tasks.data?.items ?? []).filter((t) => !t.parentTaskId)
@@ -44,59 +47,67 @@ export function ProjectPage() {
   const archived = p.status === 'Archived'
   // A project from ClickUp keeps its name, state, statuses and folder there while aligned (REQ-SYN-005).
   const editProject = canWrite && !p.readOnly
+  const space = spaces.data?.find((x) => x.id === p.spaceId)
 
   return (
-    <>
-      <header className="border-b px-5 pt-4 pb-4">
-        {p.managedBy && <ManagedNotice managedBy={p.managedBy} what="Il progetto" />}
-        <Link to="/progetti" className="inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-primary"><RiArrowLeftLine className="size-4" aria-hidden /> Progetti</Link>
-        <div className="mt-1 flex flex-wrap items-center gap-3">
-          <h1 className="text-[22px] font-medium text-title">{p.name}</h1>
-          <span className="text-sm text-muted-foreground">{p.number}</span>
+    <Page>
+      <DetailHeader back={{ to: '/progetti', label: 'Progetti' }}>
+        {p.managedBy && <div className="mt-2"><ManagedNotice managedBy={p.managedBy} what="Il progetto" /></div>}
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
+          <h1 className="font-sans text-[22px] leading-[33px] font-medium text-title">{p.name}</h1>
+          <span className="text-[14px] text-muted-foreground">{p.number}</span>
           {editProject ? (
             <Select value={p.status} onValueChange={(v) => setState.mutate(v as ProjectState)}>
-              <SelectTrigger aria-label="Stato del progetto" className="h-8 w-36"><SelectValue /></SelectTrigger>
+              <SelectTrigger aria-label="Stato del progetto" className="w-36"><SelectValue /></SelectTrigger>
               <SelectContent>{(Object.keys(projectStateLabels) as ProjectState[]).map((s) => <SelectItem key={s} value={s}>{projectStateLabels[s]}</SelectItem>)}</SelectContent>
             </Select>
           ) : <StatusChip>{projectStateLabels[p.status]}</StatusChip>}
           <div className="flex-1" />
-          <Button variant="outline" asChild><Link to={`/chat?project=${p.id}`}><RiChat3Line aria-hidden /> Chat</Link></Button>
-          <Button variant="outline" asChild><Link to={`/progetti/${p.id}/dashboard`}><RiDashboardLine aria-hidden /> Dashboard</Link></Button>
-          {editProject && <Button variant="outline" onClick={() => setEditing(true)}><RiSettings3Line aria-hidden /> Stati</Button>}
-          {canWrite && <Button variant="outline" onClick={() => setDialog('fields')}><RiInputField aria-hidden /> Campi</Button>}
-          {canWrite && <Button variant="outline" onClick={() => setDialog('templates')}><RiFileCopyLine aria-hidden /> Modelli</Button>}
-          {canWriteTasks && !archived && <Button variant="outline" onClick={() => setDialog('fromTemplate')}>Da modello</Button>}
-          {canWriteTasks && !archived && <TintedButton onClick={() => setCreating(statuses[0]?.id ?? null)}><RiAddLine aria-hidden /> Nuova attività</TintedButton>}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" asChild><Link to={`/chat?project=${p.id}`}><RiChat3Line aria-hidden /> Chat</Link></Button>
+            <Button variant="outline" asChild><Link to={`/progetti/${p.id}/dashboard`}><RiDashboardLine aria-hidden /> Dashboard</Link></Button>
+            {editProject && <Button variant="outline" onClick={() => setEditing(true)}><RiSettings3Line aria-hidden /> Stati</Button>}
+            {canWrite && <Button variant="outline" onClick={() => setDialog('fields')}><RiInputField aria-hidden /> Campi</Button>}
+            {canWrite && <Button variant="outline" onClick={() => setDialog('templates')}><RiFileCopyLine aria-hidden /> Modelli</Button>}
+            {canWriteTasks && !archived && <Button variant="outline" onClick={() => setDialog('fromTemplate')}>Da modello</Button>}
+            {canWriteTasks && !archived && <Button onClick={() => setCreating(statuses[0]?.id ?? null)}><RiAddLine aria-hidden /> Nuova attività</Button>}
+          </div>
         </div>
-        <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
-          <div className="flex gap-1.5"><dt className="text-muted-foreground">Spazio</dt><dd className="text-title">{p.spaceName}</dd></div>
-          <div className="flex items-center gap-1.5"><dt className="text-muted-foreground">Cartella</dt>
-            <dd>{editProject ? (
-              <Select value={p.folderId ?? 'none'} onValueChange={(v) => moveFolder.mutate(v === 'none' ? null : v)}>
-                <SelectTrigger aria-label="Cartella" className="h-7 w-48"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Nessuna</SelectItem>
-                  {(folders.data ?? []).filter((f) => !f.isArchived || f.id === p.folderId).map((f) => <SelectItem key={f.id} value={f.id}>{f.name}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            ) : <span className="text-title">{p.folderName ?? '—'}</span>}</dd></div>
-          <div className="flex gap-1.5"><dt className="text-muted-foreground">Responsabile</dt><dd className="text-title">{p.owner?.name ?? '—'}</dd></div>
-          <div className="flex gap-1.5"><dt className="text-muted-foreground">Scadenza</dt>
-            <dd className={p.overdue ? 'font-medium text-danger-foreground' : 'text-title'}>{p.dueDate ? new Date(`${p.dueDate}T00:00:00`).toLocaleDateString('it-IT') : '—'}</dd></div>
-          <div className="flex items-center gap-2"><dt className="text-muted-foreground">Avanzamento</dt>
-            <dd className="flex items-center gap-2 text-title">
-              <span className="h-1.5 w-32 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full bg-success-foreground" style={{ width: `${pct}%` }} /></span>
-              {p.tasksDone}/{p.tasksTotal}
-            </dd></div>
-        </dl>
-        {description && <p className="mt-2 max-w-3xl text-sm whitespace-pre-wrap text-foreground">{description}</p>}
-      </header>
-      <div className="flex items-center px-5 py-3">
-        <div className="flex-1" />
-        <div role="group" aria-label="Vista" className="flex rounded-[9px] border p-0.5">
+        <div className="flex flex-col gap-6 pt-3 lg:flex-row lg:items-start">
+          <div className="flex min-w-0 flex-1 flex-col gap-3">
+            <dl className="flex flex-wrap items-center gap-x-7 gap-y-2">
+              <HeaderField label="Spazio"><SpaceIcon color={space?.color ?? null} size={22} />{p.spaceName}</HeaderField>
+              <HeaderField label="Cartella">{editProject ? (
+                <Select value={p.folderId ?? 'none'} onValueChange={(v) => moveFolder.mutate(v === 'none' ? null : v)}>
+                  <SelectTrigger aria-label="Cartella" className="w-48 font-normal"><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="none">Nessuna</SelectItem>
+                    {(folders.data ?? []).filter((f) => !f.isArchived || f.id === p.folderId).map((f) => <SelectItem key={f.id} value={f.id}>{f.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
+              ) : (p.folderName ?? '—')}</HeaderField>
+              <HeaderField label="Responsabile">{p.owner ? <><Avatar name={p.owner.name} size={24} />{p.owner.name}</> : '—'}</HeaderField>
+              <HeaderField label="Scadenza">
+                <span className={p.overdue ? 'text-danger-foreground' : undefined}>{p.dueDate ? new Date(`${p.dueDate}T00:00:00`).toLocaleDateString('it-IT') : '—'}</span>
+              </HeaderField>
+            </dl>
+            {description && <p className="max-w-3xl text-[14px] leading-5 whitespace-pre-wrap text-foreground">{description}</p>}
+          </div>
+          <div className="flex w-full flex-col gap-2 rounded-[12px] bg-[#f6f8fc] px-4 py-3.5 lg:w-80">
+            <div className="flex items-center gap-2">
+              <span className="flex-1 text-[13px] font-medium text-foreground">Avanzamento</span>
+              <span className="text-[18px] font-semibold text-title">{pct}%</span>
+            </div>
+            <Bar value={pct} label="Avanzamento del progetto" />
+            <span className="text-[12px] text-muted-foreground">{p.tasksDone} di {p.tasksTotal} attività completate</span>
+          </div>
+        </div>
+      </DetailHeader>
+      <div className="px-[22px] py-3">
+        <div role="group" aria-label="Vista" className="flex overflow-x-auto rounded-[9px] border p-0.5">
           {([['board', 'Bacheca', RiLayoutColumnLine], ['list', 'Elenco', RiListUnordered], ['table', 'Tabella', RiTableLine], ['calendar', 'Calendario', RiCalendarLine], ['gantt', 'Gantt', RiBarChartHorizontalLine]] as const).map(([v, label, Icon]) => (
             <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}
-              className={`flex h-8 items-center gap-1.5 rounded-[7px] px-3 text-sm ${view === v ? 'bg-[#e2edfc] font-medium text-primary' : 'text-foreground hover:text-title'}`}>
+              className={`flex h-8 min-w-24 flex-1 items-center justify-center gap-1.5 rounded-[7px] px-3 text-[14px] ${view === v ? 'bg-[#e2edfc] font-medium text-primary' : 'text-foreground hover:text-title'}`}>
               <Icon className="size-4" aria-hidden />{label}
             </button>
           ))}
@@ -105,16 +116,16 @@ export function ProjectPage() {
       {tasks.isPending ? <ListMessage>Caricamento…</ListMessage>
         : tasks.isError ? <ListMessage error>{errorMessage(tasks.error)}</ListMessage>
           : view === 'board' ? <ProjectBoard statuses={statuses} items={items} onAdd={!archived && canWriteTasks ? setCreating : undefined} />
-            : view === 'list' ? <GroupedList items={items.filter((t) => t.status !== 'Done')} />
+            : view === 'list' ? <div className="border-t"><GroupedList items={items.filter((t) => t.status !== 'Done')} /></div>
               : view === 'table' ? <ProjectTableView project={project.data} />
               : view === 'gantt' ? <ProjectGantt projectId={id} />
-              : <Calendar items={items} />}
+              : <div className="border-t"><Calendar items={items} /></div>}
       {creating && <NewTaskDialog onClose={() => setCreating(null)} projectId={id} projectStatusId={creating} />}
       {editing && <StatusEditor project={project.data} onClose={() => setEditing(false)} />}
       {dialog === 'fields' && <FieldsEditor project={project.data} onClose={() => setDialog(null)} />}
       {dialog === 'fromTemplate' && <FromTemplateDialog project={project.data} onClose={() => setDialog(null)} />}
       {dialog === 'templates' && <SaveTemplatesDialog project={project.data} onClose={() => setDialog(null)} />}
-    </>
+    </Page>
   )
 }
 
@@ -123,39 +134,52 @@ function ProjectBoard({ statuses, items, onAdd }: { statuses: ProjectStatus[]; i
   const move = useTaskMutation(({ task, statusId }: { task: TaskSummary; statusId: string }) =>
     apiPatch<TaskDetail>(`/tasks/${task.id}`, { projectStatusId: statusId }, task.version))
   return (
-    <div className="flex gap-3 overflow-x-auto border-t bg-muted/40 px-5 py-4">
+    <div className="flex items-start gap-3 overflow-x-auto border-t px-[22px] py-4">
       {statuses.map((s) => {
         const cards = items.filter((t) => t.projectStatusId === s.id)
+        const color = s.color ?? '#8496ab'
         return (
-          <section key={s.id} aria-label={s.name} className="flex w-[300px] shrink-0 flex-col rounded-[12px] bg-[#eef3fa]"
+          <section key={s.id} aria-label={s.name} className="relative flex min-w-[260px] flex-1 flex-col overflow-hidden rounded-[14px] bg-[#f6f8fc]"
             onDragOver={(e) => canWrite && e.preventDefault()}
             onDrop={(e) => {
               const task = items.find((t) => String(t.id) === e.dataTransfer.getData('text/plain'))
               if (task && !task.readOnly && task.projectStatusId !== s.id) move.mutate({ task, statusId: s.id })
             }}>
+            <span aria-hidden className="absolute inset-x-0 top-0 h-[3px]" style={{ background: color }} />
             <header className="flex items-center gap-2 px-3 pt-3 pb-2">
-              <span className="size-2.5 rounded-full" style={{ background: s.color ?? '#8496ab' }} aria-hidden />
-              <h2 className="text-[14px] font-medium text-title">{s.name}</h2>
+              <span className="size-2.5 rounded-full" style={{ background: color }} aria-hidden />
+              <h2 className="text-[14px] leading-[21px] font-medium text-title">{s.name}</h2>
               <span className="text-[13px] text-muted-foreground">{cards.length}</span>
               {onAdd && <button type="button" aria-label={`Nuova attività in ${s.name}`} onClick={() => onAdd(s.id)}
                 className="ml-auto rounded p-0.5 text-muted-foreground hover:bg-card hover:text-primary"><RiAddLine className="size-4" aria-hidden /></button>}
             </header>
             <div className="flex flex-col gap-2 px-2 pb-3">
-              {cards.map((t) => (
-                <Link key={t.id} to={`/attivita/${t.id}`} draggable={canWrite && !t.readOnly} onDragStart={(e) => e.dataTransfer.setData('text/plain', String(t.id))}
-                  className="block rounded-[10px] border bg-card p-3 no-underline hover:border-primary/40">
-                  <div className={`text-[14px] font-medium ${t.status === 'Done' ? 'text-muted-foreground line-through' : 'text-title'}`}>{t.title}</div>
-                  {t.customer && <div className="text-[13px] text-foreground">{t.customer.name}</div>}
-                  <div className="mt-1.5 flex items-center gap-2 text-[12px]">
-                    <span className={t.overdue ? 'font-medium text-danger-foreground' : 'text-muted-foreground'}>{formatDue(t)}</span>
-                    {t.checklistTotal > 0 && <span className="text-muted-foreground">{t.checklistDone}/{t.checklistTotal}</span>}
-                    {(t.subtasksTotal ?? 0) > 0 && <span className="text-muted-foreground">↳ {t.subtasksDone}/{t.subtasksTotal}</span>}
-                    {t.priority && t.priority !== 'None' && <span className="size-2 rounded-full" style={{ background: priorityColors[t.priority] }} title={priorityLabels[t.priority]} aria-label={`Priorità ${priorityLabels[t.priority]}`} />}
-                    <span className="ml-auto truncate text-muted-foreground">{t.assignee?.name ?? t.assigneeMicroTeam?.name}</span>
-                  </div>
-                </Link>
-              ))}
+              {cards.map((t) => {
+                const who = t.assignee?.name ?? t.assigneeMicroTeam?.name
+                return (
+                  <Link key={t.id} to={`/attivita/${t.id}`} draggable={canWrite && !t.readOnly} onDragStart={(e) => e.dataTransfer.setData('text/plain', String(t.id))}
+                    className="block rounded-[10px] border bg-card p-3 no-underline hover:border-primary/40">
+                    <div className={`text-[14px] leading-[21px] font-medium ${t.status === 'Done' ? 'text-muted-foreground line-through' : 'text-title'}`}>{t.title}</div>
+                    {t.customer && <div className="text-[13px] text-foreground">{t.customer.name}</div>}
+                    <div className="flex items-center gap-2 pt-1.5 text-[12px] leading-[18px]">
+                      <span className={t.overdue ? 'font-medium text-danger-foreground' : 'text-muted-foreground'}>{formatDue(t)}</span>
+                      {(t.subtasksTotal ?? 0) > 0 && <span className="text-muted-foreground">↳ {t.subtasksDone}/{t.subtasksTotal}</span>}
+                      {t.checklistTotal > 0 && <span className="text-muted-foreground">{t.checklistDone}/{t.checklistTotal}</span>}
+                      {t.priority && t.priority !== 'None' && <span className="size-2 shrink-0 rounded-full" style={{ background: priorityColors[t.priority] }} title={priorityLabels[t.priority]} aria-label={`Priorità ${priorityLabels[t.priority]}`} />}
+                      {who && <span className="ml-auto flex min-w-0 items-center gap-1.5 text-foreground"><Avatar name={who} size={22} /><span className="truncate">{who}</span></span>}
+                    </div>
+                  </Link>
+                )
+              })}
             </div>
+            {onAdd && (
+              <div className="px-2 pb-3">
+                <button type="button" onClick={() => onAdd(s.id)}
+                  className="flex h-9 w-full items-center justify-center gap-1.5 rounded-[10px] border border-dashed border-[#c9d6ea] text-[13px] font-medium text-foreground hover:border-primary/50 hover:text-primary">
+                  <RiAddLine className="size-4" aria-hidden /> Aggiungi attività
+                </button>
+              </div>
+            )}
           </section>
         )
       })}

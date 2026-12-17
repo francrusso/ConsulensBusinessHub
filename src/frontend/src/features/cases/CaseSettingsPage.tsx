@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { RiAddLine, RiArrowDownLine, RiArrowUpLine, RiDeleteBinLine } from '@remixicon/react'
 import { DataTable, type HubColumn } from '@/components/common/DataTable'
-import { FilterTabs, ListMessage, PageHeader, StatusChip, TintedButton } from '@/components/common/PageHeader'
+import { FilterTabs, ListMessage, Page, PageHeader, StatusChip } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -22,12 +22,13 @@ export function CaseSettingsPage() {
   const [tab, setTab] = useState<Tab>('stages')
   const canConfigure = useCan('cases.configure')
   return (
-    <>
+    <Page>
       <PageHeader title="Configurazione pratiche" />
-      <FilterTabs label="Sezione" value={tab} onChange={setTab} tabs={[{ id: 'stages', label: 'Tipi e fasi' }, { id: 'products', label: 'Prodotti dei servizi plus' }]} />
-      {!canConfigure && <ListMessage>Solo il Super Amministratore può modificare questa configurazione.</ListMessage>}
+      <FilterTabs label="Sezione" value={tab} onChange={setTab} className="px-[22px] pt-2.5"
+        tabs={[{ id: 'stages', label: 'Tipi e fasi' }, { id: 'products', label: 'Prodotti dei servizi plus' }]} />
+      {!canConfigure && <p className="px-[22px] pt-4 text-[14px] text-muted-foreground">Solo il Super Amministratore può modificare questa configurazione.</p>}
       {tab === 'stages' ? <TypesSection canConfigure={canConfigure} /> : <ProductsSection canConfigure={canConfigure} />}
-    </>
+    </Page>
   )
 }
 
@@ -38,7 +39,7 @@ function TypesSection({ canConfigure }: { canConfigure: boolean }) {
   if (types.isPending) return <ListMessage>Caricamento…</ListMessage>
   if (types.isError) return <ListMessage error>{errorMessage(types.error)}</ListMessage>
   return (
-    <div className="grid gap-5 px-5 py-5 xl:grid-cols-2">
+    <div className="grid items-start gap-5 px-[22px] py-5 xl:grid-cols-2">
       {types.data.map((t) => <StagesEditor key={`${t.id}:${t.version}`} type={t} canConfigure={canConfigure} />)}
     </div>
   )
@@ -58,39 +59,46 @@ function StagesEditor({ type, canConfigure }: { type: CaseType; canConfigure: bo
   const isTax = type.code === 'TaxReturn'
 
   return (
-    <form className="rounded-[12px] border" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(undefined) }}>
+    <form className="flex min-w-0 flex-col rounded-[12px] border bg-card" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(undefined) }}>
       <div className="flex items-center gap-3 border-b px-4 py-3">
-        <Input aria-label="Nome del tipo" value={name} onChange={(e) => setName(e.target.value)} disabled={!canConfigure} className="max-w-xs font-medium" />
+        <Input aria-label="Nome del tipo" value={name} onChange={(e) => setName(e.target.value)} disabled={!canConfigure}
+          className="h-8 max-w-[320px] rounded-[15px] text-[14px] text-foreground" />
         {!type.isActive && <StatusChip>Disattivato</StatusChip>}
-        <span className="ml-auto text-[12px] text-muted-foreground">{type.code}</span>
+        <span className="ml-auto text-[12px] leading-[18px] text-muted-foreground">{type.code}</span>
       </div>
       <ol className="flex flex-col">
         {stages.map((s, i) => (
-          <li key={s.key} className="flex flex-wrap items-center gap-2 border-b px-4 py-2.5">
-            <span className="w-5 text-[13px] text-muted-foreground">{i + 1}</span>
-            <Input aria-label={`Nome fase ${i + 1}`} value={s.name} required maxLength={100} disabled={!canConfigure}
-              onChange={(e) => update(i, { name: e.target.value })} className="min-w-40 flex-1" />
-            <label className="flex items-center gap-1.5 text-[13px]">
-              <Checkbox checked={s.isFinal} disabled={!canConfigure} onCheckedChange={(v) => v === true && update(i, { isFinal: true })} /> Finale
-            </label>
-            <label className="flex items-center gap-1.5 text-[13px]">
-              <Checkbox checked={s.waitingOnCustomer} disabled={!canConfigure} onCheckedChange={(v) => update(i, { waitingOnCustomer: v === true })} /> Attesa cliente
-            </label>
-            {isTax && (
-              <Select value={s.platformStep ?? 'none'} disabled={!canConfigure} onValueChange={(v) => update(i, { platformStep: v === 'none' ? null : v })}>
-                <SelectTrigger aria-label="Evento della Piattaforma" className="h-8 w-48 text-[13px]"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">Nessun evento</SelectItem>
-                  {Object.entries(platformEventLabels).map(([k, label]) => <SelectItem key={k} value={k}>{label}</SelectItem>)}
-                </SelectContent>
-              </Select>
-            )}
-            {canConfigure && (
-              <div className="flex">
-                <Button type="button" size="icon-sm" variant="ghost" aria-label="Sposta su" disabled={i === 0} onClick={() => move(i, -1)}><RiArrowUpLine /></Button>
-                <Button type="button" size="icon-sm" variant="ghost" aria-label="Sposta giù" disabled={i === stages.length - 1} onClick={() => move(i, 1)}><RiArrowDownLine /></Button>
-                <Button type="button" size="icon-sm" variant="ghost" aria-label="Togli la fase" disabled={stages.length <= 2}
-                  onClick={() => setStages((x) => x.filter((_, j) => j !== i))}><RiDeleteBinLine /></Button>
+          <li key={s.key} className="flex flex-col gap-2 border-b px-4 py-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="w-5 text-[13px] text-muted-foreground">{i + 1}</span>
+              <Input aria-label={`Nome fase ${i + 1}`} value={s.name} required maxLength={100} disabled={!canConfigure}
+                onChange={(e) => update(i, { name: e.target.value })} className="h-8 w-[180px] min-w-40 rounded-[15px] text-[14px] text-foreground" />
+              <label className="flex items-center gap-1.5 text-[13px] text-foreground">
+                <Checkbox checked={s.isFinal} disabled={!canConfigure} onCheckedChange={(v) => v === true && update(i, { isFinal: true })} /> Finale
+              </label>
+              <label className="flex items-center gap-1.5 text-[13px] text-foreground">
+                <Checkbox checked={s.waitingOnCustomer} disabled={!canConfigure} onCheckedChange={(v) => update(i, { waitingOnCustomer: v === true })} /> Attesa cliente
+              </label>
+            </div>
+            {(isTax || canConfigure) && (
+              <div className="flex flex-wrap items-center gap-2">
+                {isTax && (
+                  <Select value={s.platformStep ?? 'none'} disabled={!canConfigure} onValueChange={(v) => update(i, { platformStep: v === 'none' ? null : v })}>
+                    <SelectTrigger aria-label={`Evento della Piattaforma, fase ${i + 1}`} className="w-48"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">Nessun evento</SelectItem>
+                      {Object.entries(platformEventLabels).map(([k, label]) => <SelectItem key={k} value={k}>{label}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                )}
+                {canConfigure && (
+                  <div className="flex">
+                    <Button type="button" size="icon-sm" variant="ghost" aria-label={`Sposta su la fase ${i + 1}`} disabled={i === 0} onClick={() => move(i, -1)}><RiArrowUpLine /></Button>
+                    <Button type="button" size="icon-sm" variant="ghost" aria-label={`Sposta giù la fase ${i + 1}`} disabled={i === stages.length - 1} onClick={() => move(i, 1)}><RiArrowDownLine /></Button>
+                    <Button type="button" size="icon-sm" variant="ghost" aria-label={`Togli la fase ${i + 1}`} disabled={stages.length <= 2}
+                      onClick={() => setStages((x) => x.filter((_, j) => j !== i))}><RiDeleteBinLine /></Button>
+                  </div>
+                )}
               </div>
             )}
           </li>
@@ -102,7 +110,7 @@ function StagesEditor({ type, canConfigure }: { type: CaseType; canConfigure: bo
             { key: crypto.randomUUID(), id: null, name: '', isFinal: false, waitingOnCustomer: false, platformStep: null, isActive: true }, ...s.slice(-1)])}>
             <RiAddLine aria-hidden /> Aggiungi fase
           </Button>
-          <p className="flex-1 text-[12px] text-muted-foreground">Una sola fase finale, l'ultima. Una fase già usata da pratiche viene disattivata, non cancellata.</p>
+          <p className="max-w-[200px] text-[12px] leading-[18px] text-muted-foreground">Una sola fase finale, l'ultima. Una fase già usata da pratiche viene disattivata, non cancellata.</p>
           <Button type="submit" disabled={save.isPending}>{save.isPending ? 'Salvataggio…' : 'Salva'}</Button>
         </div>
       )}
@@ -135,22 +143,22 @@ function ProductsSection({ canConfigure }: { canConfigure: boolean }) {
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-3 px-5 py-4">
-        <p className="flex-1 text-sm text-muted-foreground">Quando un ordine pagato contiene uno di questi prodotti, il Hub apre una pratica "Servizio plus" con il servizio indicato.</p>
-        {canConfigure && <TintedButton onClick={() => setAdding({})}><RiAddLine aria-hidden /> Abbina prodotto</TintedButton>}
+      <div className="flex flex-wrap items-center gap-3 px-[22px] py-4">
+        <p className="flex-1 text-[14px] text-muted-foreground">Quando un ordine pagato contiene uno di questi prodotti, il Hub apre una pratica "Servizio plus" con il servizio indicato.</p>
+        {canConfigure && <Button onClick={() => setAdding({})}><RiAddLine aria-hidden /> Abbina prodotto</Button>}
       </div>
       {products.isPending ? <ListMessage>Caricamento…</ListMessage>
         : products.isError ? <ListMessage error>{errorMessage(products.error)}</ListMessage>
           : <DataTable label="Prodotti abbinati" data={products.data} columns={columns} empty="Nessun prodotto abbinato: le pratiche dei servizi plus non si aprono da sole." />}
       {canConfigure && (
-        <section className="mt-6 border-t">
-          <h2 className="px-5 pt-5 text-[15px] font-medium text-title">Venduti negli ultimi 90 giorni e non abbinati</h2>
+        <section className="mt-6 border-t border-line">
+          <h2 className="px-[22px] pt-5 text-[16px] font-medium text-title">Venduti negli ultimi 90 giorni e non abbinati</h2>
           {candidates.isPending ? <ListMessage>Caricamento…</ListMessage>
             : candidates.isError ? <ListMessage>{errorMessage(candidates.error)}</ListMessage>
               : (
-                <ul className="px-5 py-3">
+                <ul className="px-[22px] py-3">
                   {candidates.data.filter((c) => !known.has(`${c.wooProductId}:${c.wooVariationId ?? ''}`)).map((c) => (
-                    <li key={`${c.wooProductId}:${c.wooVariationId}`} className="flex items-center gap-3 border-b py-2.5 last:border-b-0">
+                    <li key={`${c.wooProductId}:${c.wooVariationId}`} className="flex items-center gap-3 border-b border-line py-2.5 last:border-b-0">
                       <span className="flex-1 text-sm"><span className="font-medium text-title">{c.name}</span> <span className="text-muted-foreground">#{c.wooProductId}{c.wooVariationId ? `/${c.wooVariationId}` : ''}</span></span>
                       <span className="text-[13px] text-muted-foreground">{c.lines} righe · ultimo {formatDate(c.lastSoldAt)}</span>
                       <Button size="sm" variant="outline" onClick={() => setAdding(c)}>Abbina</Button>

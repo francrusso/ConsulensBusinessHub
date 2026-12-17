@@ -1,8 +1,8 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { RiAddLine, RiBarChartBoxLine, RiLayoutColumnLine, RiListUnordered, RiTimeLine } from '@remixicon/react'
+import { RiAddLine, RiTimeLine, RiUserStarLine } from '@remixicon/react'
 import { DataTable, type HubColumn } from '@/components/common/DataTable'
-import { FilterTabs, ListMessage, PageHeader, StatusChip, TintedButton } from '@/components/common/PageHeader'
+import { CountTag, FilterTabs, ListMessage, Page, PageHeader, Pill, SearchBox, StatusChip, Tag, dotColors } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -12,17 +12,19 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useStaff } from '@/features/admin/api'
 import { useCan } from '@/features/auth/useCurrentUser'
 import { daysAgo } from '@/features/cases/api'
+import { Avatar } from '@/features/customers/Avatar'
 import { formatDate } from '@/features/customers/api'
 import { textareaClass } from '@/features/tasks/NewTaskDialog'
 import { apiPost, errorMessage } from '@/lib/api'
+import { ChannelSelect, OwnerSelect, RegimeSelect } from './CrmFilters'
 import {
   type Channel, type Filters, type Opportunity, type OpportunityDetail, type TaxRegime, channelLabels, formatEuro, lostReasonLabels, regimeLabels,
-  stageLabels, stageTone, useBoard, useCrmMutation, useCrmStats, useOpportunities,
+  stageDots, stageLabels, stageTone, useBoard, useCrmMutation, useCrmStats, useOpportunities,
 } from './api'
 
 type View = 'board' | 'list' | 'stats'
 
-/** Vendite (REQ-CRM-001, 005, 009): board by stage, list with filters, base statistics. */
+/** Pipeline contatti (REQ-CRM-001, 005, 009, D-163): board by stage, list with filters, base statistics. */
 export function OpportunitiesPage() {
   const [view, setView] = useState<View>('board')
   const [owner, setOwner] = useState<Filters['owner']>('anyone')
@@ -34,57 +36,27 @@ export function OpportunitiesPage() {
   const filters: Filters = { owner, regime: regime === 'all' ? undefined : regime, channel: channel === 'all' ? undefined : channel, q }
 
   return (
-    <>
-      <PageHeader title="Vendite" actions={canWrite && (
-        <TintedButton onClick={() => setCreating(true)}><RiAddLine aria-hidden /> Nuovo lead</TintedButton>
-      )} />
-      <div className="flex flex-wrap items-center gap-3 px-5 py-3">
+    <Page>
+      <PageHeader title="Pipeline contatti" subtitle="Le trattative con i lead, fase per fase. Quando una trattativa è vinta il lead diventa cliente."
+        actions={canWrite && <Button onClick={() => setCreating(true)}><RiAddLine aria-hidden /> Nuovo lead</Button>} />
+      <div className="flex flex-wrap items-center gap-2.5 px-[22px] py-4">
+        <div role="group" aria-label="Vista" className="flex gap-1.5">
+          <Pill selected={view === 'board'} onClick={() => setView('board')}>Bacheca</Pill>
+          <Pill selected={view === 'list'} onClick={() => setView('list')}>Elenco</Pill>
+          <Pill selected={view === 'stats'} onClick={() => setView('stats')}>Statistiche</Pill>
+        </div>
         {view !== 'stats' && (
           <>
-            <Input aria-label="Cerca per nome, email, telefono o numero" placeholder="Cerca nome, email, OP-…" value={q} onChange={(e) => setQ(e.target.value)}
-              className="w-[240px]" />
-            <label className="flex items-center gap-2 text-[15px]">
-              <Checkbox checked={owner === 'me'} onCheckedChange={(v) => setOwner(v === true ? 'me' : 'anyone')} /> Solo le mie
-            </label>
-            <label className="flex items-center gap-2 text-[15px]">
-              <Checkbox checked={owner === 'unassigned'} onCheckedChange={(v) => setOwner(v === true ? 'unassigned' : 'anyone')} /> Senza commerciale
-            </label>
-            <Select value={regime} onValueChange={(v) => setRegime(v as TaxRegime | 'all')}>
-              <SelectTrigger aria-label="Regime" className="w-[160px]"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Tutti i regimi</SelectItem>
-                {Object.entries(regimeLabels).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <Select value={channel} onValueChange={(v) => setChannel(v as Channel | 'all')}>
-              <SelectTrigger aria-label="Fonte" className="w-[200px]"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Tutte le fonti</SelectItem>
-                {Object.entries(channelLabels).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <SearchBox value={q} onChange={setQ} placeholder="Cerca nome, email, OP-…" className="min-w-[200px] flex-1" />
+            <OwnerSelect value={owner} onChange={setOwner} />
+            <RegimeSelect value={regime} onChange={setRegime} />
+            <ChannelSelect value={channel} onChange={setChannel} />
           </>
         )}
-        <div className="flex-1" />
-        <div role="group" aria-label="Vista" className="flex rounded-[9px] border p-0.5">
-          <ViewButton current={view} value="board" onClick={setView} label="Bacheca" icon={<RiLayoutColumnLine aria-hidden />} />
-          <ViewButton current={view} value="list" onClick={setView} label="Elenco" icon={<RiListUnordered aria-hidden />} />
-          <ViewButton current={view} value="stats" onClick={setView} label="Statistiche" icon={<RiBarChartBoxLine aria-hidden />} />
-        </div>
       </div>
       {view === 'board' ? <Board filters={filters} /> : view === 'list' ? <OpportunityList filters={filters} /> : <StatsView />}
       {creating && <NewOpportunityDialog onClose={() => setCreating(false)} />}
-    </>
-  )
-}
-
-function ViewButton({ current, value, onClick, label, icon }: { current: View; value: View; onClick: (v: View) => void; label: string; icon: ReactNode }) {
-  const selected = current === value
-  return (
-    <button type="button" aria-pressed={selected} onClick={() => onClick(value)}
-      className={`flex h-8 items-center gap-1.5 rounded-[7px] px-3 text-sm [&_svg]:size-4 ${selected ? 'bg-[#e2edfc] font-medium text-primary' : 'text-foreground hover:text-title'}`}>
-      {icon}{label}
-    </button>
+    </Page>
   )
 }
 
@@ -93,15 +65,17 @@ function Board({ filters }: { filters: Filters }) {
   if (board.isPending) return <ListMessage>Caricamento…</ListMessage>
   if (board.isError) return <ListMessage error>{errorMessage(board.error)}</ListMessage>
   return (
-    <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto border-t bg-muted/40 px-5 py-4">
+    <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto px-[22px] pb-[22px]">
       {board.data.columns.map((col) => (
-        <section key={col.stage} aria-label={stageLabels[col.stage]} className="flex w-[290px] shrink-0 flex-col rounded-[12px] bg-[#eef3fa]">
+        <section key={col.stage} aria-label={stageLabels[col.stage]} style={{ borderTopColor: dotColors[stageDots[col.stage]] }}
+          className="flex min-w-[260px] flex-1 flex-col rounded-[12px] border-t-[3px] bg-[#f2f5fa]">
           <header className="flex items-center gap-2 px-3 pt-3 pb-2">
+            <span aria-hidden className="size-2 rounded-full" style={{ backgroundColor: dotColors[stageDots[col.stage]] }} />
             <h2 className="text-[14px] font-medium text-title">{stageLabels[col.stage]}</h2>
-            <span className="text-[13px] text-muted-foreground">{col.total}</span>
-            {(col.stage === 'Won' || col.stage === 'Lost') && <span className="ml-auto text-[11px] text-muted-foreground">ultimi 30 giorni</span>}
+            <CountTag>{col.total}</CountTag>
+            {(col.stage === 'Won' || col.stage === 'Lost') && <span className="ml-auto text-[11px] text-subtle">ultimi 30 giorni</span>}
           </header>
-          <div className="flex flex-col gap-2 overflow-y-auto px-2 pb-3">
+          <div className="flex flex-col gap-2.5 overflow-y-auto px-2.5 pb-3">
             {col.items.length === 0 && <p className="px-2 py-4 text-center text-[13px] text-muted-foreground">Nessuna opportunità</p>}
             {col.items.map((o) => <OpportunityCard key={o.id} o={o} />)}
             {col.total > col.items.length && <p className="px-2 text-center text-[12px] text-muted-foreground">Le altre {col.total - col.items.length} sono nell'elenco</p>}
@@ -117,19 +91,20 @@ function OpportunityCard({ o }: { o: Opportunity }) {
   const warn = open && o.inactiveDays >= 30
   return (
     <Link to={`/vendite/${o.id}`}
-      className={`block rounded-[10px] border bg-card p-3 no-underline shadow-[0_1px_2px_rgba(29,45,68,.06)] hover:border-primary/40 ${warn ? 'border-l-4 border-l-[#e0a526]' : ''}`}>
-      <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
-        <span className="font-medium text-secondary">{o.number}</span>
-        {o.taxRegime && <span>· {regimeLabels[o.taxRegime]}</span>}
+      className={`block rounded-[10px] border bg-card px-3 py-3 text-title no-underline hover:border-primary/40 ${warn ? 'border-l-4 border-l-[#e0a526]' : ''}`}>
+      <div className="flex items-center gap-2 text-[11px] text-subtle">
+        <span>{o.number}</span>
+        {o.taxRegime && <Tag>{regimeLabels[o.taxRegime]}</Tag>}
         <span className="ml-auto">{daysAgo(o.openedAt)}</span>
       </div>
-      <div className="mt-1 text-[14px] font-medium text-title">{o.contact.name}</div>
-      <div className="truncate text-[13px] text-foreground">{o.source.campaign ?? channelLabels[o.source.channel]}</div>
-      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
-        {o.owner ? <span>{o.owner.name}</span> : <span className="text-danger-foreground">Senza commerciale</span>}
-        {o.value !== null && <span>· {formatEuro(o.value)}</span>}
-        {o.stage === 'Lost' && o.lostReason && <span>· {lostReasonLabels[o.lostReason]}</span>}
+      <div className="mt-1.5 text-[14px] font-medium text-title">{o.contact.name}</div>
+      <div className="truncate text-[12px] text-muted-foreground">{o.source.campaign ?? channelLabels[o.source.channel]}</div>
+      <div className="mt-2 flex items-center gap-1.5 text-[12px] text-muted-foreground">
+        <RiUserStarLine className="size-3.5 shrink-0" aria-hidden />
+        {o.owner ? <span className="truncate">{o.owner.name}</span> : <span className="truncate text-danger-foreground">Senza commerciale</span>}
+        {o.value !== null && <span className="ml-auto text-[13px] font-semibold whitespace-nowrap text-title">{formatEuro(o.value)}</span>}
       </div>
+      {o.stage === 'Lost' && o.lostReason && <div className="mt-2"><Tag tone="danger">Motivo: {lostReasonLabels[o.lostReason]}</Tag></div>}
       {warn && (
         <div className="mt-2 flex items-center gap-1 text-[12px] text-[#8a5a00]">
           <RiTimeLine className="size-3.5" aria-hidden /> Nessuna attività da {o.inactiveDays} giorni
@@ -139,28 +114,40 @@ function OpportunityCard({ o }: { o: Opportunity }) {
   )
 }
 
+/** "Lead" cell: avatar, name, OP code and regime (shared with the Lead page). */
+export function LeadCell({ o }: { o: Opportunity }) {
+  return (
+    <Link to={`/vendite/${o.id}`} className="flex items-center gap-3 rounded text-title no-underline hover:text-primary">
+      <Avatar name={o.contact.name} color="#3864a0" />
+      <span className="min-w-0">
+        <span className="block text-[14px] font-medium">{o.contact.name}</span>
+        <span className="block truncate text-[12px] text-muted-foreground">{o.number}{o.taxRegime ? ` · ${regimeLabels[o.taxRegime]}` : ''}</span>
+      </span>
+    </Link>
+  )
+}
+
 const listColumns: HubColumn<Opportunity>[] = [
-  { id: 'number', header: 'Opportunità', accessorFn: (o) => o.id, cell: ({ row }) => <Link to={`/vendite/${row.original.id}`} className="font-medium text-secondary">{row.original.number}</Link> },
-  { id: 'contact', header: 'Lead', accessorFn: (o) => o.contact.name, cell: ({ row }) => <span>{row.original.contact.name}<span className="block text-[12px] text-muted-foreground">{row.original.contact.email}</span></span> },
+  { id: 'contact', header: 'Lead', accessorFn: (o) => o.contact.name, cell: ({ row }) => <LeadCell o={row.original} /> },
   { id: 'stage', header: 'Fase', accessorFn: (o) => o.stage, cell: ({ row }) => <StatusChip tone={stageTone(row.original.stage)}>{stageLabels[row.original.stage]}</StatusChip> },
-  { id: 'regime', header: 'Regime', accessorFn: (o) => o.taxRegime ?? '', cell: ({ row }) => <span>{row.original.taxRegime ? regimeLabels[row.original.taxRegime] : '—'}</span> },
-  { id: 'source', header: 'Fonte', accessorFn: (o) => o.source.campaign ?? o.source.channel, cell: ({ row }) => <span className="text-muted-foreground">{row.original.source.campaign ?? channelLabels[row.original.source.channel]}</span> },
-  { id: 'owner', header: 'Commerciale', accessorFn: (o) => o.owner?.name ?? '', cell: ({ row }) => <span>{row.original.owner?.name ?? '—'}</span> },
-  { id: 'activity', header: 'Ultima attività', accessorFn: (o) => o.lastActivityAt, cell: ({ row }) => <span className="whitespace-nowrap">{daysAgo(row.original.lastActivityAt)}</span> },
-  { id: 'opened', header: 'Aperta il', accessorFn: (o) => o.openedAt, cell: ({ row }) => <span className="whitespace-nowrap">{formatDate(row.original.openedAt)}</span> },
+  { id: 'source', header: 'Fonte', accessorFn: (o) => o.source.campaign ?? o.source.channel, cell: ({ row }) => <span className="text-[14px] text-foreground">{row.original.source.campaign ?? channelLabels[row.original.source.channel]}</span> },
+  { id: 'owner', header: 'Commerciale', accessorFn: (o) => o.owner?.name ?? '', cell: ({ row }) => <span className="text-[14px] text-foreground">{row.original.owner?.name ?? '—'}</span> },
+  { id: 'value', header: 'Valore', accessorFn: (o) => o.value ?? -1, cell: ({ row }) => <span className="text-[14px] whitespace-nowrap">{formatEuro(row.original.value)}</span> },
+  { id: 'activity', header: 'Ultima attività', accessorFn: (o) => o.lastActivityAt, cell: ({ row }) => <span className="text-[14px] whitespace-nowrap text-muted-foreground">{daysAgo(row.original.lastActivityAt)}</span> },
+  { id: 'opened', header: 'Aperta il', accessorFn: (o) => o.openedAt, cell: ({ row }) => <span className="text-[14px] whitespace-nowrap text-muted-foreground">{formatDate(row.original.openedAt)}</span> },
 ]
 
 function OpportunityList({ filters }: { filters: Filters }) {
   const [stage, setStage] = useState<'open' | 'closed' | 'all'>('open')
   const list = useOpportunities(filters, stage)
   return (
-    <div className="border-t">
-      <FilterTabs label="Stato" value={stage} onChange={setStage}
-        tabs={[{ id: 'open', label: 'Aperte' }, { id: 'closed', label: 'Chiuse' }, { id: 'all', label: 'Tutte' }]} />
+    <>
+      <FilterTabs label="Stato" value={stage} onChange={setStage} className="px-[22px] pb-4"
+        tabs={[{ id: 'open', label: 'Aperte', dot: 'blue' }, { id: 'closed', label: 'Chiuse', dot: 'gray' }, { id: 'all', label: 'Tutte' }]} />
       {list.isPending ? <ListMessage>Caricamento…</ListMessage>
         : list.isError ? <ListMessage error>{errorMessage(list.error)}</ListMessage>
-          : <DataTable label="Opportunità" data={list.data.items} columns={listColumns} empty="Nessuna opportunità in questo elenco." />}
-    </div>
+          : <div className="px-[22px] pb-4"><DataTable label="Opportunità" data={list.data.items} columns={listColumns} empty="Nessuna opportunità in questo elenco." /></div>}
+    </>
   )
 }
 
@@ -171,7 +158,7 @@ function StatsView() {
   const [to, setTo] = useState(() => isoDay(new Date()))
   const stats = useCrmStats(from, to)
   return (
-    <div className="border-t px-5 py-4">
+    <div className="px-[22px] pb-[22px]">
       <div className="mb-4 flex flex-wrap items-end gap-3">
         <div className="grid gap-1.5"><Label htmlFor="stats-from">Dal</Label><Input id="stats-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></div>
         <div className="grid gap-1.5"><Label htmlFor="stats-to">Al</Label><Input id="stats-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></div>
@@ -180,8 +167,8 @@ function StatsView() {
         : stats.isError ? <ListMessage error>{errorMessage(stats.error)}</ListMessage>
           : (
             <>
-              <p className="mb-4 text-[15px]"><strong className="text-[22px] font-medium text-title">{stats.data.newLeads}</strong> nuovi lead nel periodo</p>
-              <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              <p className="mb-4 text-[14px] text-muted-foreground"><strong className="mr-1 text-[24px] font-medium text-title">{stats.data.newLeads}</strong> nuovi lead nel periodo</p>
+              <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
                 <CountPanel title="Nuovi lead per fonte" rows={stats.data.newBySource} />
                 <CountPanel title="Nuovi lead per campagna" rows={stats.data.newByCampaign} />
                 <CountPanel title="Nuovi lead per commerciale" rows={stats.data.newByOwner} />
@@ -198,13 +185,13 @@ function StatsView() {
 function CountPanel({ title, rows }: { title: string; rows: { key: string; label: string; count: number }[] }) {
   const max = Math.max(1, ...rows.map((r) => r.count))
   return (
-    <section className="rounded-[12px] border p-4">
-      <h3 className="mb-3 text-[15px] font-medium text-title">{title}</h3>
-      {rows.length === 0 ? <p className="text-sm text-muted-foreground">Nessun dato.</p> : (
+    <section className="rounded-2xl border bg-card px-[18px] py-4">
+      <h3 className="mb-3 text-[14px] font-medium text-title">{title}</h3>
+      {rows.length === 0 ? <p className="text-[13px] text-muted-foreground">Nessun dato.</p> : (
         <ul className="flex flex-col gap-2">
           {rows.map((r) => (
-            <li key={r.key} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 text-sm">
-              <span className="truncate">{r.label}</span>
+            <li key={r.key} className="grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 text-[13px]">
+              <span className="truncate text-foreground">{r.label}</span>
               <span className="font-medium text-title tabular-nums">{r.count}</span>
               <span className="col-span-2 h-1.5 rounded-full bg-[#e2edfc]" aria-hidden>
                 <span className="block h-full rounded-full bg-primary" style={{ width: `${(r.count / max) * 100}%` }} />

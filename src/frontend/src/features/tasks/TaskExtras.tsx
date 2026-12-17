@@ -12,11 +12,12 @@ import {
   type TaskDetail, type TaskField, type TaskPriority, type TaskSummary, formatDue, priorityColors, priorityLabels,
   useTaskMutation,
 } from './api'
+import { SectionTitle } from './SectionTitle'
 
-export function PrioritySelect({ value, disabled, onChange }: { value: TaskPriority; disabled?: boolean; onChange: (p: TaskPriority) => void }) {
+export function PrioritySelect({ value, disabled, onChange, id }: { value: TaskPriority; disabled?: boolean; onChange: (p: TaskPriority) => void; id?: string }) {
   return (
     <Select value={value} disabled={disabled} onValueChange={(v) => onChange(v as TaskPriority)}>
-      <SelectTrigger className="w-full" aria-label="Priorità"><SelectValue /></SelectTrigger>
+      <SelectTrigger id={id} className="w-full" aria-label={id ? undefined : 'Priorità'}><SelectValue /></SelectTrigger>
       <SelectContent>
         {(['Urgent', 'High', 'Normal', 'Low', 'None'] as TaskPriority[]).map((p) => (
           <SelectItem key={p} value={p}>
@@ -39,11 +40,11 @@ export function Subtasks({ detail, canWrite }: { detail: TaskDetail; canWrite: b
   if (t.parentTaskId) return null
   const subs = detail.subtasks ?? []
   return (
-    <section className="mt-6">
-      <h2 className="mb-2 text-[15px] font-medium text-title">
+    <section className="pt-7">
+      <SectionTitle>
         Sotto-attività {subs.length > 0 && <span className="font-normal text-muted-foreground">{subs.filter((s) => s.status === 'Done').length}/{subs.length}</span>}
-      </h2>
-      <ul className="flex flex-col">{subs.map((s) => <SubtaskRow key={s.id} task={s} canWrite={canWrite} />)}</ul>
+      </SectionTitle>
+      <ul className="flex flex-col gap-2">{subs.map((s) => <SubtaskRow key={s.id} task={s} canWrite={canWrite} />)}</ul>
       {canWrite && (
         <form className="mt-2 flex gap-2" onSubmit={(e) => { e.preventDefault(); if (title.trim()) add.mutate(undefined) }}>
           <Input aria-label="Nuova sotto-attività" placeholder="Aggiungi una sotto-attività" value={title} maxLength={300} onChange={(e) => setTitle(e.target.value)} />
@@ -58,14 +59,14 @@ function SubtaskRow({ task, canWrite }: { task: TaskSummary; canWrite: boolean }
   const done = task.status === 'Done'
   const toggle = useTaskMutation(() => apiPatch<TaskDetail>(`/tasks/${task.id}`, { status: done ? 'Todo' : 'Done' }, task.version))
   return (
-    <li className="flex items-center gap-2.5 rounded-[7px] px-1 py-1.5 hover:bg-muted/60">
+    <li className="flex min-h-[46px] items-center gap-3 rounded-[10px] bg-[#f6f8fc] px-3.5 py-2">
       <button type="button" disabled={!canWrite || toggle.isPending} onClick={() => toggle.mutate(undefined)} aria-label={done ? `Riapri ${task.title}` : `Completa ${task.title}`}
         className="text-muted-foreground hover:text-primary disabled:opacity-50">
         {done ? <RiCheckboxCircleFill className="size-5 text-success-foreground" aria-hidden /> : <RiCheckboxBlankCircleLine className="size-5" aria-hidden />}
       </button>
       <Link to={`/attivita/${task.id}`} className={`flex-1 truncate text-[15px] ${done ? 'text-muted-foreground line-through' : 'text-title'}`}>{task.title}</Link>
-      <span className={`text-[12px] ${task.overdue ? 'font-medium text-danger-foreground' : 'text-muted-foreground'}`}>{task.dueDate ? formatDue(task) : ''}</span>
-      <span className="w-28 truncate text-right text-[12px] text-muted-foreground">{task.assignee?.name ?? task.assigneeMicroTeam?.name ?? ''}</span>
+      <span className={`text-[13px] ${task.overdue ? 'font-medium text-[#b12a38]' : 'text-foreground'}`}>{task.dueDate ? formatDue(task) : ''}</span>
+      <span className="w-28 truncate text-right text-[13px] text-foreground">{task.assignee?.name ?? task.assigneeMicroTeam?.name ?? ''}</span>
     </li>
   )
 }
@@ -85,7 +86,7 @@ export function Participants({ detail, canWrite, meId }: { detail: TaskDetail; c
       {people.length === 0 && <span className="text-muted-foreground">Nessuno</span>}
       <ul className="flex flex-wrap gap-1.5">
         {people.map((p) => (
-          <li key={p.staffUserId} className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-0.5 text-[13px] text-title">
+          <li key={p.staffUserId} className="inline-flex items-center gap-1 rounded-full bg-[#f1f5fb] px-2.5 py-0.5 text-[13px] text-title">
             {p.name}
             {canWrite && <button type="button" aria-label={`Togli ${p.name}`} onClick={() => set.mutate(ids.filter((x) => x !== p.staffUserId))}
               className="text-muted-foreground hover:text-danger-foreground"><RiCloseLine className="size-3.5" aria-hidden /></button>}
@@ -114,7 +115,7 @@ export function CustomFields({ detail, canWrite }: { detail: TaskDetail; canWrit
   const fields = detail.fields ?? []
   if (fields.length === 0) return null
   return (
-    <div className="flex flex-col gap-3 border-t pt-4">
+    <div className="flex flex-col gap-3 border-t border-line pt-4">
       {fields.map((f) => (
         <div key={f.fieldId} className="grid gap-1.5">
           <span className="text-muted-foreground">{f.name}</span>

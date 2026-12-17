@@ -12,6 +12,7 @@ import { useElapsed, useTaskTime, useTimeRefresh, useTimer } from './time'
 import {
   type ShiftedTask, type TaskDetail, type TaskLink, formatDay, formatMinutes, parseDuration, statusLabels, todayIso, useTaskMutation, useTasks,
 } from './api'
+import { SectionTitle } from './SectionTitle'
 
 /** The running timer, visible on every page (REQ-PRJ-206): goes to its task, stops it. */
 export function HeaderTimer() {
@@ -25,9 +26,9 @@ export function HeaderTimer() {
     try { await apiPost('/timer/stop'); await refresh(); toast.success('Tempo registrato') } catch (e) { toast.error(errorMessage(e)) } finally { setStopping(false) }
   }
   return (
-    <div role="status" className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2 rounded-full border bg-card py-1.5 pr-1.5 pl-3 shadow-lg">
+    <div role="status" className="fixed bottom-4 left-1/2 z-40 flex -translate-x-1/2 items-center gap-2.5 rounded-full border bg-card py-1.5 pr-1.5 pl-3.5 shadow-[0_8px_24px_rgba(29,45,68,.14)]">
       <RiTimerLine className="size-4 text-primary" aria-hidden />
-      <Link to={`/attivita/${timer.taskId}`} className="max-w-56 truncate text-sm text-title">{timer.taskTitle}</Link>
+      <Link to={`/attivita/${timer.taskId}`} className="max-w-56 truncate text-[14px] font-medium text-title">{timer.taskTitle}</Link>
       <span className="font-mono text-sm tabular-nums text-foreground">{elapsed}</span>
       <Button size="sm" variant="outline" disabled={stopping} onClick={stop} aria-label="Ferma il timer"><RiStopFill aria-hidden /> Ferma</Button>
     </div>
@@ -133,8 +134,8 @@ export function Dependencies({ detail, canWrite }: { detail: TaskDetail; canWrit
   const taken = new Set([t.id, ...waiting.map((w) => w.id)])
   const candidates = t.projectId ? (projectTasks.data?.items ?? []).filter((x) => !taken.has(x.id)) : []
   return (
-    <section className="mt-6">
-      <h2 className="mb-2 text-[15px] font-medium text-title">Dipendenze</h2>
+    <section className="pt-7">
+      <SectionTitle>Dipendenze</SectionTitle>
       <div className="grid gap-4 sm:grid-cols-2">
         <LinkList title="Attende" empty="Non attende altre attività." links={waiting} onRemove={canWrite ? (id) => remove.mutate(id) : undefined} />
         <LinkList title="Blocca" empty="Nessuna attività attende questa." links={blocking} />
@@ -162,7 +163,7 @@ function LinkList({ title, empty, links, onRemove }: { title: string; empty: str
   return (
     <div>
       <h3 className="mb-1 text-[13px] text-muted-foreground">{title}</h3>
-      {links.length === 0 ? <p className="text-sm text-muted-foreground">{empty}</p> : (
+      {links.length === 0 ? <p className="text-[14px] text-foreground">{empty}</p> : (
         <ul className="flex flex-col gap-1">
           {links.map((l) => (
             <li key={l.id} className="group flex items-center gap-2 text-sm">
@@ -207,10 +208,10 @@ export function TaskTimeSection({ taskId, canWrite }: { taskId: number; canWrite
   }
   const d = time.data
   return (
-    <section className="mt-6">
-      <div className="mb-2 flex flex-wrap items-center gap-3">
-        <h2 className="text-[15px] font-medium text-title">Tempo</h2>
-        {d && <span className="text-sm text-muted-foreground">
+    <section className="pt-7">
+      <div className="mb-2.5 flex flex-wrap items-center gap-3">
+        <SectionTitle className="">Tempo</SectionTitle>
+        {d && <span className="text-[14px] text-muted-foreground">
           Tuo {formatMinutes(d.myMinutes)} · Totale {formatMinutes(d.totalMinutes)}{d.estimateMinutes ? ` su ${formatMinutes(d.estimateMinutes)} stimati` : ''}
         </span>}
         <div className="flex-1" />
@@ -226,11 +227,11 @@ export function TaskTimeSection({ taskId, canWrite }: { taskId: number; canWrite
         </div>
       ) : null}
       {d && d.mine.length > 0 && (
-        <ul className="mb-2 flex flex-col">
+        <ul className="mb-2 flex flex-col gap-2">
           {d.mine.map((e) => (
-            <li key={e.id} className="group flex items-center gap-3 rounded-[7px] px-1 py-1 text-sm hover:bg-muted/60">
-              <span className="w-16 shrink-0 text-muted-foreground">{formatDay(e.day)}</span>
-              <span className="w-16 shrink-0 font-medium text-title">{formatMinutes(e.minutes)}</span>
+            <li key={e.id} className="group flex min-h-10 items-center gap-6 rounded-[10px] bg-[#f6f8fc] px-3.5 py-2 text-[14px]">
+              <span className="w-14 shrink-0 text-muted-foreground">{formatDay(e.day)}</span>
+              <span className="w-14 shrink-0 font-medium text-title">{formatMinutes(e.minutes)}</span>
               <span className="flex-1 truncate text-foreground">{e.note ?? (e.source === 'Timer' ? 'Timer' : '')}</span>
               {canWrite && <button type="button" aria-label={`Cancella ${formatMinutes(e.minutes)} del ${formatDay(e.day)}`} disabled={busy}
                 onClick={() => run(() => apiDelete(`/time-entries/${e.id}`, e.version), 'Registrazione cancellata')}

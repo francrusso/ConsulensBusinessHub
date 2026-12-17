@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { FilterTabs, ListMessage, PageHeader } from '@/components/common/PageHeader'
+import { FilterTabs, ListMessage, Page, PageHeader } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { apiGet, errorMessage } from '@/lib/api'
@@ -111,35 +111,35 @@ export function AuditPage() {
   const items = log.data?.pages.flatMap((p) => p.items) ?? []
 
   return (
-    <>
+    <Page>
       <PageHeader title="Registro delle modifiche" />
       <FilterTabs label="Filtra il registro" value={filter} onChange={setFilter} tabs={[
         { id: 'all', label: 'Tutto' }, { id: 'StaffUser', label: 'Personale' }, { id: 'Team', label: 'Team' }, { id: 'MicroTeam', label: 'Micro team' },
         { id: 'CustomerNote', label: 'Note' }, { id: 'CustomerContactLog', label: 'Contatti' }, { id: 'Role', label: 'Permessi' },
-      ]} />
+      ]} className="border-b border-line px-[22px] py-4" />
       {log.isPending ? <ListMessage>Caricamento…</ListMessage>
         : log.isError ? <ListMessage error>{errorMessage(log.error)}</ListMessage>
           : items.length === 0 ? <ListMessage>Nessuna modifica registrata.</ListMessage>
             : (
               <ol>
                 {items.map((e) => (
-                  <li key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-[#edf2f8] px-5 py-3">
-                    <time dateTime={e.at} className="w-full shrink-0 text-[13px] text-muted-foreground sm:w-32">{formatDateTime(e.at)}</time>
-                    <span className="min-w-0 flex-1 text-[15px] text-title">
-                      <span className="font-medium">{e.staffUserId ? names.get(e.staffUserId) ?? 'Persona non più presente' : 'Sistema'}</span>{' '}
+                  <li key={e.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-[22px] py-2.5">
+                    <time dateTime={e.at} className="w-full shrink-0 text-[13px] leading-5 text-muted-foreground sm:w-32">{formatDateTime(e.at)}</time>
+                    <span className="min-w-0 flex-1 text-[14px] leading-5 text-foreground">
+                      <span className="font-medium text-title">{e.staffUserId ? names.get(e.staffUserId) ?? 'Persona non più presente' : 'Sistema'}</span>{' '}
                       {actionLabels[e.action] ?? e.action}
-                      {e.entityType === 'StaffUser' && names.get(e.entityId) && <>: <span className="font-medium">{names.get(e.entityId)}</span></>}
-                      {typeof e.after?.name === 'string' && <>: <span className="font-medium">{e.after.name}</span></>}
+                      {e.entityType === 'StaffUser' && names.get(e.entityId) && <>: <span className="font-medium text-title">{names.get(e.entityId)}</span></>}
+                      {typeof e.after?.name === 'string' && <>: <span className="font-medium text-title">{e.after.name}</span></>}
                       {typeof e.after?.customerId === 'number' && <> · cliente {e.after.customerId}</>}
                     </span>
-                    <Button variant="ghost" size="sm" onClick={() => setOpen(e)}>Dettagli</Button>
+                    <Button variant="ghost" size="sm" onClick={() => setOpen(e)} aria-label={`Dettagli della modifica del ${formatDateTime(e.at)}`}>Dettagli</Button>
                   </li>
                 ))}
               </ol>
             )}
       {log.hasNextPage && (
         <div className="flex justify-center py-4">
-          <Button variant="outline" onClick={() => log.fetchNextPage()} disabled={log.isFetchingNextPage}>Mostra modifiche precedenti</Button>
+          <Button variant="outline" size="sm" onClick={() => log.fetchNextPage()} disabled={log.isFetchingNextPage}>Mostra modifiche precedenti</Button>
         </div>
       )}
       <Dialog open={!!open} onOpenChange={(o) => !o && setOpen(null)}>
@@ -151,6 +151,6 @@ export function AuditPage() {
           {open && <div className="max-h-[60vh] overflow-y-auto"><Changes entry={open} names={names} /></div>}
         </DialogContent>
       </Dialog>
-    </>
+    </Page>
   )
 }

@@ -13,22 +13,22 @@ export function LoginPage() {
   const message = error ? (messages[error] ?? messages.failed) : null
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-6">
-      <section className="w-full max-w-sm rounded-xl border bg-card p-8 shadow-card">
-        <p className="text-xs tracking-[0.2em] text-muted-foreground">CONSULENS</p>
-        <h1 className="mb-6 text-2xl font-semibold">Business Hub</h1>
+    <main className="flex min-h-screen items-center justify-center bg-canvas p-6">
+      <section aria-labelledby="login-title" className="w-full max-w-[400px] rounded-2xl border bg-card px-8 pt-9 pb-8">
+        <img src="/business-hub-logo.png" alt="" className="mb-7 h-10 w-auto" />
+        <h1 id="login-title" className="text-[20px] leading-7 font-medium text-title">Accedi al Business Hub</h1>
+        <p className="mt-1 mb-6 text-[14px] leading-5 text-muted-foreground">Usa il tuo account Google Workspace aziendale.</p>
         {message && (
-          <div role="alert" className="mb-5 rounded-md bg-danger p-3 text-sm text-danger-foreground">
+          <div role="alert" className="mb-5 rounded-[10px] border border-[#f5c6cc] bg-[#fff8f8] px-3 py-2.5 text-[14px] text-danger-foreground">
             {message}
           </div>
         )}
         <a
           href={`/api/v1/auth/login?returnUrl=${encodeURIComponent(returnUrl)}`}
-          className="inline-flex h-11 w-full items-center justify-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-[#2058d8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="inline-flex h-[38px] w-full items-center justify-center rounded-[7px] bg-primary px-4 text-sm font-medium text-primary-foreground no-underline hover:bg-[#2058d8] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           Accedi con Google
         </a>
-        <p className="mt-4 text-xs text-muted-foreground">Usa il tuo account Google Workspace aziendale.</p>
       </section>
     </main>
   )

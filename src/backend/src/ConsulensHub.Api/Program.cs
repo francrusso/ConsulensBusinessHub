@@ -77,6 +77,7 @@ api.MapAuditEndpoints();
 api.MapCustomerEndpoints();
 api.MapNoteEndpoints();
 api.MapNotificationEndpoints();
+api.MapPresenceEndpoints();
 api.MapSearchEndpoints();
 api.MapRoleEndpoints();
 api.MapCaseEndpoints();

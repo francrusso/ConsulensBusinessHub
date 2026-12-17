@@ -52,9 +52,11 @@ export function WorkAttachments({ owner, ownerId, canWrite, variant }: { owner: 
   const items = files.data ?? []
   const action = canWrite && <AttachButton onFiles={(l) => void upload(l)} disabled={uploading > 0} />
   return (
-    <section className={variant === 'panel' ? 'border-b px-5 py-4' : 'mt-8'} aria-label="Allegati">
-      <div className="mb-3 flex items-center gap-2">
-        {variant === 'panel' ? <h3 className="text-[15px] font-medium text-title">Allegati</h3> : <h2 className="text-[15px] font-medium text-title">Allegati</h2>}
+    <section className={variant === 'panel' ? 'border-b border-line px-5 py-4 last:border-b-0' : 'pt-7'} aria-label="Allegati">
+      <div className="mb-3 flex min-h-6 items-center gap-2">
+        {variant === 'panel'
+          ? <h3 className="font-sans text-[15px] leading-[22.5px] font-medium text-title">Allegati</h3>
+          : <h2 className="font-sans text-[15px] leading-[22.5px] font-medium text-title">Allegati</h2>}
         <div className="flex-1" />
         {action}
       </div>
@@ -67,7 +69,7 @@ export function WorkAttachments({ owner, ownerId, canWrite, variant }: { owner: 
                   <li key={f.id} className="flex items-center gap-2">
                     {f.scanStatus === 'Clean' ? (
                       <a href={fileUrl(f.id)} download={f.fileName} title={`Scarica ${f.fileName}`}
-                        className="flex min-w-0 flex-1 items-center gap-2 rounded-md border bg-white px-2.5 py-1.5 text-[13px] text-title hover:bg-[#f7fbff]">
+                        className="flex min-w-0 flex-1 items-center gap-2 rounded-[10px] bg-[#f6f8fc] px-3 py-2 text-[13px] text-title hover:bg-accent">
                         {f.isImage
                           ? <img src={fileUrl(f.id, true)} alt="" className="size-8 shrink-0 rounded object-cover" loading="lazy" />
                           : <RiFileLine size={18} className="shrink-0 text-muted-foreground" aria-hidden />}
@@ -75,7 +77,7 @@ export function WorkAttachments({ owner, ownerId, canWrite, variant }: { owner: 
                         <span className="shrink-0 text-muted-foreground">{fileSize(f.sizeBytes)}</span>
                       </a>
                     ) : (
-                      <span className={cn('flex min-w-0 flex-1 items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-[13px]',
+                      <span className={cn('flex min-w-0 flex-1 items-center gap-1.5 rounded-[10px] border px-3 py-2 text-[13px]',
                         'border-[#f3c7c7] bg-[#fdf2f2] text-[#b42318]')}>
                         <RiErrorWarningLine size={16} className="shrink-0" aria-hidden />
                         <span className="min-w-0 flex-1 truncate">{f.fileName}</span>

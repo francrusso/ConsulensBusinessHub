@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import { fileSize, type Attachment } from './api'
 import type { AttachmentDraft } from './attachmentDrafts'
+import { IconButton } from './ui'
 
 const url = (id: string, preview = false) => `/api/v1/support/attachments/${id}${preview ? '?preview=true' : ''}`
 
@@ -39,13 +40,17 @@ export function AttachmentList({ files, alignEnd }: { files: Attachment[]; align
 }
 
 /** "Allega file" button with the hidden file input. */
-export function AttachButton({ onFiles, disabled }: { onFiles: (files: FileList) => void; disabled?: boolean }) {
+export function AttachButton({ onFiles, disabled, compact }: { onFiles: (files: FileList) => void; disabled?: boolean; compact?: boolean }) {
   const input = useRef<HTMLInputElement>(null)
   return (
     <>
-      <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => input.current?.click()}>
-        <RiAttachment2 aria-hidden /> Allega file
-      </Button>
+      {compact ? (
+        <IconButton label="Allega file" outline={false} disabled={disabled} onClick={() => input.current?.click()}><RiAttachment2 aria-hidden /></IconButton>
+      ) : (
+        <Button type="button" variant="outline" size="sm" disabled={disabled} onClick={() => input.current?.click()}>
+          <RiAttachment2 aria-hidden /> Allega file
+        </Button>
+      )}
       <input ref={input} type="file" multiple hidden onChange={(e) => { if (e.target.files?.length) onFiles(e.target.files); e.target.value = '' }} />
     </>
   )

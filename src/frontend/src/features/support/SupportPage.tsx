@@ -1,21 +1,30 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import {
-  RiArrowLeftLine, RiCheckLine, RiCloseLine, RiLink, RiErrorWarningLine, RiFileTextLine, RiNotification3Line, RiSendPlane2Line, RiSettings3Line, RiTimerLine,
-  RiUserReceived2Line, RiMailAddLine, RiMailCheckLine, RiMailLine, RiTaskLine, RiAddLine,
+  RiAddLine, RiArrowLeftLine, RiArrowRightSLine, RiChat3Line, RiCheckLine, RiCloseLine, RiErrorWarningLine, RiFileTextLine, RiFilter3Line, RiLayoutRightLine,
+  RiLink, RiMailAddLine, RiMailCheckLine, RiMailLine, RiNotification3Line, RiPriceTag3Line, RiSendPlaneLine, RiSettings3Line, RiTaskLine,
+  RiTeamLine, RiTimerLine, RiUserAddLine, RiUserLine,
 } from '@remixicon/react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
-import { FilterTabs, ListMessage, PageHeader, StatusChip } from '@/components/common/PageHeader'
+import { MobileMenuButton } from '@/app/AppShell'
+import { useOpenMobileMenu } from '@/app/MobileMenu'
+import { ListMessage, Pill, SearchBox, Tag, type TabDot } from '@/components/common/PageHeader'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
+import {
+  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem,
+  DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { FormError } from '@/features/admin/FormError'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { formatDateTime, useStaff } from '@/features/admin/api'
 import { useCan, useCurrentUser } from '@/features/auth/useCurrentUser'
+import { Avatar } from '@/features/customers/Avatar'
+import { formatDate, useCustomerHeader } from '@/features/customers/api'
 import { NewTaskDialog } from '@/features/tasks/NewTaskDialog'
 import { formatDue, statusLabels as taskStatusLabels, useTasks } from '@/features/tasks/api'
 import { MentionPicker } from '@/features/customers/Timeline'
@@ -23,51 +32,101 @@ import { ApiError, apiDelete, apiGet, apiPatch, apiPost, apiUpload, errorMessage
 import { cn } from '@/lib/utils'
 import {
   channelLabels, slaKindLabels, statusLabels, supportKeys, unfilledVariables, useCannedResponses, useCategories, useConversation,
-  useConversations, useMailboxes, useMessages, variableLabels, waited, workingTime,
-  type Attachment, type ConversationSummary as Summary, type EmailDelivery, type ConversationDetail, type ConversationSummary, type LinkOption, type RenderedCannedResponse, type Sla, type Status, type SupportMessage, type View,
+  tagTone, useConversations, useMailboxes, useMessages, useTags, variableLabels, waited, workingTime,
+  type Attachment, type Channel, type ConversationSummary as Summary, type EmailDelivery, type ConversationDetail, type ConversationSummary, type LinkOption,
+  type RenderedCannedResponse, type Sla, type Status, type SupportMessage, type View,
 } from './api'
 import { AttachButton, AttachmentList, DraftChips } from './Attachments'
 import { useAttachmentDrafts } from './attachmentDrafts'
+import { DetailsSection, IconButton, InfoRows } from './ui'
 import { useSupportRealtime } from './useSupportRealtime'
 
-const statusTone: Record<Status, 'neutral' | 'success' | 'danger' | 'primary'> = {
-  New: 'danger', Assigned: 'primary', WaitingOnCustomer: 'neutral', Resolved: 'success', Closed: 'neutral',
+const statusDot: Record<Status, TabDot> = { New: 'gray', Assigned: 'blue', WaitingOnCustomer: 'yellow', Resolved: 'green', Closed: 'gray' }
+const dotColor: Record<TabDot, string> = {
+  green: 'bg-[#1f9d6b]', red: 'bg-[#d93c4a]', yellow: 'bg-[#f0a020]', blue: 'bg-primary', gray: 'bg-[#8496ab]', violet: 'bg-[#8b5cf6]', orange: 'bg-[#f97316]',
 }
 
-const slaTone: Record<Sla['state'], string> = {
-  Ok: 'text-muted-foreground', Warning: 'text-[#c2410c]', Breached: 'rounded bg-[#fde8e8] px-1.5 font-medium text-[#b42318]',
+const slaText: Record<Sla['state'], string> = { Ok: 'text-[#1f9d6b]', Warning: 'text-[#c2410c]', Breached: 'text-[#d93c4a]' }
+const slaChip: Record<Sla['state'], string> = {
+  Ok: 'border-[#bde5d2] bg-[#eaf7f1] text-[#16794f]', Warning: 'border-[#f5d9a8] bg-[#fff4e5] text-[#9a3412]', Breached: 'border-[#f5c6cc] bg-[#fdf2f2] text-[#b42318]',
 }
+const slaBar: Record<Sla['state'], string> = { Ok: 'bg-[#1f9d6b]', Warning: 'bg-[#f0a020]', Breached: 'bg-[#d93c4a]' }
 
 const slaTitle = (sla: Sla) =>
   `Obiettivo ${slaKindLabels[sla.kind]}: ${workingTime(sla.targetMinutes)} lavorativi · trascorsi ${workingTime(sla.elapsedMinutes)}` +
   (sla.state === 'Breached' ? ' (superato)' : '')
 
-/** Time the customer has waited, coloured against the target (D-036): grey, orange from 75%, red when passed. */
-function SlaBadge({ sla, long }: { sla: Sla; long?: boolean }) {
+/** Time the customer has waited, coloured against the target (D-036): green, orange from 75%, red when passed. */
+function SlaBadge({ sla, chip }: { sla: Sla; chip?: boolean }) {
   return (
-    <span className={cn('inline-flex shrink-0 items-center gap-1 text-[12px]', slaTone[sla.state])} title={slaTitle(sla)}>
-      {long && <RiTimerLine size={14} aria-hidden />}
-      {long ? slaTitle(sla) : workingTime(sla.elapsedMinutes)}
-      {!long && <span className="sr-only"> — {slaTitle(sla)}</span>}
+    <span title={slaTitle(sla)}
+      className={cn('inline-flex shrink-0 items-center gap-1 font-medium whitespace-nowrap [&_svg]:size-3',
+        chip ? `rounded-[6px] border px-2 py-0.5 text-[12px] leading-[18px] ${slaChip[sla.state]}` : `text-[11px] leading-4 ${slaText[sla.state]}`)}>
+      <RiTimerLine aria-hidden />
+      {workingTime(sla.elapsedMinutes)}
+      <span className="sr-only"> — {slaTitle(sla)}</span>
     </span>
   )
 }
 
+/** Round avatar with the channel in a small badge (Figma "Avatar" + "Canale"). */
+function ChannelAvatar({ name, channel, size = 44 }: { name: string; channel: Channel; size?: number }) {
+  const Icon = channel === 'Email' ? RiMailLine : RiChat3Line
+  return (
+    <span className="relative shrink-0" style={{ width: size, height: size }}>
+      <Avatar name={name} size={size} />
+      <span aria-hidden className={cn('absolute right-[-3px] bottom-[-3px] flex size-[18px] items-center justify-center rounded-full border-2 border-white text-white',
+        channel === 'Email' ? 'bg-[#627793]' : 'bg-primary')}>
+        <Icon className="size-2.5" />
+      </span>
+    </span>
+  )
+}
+
+/** "10:44" today, "ieri", otherwise "12/12". */
+function shortWhen(iso: string) {
+  const d = new Date(iso)
+  const today = new Date()
+  const yesterday = new Date(today); yesterday.setDate(today.getDate() - 1)
+  if (d.toDateString() === today.toDateString()) return d.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
+  if (d.toDateString() === yesterday.toDateString()) return 'ieri'
+  return d.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' })
+}
+
+const timeOf = (iso: string) => new Date(iso).toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
+const dayOf = (iso: string) => {
+  const s = new Date(iso).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
 function ConversationRow({ c, active }: { c: ConversationSummary; active: boolean }) {
+  const fresh = c.status === 'New'
   return (
     <li>
       <Link to={`/assistenza/${c.id}`} aria-current={active ? 'page' : undefined}
-        className={cn('block border-b border-[#edf2f8] px-4 py-3 hover:bg-[#f7fbff]', active && 'bg-[#eaf3ff] hover:bg-[#eaf3ff]')}>
-        <div className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate text-[15px] font-medium text-title">{c.requesterName}</span>
-          {c.sla ? <SlaBadge sla={c.sla} />
-            : c.waitingSince && <span className="shrink-0 text-[12px] text-muted-foreground" title="Il cliente attende da">{waited(c.waitingSince)}</span>}
-        </div>
-        <p className="mt-0.5 line-clamp-2 text-[14px] text-foreground">{c.lastMessagePreview ?? c.subject ?? '—'}</p>
-        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[12px] text-muted-foreground">
-          <span>#{c.id}</span><span>·</span><span>{channelLabels[c.channel]}</span>
-          {c.assigneeName && <><span>·</span><span>{c.assigneeName}</span></>}
-          <StatusChip tone={statusTone[c.status]}>{statusLabels[c.status]}</StatusChip>
+        className={cn('flex gap-3 border-b border-line px-4 py-3.5 no-underline hover:bg-[#f7faff]', active && 'bg-[#eef3fb] hover:bg-[#eef3fb]')}>
+        <ChannelAvatar name={c.requesterName} channel={c.channel} />
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex items-center gap-1.5">
+            <span className="min-w-0 flex-1 truncate text-[15px] leading-[22px] font-medium text-title">{c.requesterName}</span>
+            <span className="shrink-0 text-[12px] leading-[18px] text-subtle" title={formatDateTime(c.lastActivityAt)}>{shortWhen(c.lastActivityAt)}</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className={cn('min-w-0 flex-1 truncate text-[12px] leading-[18px]', c.assigneeName ? 'text-muted-foreground' : 'text-subtle')}>
+              {c.assigneeName ?? 'Non assegnata'}
+            </span>
+            {c.sla ? <SlaBadge sla={c.sla} />
+              : c.waitingSince && <span className="shrink-0 text-[11px] text-muted-foreground" title="Il cliente attende da">{waited(c.waitingSince)}</span>}
+          </div>
+          <p className={cn('truncate text-[13px] leading-5', fresh ? 'font-medium text-title' : 'text-muted-foreground')}>
+            {c.lastMessagePreview ?? c.subject ?? '—'}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {c.customerId && <Tag tone="success">Cliente</Tag>}
+            {c.categoryName && <Tag tone={tagTone(c.categoryName)}>{c.categoryName}</Tag>}
+            {(c.status === 'WaitingOnCustomer' || c.status === 'Resolved' || c.status === 'Closed') && <Tag>{statusLabels[c.status]}</Tag>}
+            <span className="sr-only">#{c.id} · {channelLabels[c.channel]} · {statusLabels[c.status]}</span>
+          </div>
         </div>
       </Link>
     </li>
@@ -76,24 +135,35 @@ function ConversationRow({ c, active }: { c: ConversationSummary; active: boolea
 
 const uploadAttachment = (file: File) => apiUpload<Attachment>('/support/attachments', file)
 
-function MessageBubble({ m, names }: { m: SupportMessage; names: Map<string, string> }) {
+function MessageBubble({ m, names, customerName }: { m: SupportMessage; names: Map<string, string>; customerName: string }) {
   if (m.kind === 'System')
-    return <li className="mx-auto max-w-[80%] rounded-md bg-[#f4f7fb] px-3 py-2 text-center text-[13px] text-muted-foreground">{m.body}</li>
+    return (
+      <li className="flex justify-center">
+        <span className="max-w-[80%] rounded-[10px] bg-canvas px-3 py-1.5 text-center text-[12px] leading-[18px] text-muted-foreground">{m.body}</span>
+      </li>
+    )
   const note = m.kind === 'InternalNote'
   const fromCustomer = m.kind === 'Customer'
+  const author = fromCustomer ? customerName : m.authorName ?? 'Personale'
   return (
-    <li className={cn('flex max-w-[85%] flex-col gap-1', fromCustomer ? 'self-start' : 'self-end items-end')}>
-      <span className="text-[12px] text-muted-foreground">
-        {fromCustomer ? 'Cliente' : m.authorName ?? 'Personale'}{note && ' · nota interna, il cliente non la vede'} · {formatDateTime(m.createdAt)}
-      </span>
-      <div className={cn('rounded-lg px-3.5 py-2.5 text-[15px] whitespace-pre-wrap break-words', !m.body && 'hidden',
-        fromCustomer && 'bg-[#f4f7fb] text-title', m.kind === 'Agent' && 'bg-primary text-primary-foreground',
-        note && 'border border-[#f5d48a] bg-[#fff8e6] text-title')}>
-        {m.body}
+    <li className={cn('flex w-full gap-2', fromCustomer ? 'justify-start' : 'justify-end')}>
+      {fromCustomer && <Avatar name={customerName} size={26} />}
+      <div className={cn('flex max-w-[min(85%,440px)] flex-col gap-1', fromCustomer ? 'items-start' : 'items-end')}>
+        <span className="sr-only">{fromCustomer ? 'Cliente' : author}{note && ', nota interna'}:</span>
+        <div className={cn('flex flex-col gap-1.5 rounded-[14px] px-3.5 py-2.5 text-[14px] leading-[22px] break-words whitespace-pre-wrap text-title',
+          fromCustomer && 'bg-canvas', m.kind === 'Agent' && 'bg-[#e4edff]', note && 'border border-[#f5d9a8] bg-[#fff7e6]', !m.body && !note && 'hidden')}>
+          {note && <span className="text-[11px] leading-4 font-medium text-[#9a3412]">Nota interna · il cliente non la vede</span>}
+          {m.body}
+        </div>
+        <AttachmentList files={m.attachments ?? []} alignEnd={!fromCustomer} />
+        {m.mentions.length > 0 && <span className="text-[12px] text-secondary">{m.mentions.map((id) => `@${names.get(id) ?? '…'}`).join(' ')}</span>}
+        <span className="flex flex-wrap items-center gap-1 text-[11px] leading-4 text-subtle">
+          {m.kind === 'Agent' && <RiCheckLine className="size-3" aria-hidden />}
+          <time dateTime={m.createdAt} title={formatDateTime(m.createdAt)}>{timeOf(m.createdAt)}</time>
+          {!fromCustomer && <span>· {author}</span>}
+          {m.email && <EmailState email={m.email} />}
+        </span>
       </div>
-      <AttachmentList files={m.attachments ?? []} alignEnd={!fromCustomer} />
-      {m.email && <EmailState email={m.email} />}
-      {m.mentions.length > 0 && <span className="text-[12px] text-[#4b72ab]">{m.mentions.map((id) => `@${names.get(id) ?? '…'}`).join(' ')}</span>}
     </li>
   )
 }
@@ -101,15 +171,15 @@ function MessageBubble({ m, names }: { m: SupportMessage; names: Map<string, str
 /** What happened to the email of a staff reply (API_SPECIFICATION §6, D-093). */
 function EmailState({ email }: { email: EmailDelivery }) {
   const text = {
-    Pending: email.reason === 'UnreadChat' ? 'Arriva anche via email se il cliente non la legge in chat entro 2 minuti' : `Email in invio a ${email.toAddress}`,
-    Sent: `Inviata via email a ${email.toAddress}${email.sentAt ? ` · ${formatDateTime(email.sentAt)}` : ''}`,
-    Failed: `Email non inviata${email.error ? `: ${email.error}` : ''}`,
-    Cancelled: email.reason === 'UnreadChat' ? 'Letta in chat: email non necessaria' : 'Email annullata',
+    Pending: email.reason === 'UnreadChat' ? 'arriva anche via email se non letta entro 2 min' : `email in invio a ${email.toAddress}`,
+    Sent: `inviata via email a ${email.toAddress}${email.sentAt ? ` · ${formatDateTime(email.sentAt)}` : ''}`,
+    Failed: `email non inviata${email.error ? `: ${email.error}` : ''}`,
+    Cancelled: email.reason === 'UnreadChat' ? 'letta in chat: email non necessaria' : 'email annullata',
   }[email.status]
-  const Icon = email.status === 'Failed' ? RiErrorWarningLine : email.status === 'Sent' ? RiMailCheckLine : RiMailLine
+  const Icon = email.status === 'Failed' ? RiErrorWarningLine : email.status === 'Sent' ? RiMailCheckLine : null
   return (
-    <span className={cn('inline-flex items-center gap-1 text-[12px]', email.status === 'Failed' ? 'text-danger-foreground' : 'text-muted-foreground')}>
-      <Icon size={14} aria-hidden /> {text}
+    <span className={cn('inline-flex items-center gap-1', email.status === 'Failed' && 'text-danger-foreground')}>
+      · {Icon && <Icon className="size-3" aria-hidden />} {text}
     </span>
   )
 }
@@ -135,14 +205,14 @@ function CannedPicker({ conversationId, onPick, onClose }: {
           <DialogDescription>Le variabili si riempiono con i dati di questa conversazione.</DialogDescription>
         </DialogHeader>
         <input type="search" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cerca per titolo o testo" aria-label="Cerca una risposta predefinita"
-          className="h-9 w-full rounded-md border bg-white px-3 text-[14px] outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+          className="h-9 w-full rounded-[10px] bg-[#f2f5fa] px-3 text-[14px] outline-none focus-visible:ring-2 focus-visible:ring-ring/40" />
         <ul className="-mx-2 max-h-[50vh] overflow-y-auto">
           {list.isPending ? <ListMessage>Caricamento…</ListMessage>
             : items.length === 0 ? <ListMessage>{text ? 'Nessuna risposta corrisponde alla ricerca.' : <>Nessuna risposta predefinita: si creano in <Link className="text-primary hover:underline" to="/amministrazione/assistenza">Configurazione assistenza</Link>.</>}</ListMessage>
               : items.map((r) => (
                 <li key={r.id}>
                   <button type="button" disabled={render.isPending} onClick={() => render.mutate(r.id)}
-                    className="block w-full rounded-md px-2 py-2 text-left hover:bg-[#f0f7ff] disabled:opacity-60">
+                    className="block w-full rounded-[10px] px-2 py-2 text-left hover:bg-[#f0f7ff] disabled:opacity-60">
                     <span className="block text-[15px] font-medium text-title">{r.title}</span>
                     <span className="line-clamp-2 text-[13px] text-muted-foreground">{r.body}</span>
                   </button>
@@ -174,7 +244,8 @@ function Composer({ conversationId, closed, onTyping }: { conversationId: number
     },
     onError: (e) => toast.error(errorMessage(e)),
   })
-  if (closed) return <p className="border-t px-5 py-4 text-[14px] text-muted-foreground">Conversazione chiusa: se il cliente scrive di nuovo si apre un nuovo ticket collegato.</p>
+  if (closed)
+    return <p className="border-t border-line px-[18px] py-4 text-[14px] text-muted-foreground">Conversazione chiusa: se il cliente scrive di nuovo si apre un nuovo ticket collegato.</p>
   const note = mode === 'note'
   const unfilled = note ? [] : unfilledVariables(text)
   // D-102: with variables still unfilled the operator is warned and confirms before the customer receives the text.
@@ -190,32 +261,39 @@ function Composer({ conversationId, closed, onTyping }: { conversationId: number
     if (!note) onTyping()
   }
   return (
-    <form className={cn('grid gap-2 border-t px-5 py-4', note && 'bg-[#fffcf2]')}
-      onSubmit={(e) => { e.preventDefault(); submit() }}>
-      <FilterTabs label="Tipo di messaggio" value={mode} onChange={setMode}
-        tabs={[{ id: 'reply', label: 'Rispondi al cliente' }, { id: 'note', label: 'Nota interna' }]} />
-      <textarea value={text} rows={3} maxLength={20000} aria-label={note ? 'Nota interna' : 'Risposta al cliente'}
-        placeholder={note ? 'Nota interna: il cliente non la vede mai' : 'Scrivi la risposta… (Ctrl+Invio per inviare)'}
-        className="w-full resize-y rounded-md border bg-white px-3 py-2 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        onChange={(e) => { setText(e.target.value); if (!note) onTyping() }}
-        onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit() } }} />
-      {unfilled.length > 0 && (
-        <p role="status" className="flex items-center gap-1.5 text-[13px] text-[#c2410c]">
-          <RiErrorWarningLine size={15} aria-hidden />
-          Nel testo restano {unfilled.map((v) => `{${v}}`).join(', ')}: il dato non è disponibile, scrivilo tu prima di inviare.
-        </p>
-      )}
-      <DraftChips drafts={files.drafts} onRemove={files.remove} />
-      {files.problems && <p role="status" className="text-[13px] text-[#b42318]">Togli i file segnati in rosso per poter inviare.</p>}
-      <div className="flex flex-wrap items-center gap-2">
-        <AttachButton onFiles={files.add} />
-        <Button type="button" variant="outline" size="sm" onClick={() => setPicking(true)}>
-          <RiFileTextLine aria-hidden /> Risposte predefinite
-        </Button>
-        {note && <MentionPicker selected={mentions} onChange={setMentions} />}
-        <Button type="submit" className="ml-auto" disabled={!canSend || send.isPending}>
-          <RiSendPlane2Line aria-hidden /> {note ? 'Aggiungi nota' : 'Invia'}
-        </Button>
+    <form className="px-[18px] py-3.5" onSubmit={(e) => { e.preventDefault(); submit() }}>
+      <div className={cn('flex flex-col gap-2.5 rounded-[14px] border px-3.5 py-3', note && 'border-[#f5d9a8] bg-[#fffcf2]')}>
+        <div role="tablist" aria-label="Tipo di messaggio" className="flex flex-wrap gap-1.5">
+          <Pill role="tab" selected={!note} onClick={() => setMode('reply')}>Rispondi al cliente</Pill>
+          <Pill role="tab" selected={note} onClick={() => setMode('note')}>Nota interna</Pill>
+        </div>
+        <textarea value={text} rows={2} maxLength={20000} aria-label={note ? 'Nota interna' : 'Risposta al cliente'}
+          placeholder={note ? 'Nota interna: il cliente non la vede mai' : 'Scrivi un messaggio, usa "/" per le risposte predefinite'}
+          className="max-h-60 min-h-11 w-full resize-y bg-transparent text-[14px] leading-[22px] text-title outline-none placeholder:text-subtle"
+          onChange={(e) => {
+            // "/" at the start of an empty message opens the canned responses (Figma).
+            if (e.target.value === '/' && !text) { setPicking(true); return }
+            setText(e.target.value); if (!note) onTyping()
+          }}
+          onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit() } }} />
+        {unfilled.length > 0 && (
+          <p role="status" className="flex items-center gap-1.5 text-[13px] text-[#c2410c]">
+            <RiErrorWarningLine size={15} aria-hidden />
+            Nel testo restano {unfilled.map((v) => `{${v}}`).join(', ')}: il dato non è disponibile, scrivilo tu prima di inviare.
+          </p>
+        )}
+        <DraftChips drafts={files.drafts} onRemove={files.remove} />
+        {files.problems && <p role="status" className="text-[13px] text-[#b42318]">Togli i file segnati in rosso per poter inviare.</p>}
+        <div className="flex flex-wrap items-center gap-1.5">
+          <AttachButton compact onFiles={files.add} />
+          <IconButton label="Risposte predefinite" outline={false} onClick={() => setPicking(true)}><RiFileTextLine aria-hidden /></IconButton>
+          {note && <MentionPicker selected={mentions} onChange={setMentions} />}
+          <div className="flex-1" />
+          <button type="submit" disabled={!canSend || send.isPending} aria-label={note ? 'Aggiungi nota' : 'Invia'} title={note ? 'Aggiungi nota (Ctrl+Invio)' : 'Invia (Ctrl+Invio)'}
+            className="flex size-10 items-center justify-center rounded-[10px] bg-primary text-white hover:bg-[#1d5cf0] disabled:opacity-50">
+            <RiSendPlaneLine className="size-4" aria-hidden />
+          </button>
+        </div>
       </div>
       {picking && <CannedPicker conversationId={conversationId} onPick={insert} onClose={() => setPicking(false)} />}
       <ConfirmDialog open={confirmUnfilled} onOpenChange={setConfirmUnfilled} title="Inviare con dati mancanti?"
@@ -226,10 +304,12 @@ function Composer({ conversationId, closed, onTyping }: { conversationId: number
   )
 }
 
-function ConversationPanel({ id, typingName, onTyping }: { id: number; typingName?: string; onTyping: () => void }) {
+/** The open conversation: the chat card and, when shown, the details card on its right (Figma "chat aperta" / "dettagli chiusi"). */
+function ConversationPanel({ id, typingName, onTyping, detailsOpen, onDetails }: {
+  id: number; typingName?: string; onTyping: () => void; detailsOpen: boolean; onDetails: (open: boolean) => void
+}) {
   const detail = useConversation(id)
   const messages = useMessages(id)
-  const categories = useCategories()
   const staff = useStaff().data ?? []
   const me = useCurrentUser().data
   const queryClient = useQueryClient()
@@ -256,142 +336,307 @@ function ConversationPanel({ id, typingName, onTyping }: { id: number; typingNam
 
   useEffect(() => { bottom.current?.scrollIntoView({ block: 'end' }) }, [messages.data])
 
-  if (detail.isPending) return <ListMessage>Caricamento…</ListMessage>
-  if (detail.isError) return <ListMessage error>{errorMessage(detail.error)}</ListMessage>
+  const card = 'flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card'
+  if (detail.isPending) return <section className={card}><ListMessage>Caricamento…</ListMessage></section>
+  if (detail.isError) return <section className={card}><ListMessage error>{errorMessage(detail.error)}</ListMessage></section>
   const c = detail.data.conversation
   const closed = c.status === 'Closed'
   const mine = c.assigneeStaffUserId === me?.id
+  const items = messages.data?.items ?? []
 
   return (
-    <section aria-label={`Conversazione #${c.id}`} className="flex min-h-0 flex-1 flex-col">
-      <header className="grid gap-2 border-b px-5 py-3">
-        <div className="flex flex-wrap items-center gap-2">
+    <>
+      <section aria-label={`Conversazione #${c.id}`} className={card}>
+        <header className="flex flex-wrap items-center gap-3 border-b border-line px-[18px] py-3.5">
           <Link to="/assistenza" className="text-muted-foreground lg:hidden" aria-label="Torna alla coda"><RiArrowLeftLine /></Link>
-          <h2 className="text-[18px] font-medium text-title">{c.requesterName}</h2>
-          <StatusChip tone={statusTone[c.status]}>{statusLabels[c.status]}</StatusChip>
-          <span className="text-[13px] text-muted-foreground">
-            #{c.id} · {channelLabels[c.channel]}{c.requesterEmail && ` · ${c.requesterEmail}`}{detail.data.mailboxAddress && ` · casella ${detail.data.mailboxAddress}`}
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-[13px]">
-          {c.customerId
-            ? <Link to={`/clienti/${c.customerId}`} className="text-primary hover:underline">Apri la scheda cliente</Link>
-            : <span className="text-muted-foreground">Non collegato a un cliente</span>}
-          {c.customerId && !c.identityVerified && (
-            <span className="inline-flex items-center gap-1 text-[#c2410c]"><RiErrorWarningLine size={15} aria-hidden /> identità non verificata (abbinata per email)</span>
-          )}
-          {c.sla && <SlaBadge sla={c.sla} long />}
-          {c.rating && <span className="text-muted-foreground">Voto del cliente: {c.rating}/5{detail.data.ratingComment && ` — “${detail.data.ratingComment}”`}</span>}
-        </div>
-        <LinksRow detail={detail.data} canLink={!!me && (me.isSuperAdmin || me.permissions.includes('customers.taxProfile'))} onChanged={refresh} />
-        <TicketTasksRow conversationId={c.id} subject={c.subject} closed={closed} />
-        {!closed && (
-          <div className="flex flex-wrap items-center gap-2">
-            {!mine && (
-              <Button size="sm" variant="outline" disabled={take.isPending} onClick={() => take.mutate(false)}>
-                <RiUserReceived2Line aria-hidden /> Prendi in carico
-              </Button>
-            )}
-            {c.status === 'Resolved'
-              ? <Button size="sm" variant="outline" disabled={update.isPending} onClick={() => update.mutate({ status: 'open' })}>Riapri</Button>
-              : <Button size="sm" variant="outline" disabled={update.isPending} onClick={() => update.mutate({ status: 'resolved' })}><RiCheckLine aria-hidden /> Segna come risolta</Button>}
-            <Select value={c.categoryId ?? 'none'} onValueChange={(v) => update.mutate({ classification: { categoryId: v === 'none' ? null : v, subject: c.subject } })}>
-              <SelectTrigger size="sm" className="w-56" aria-label="Categoria"><SelectValue placeholder="Categoria" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">Senza categoria</SelectItem>
-                {(categories.data ?? []).filter((x) => x.isActive).map((x) => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <Select value={c.assigneeStaffUserId ?? 'none'}
-              onValueChange={(v) => update.mutate({ assignee: { staffUserId: v === 'none' ? null : v, microTeamId: c.assigneeMicroTeamId } })}>
-              <SelectTrigger size="sm" className="w-48" aria-label="Assegnata a"><SelectValue placeholder="Assegna" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">Nessuno (in coda)</SelectItem>
-                {staff.filter((s) => s.isActive).map((s) => <SelectItem key={s.id} value={s.id}>{s.displayName}</SelectItem>)}
-              </SelectContent>
-            </Select>
+          <ChannelAvatar name={c.requesterName} channel={c.channel} />
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <h2 className="truncate text-[18px] leading-[26px] font-medium text-title">{c.requesterName}</h2>
+            <div className="flex flex-wrap items-center gap-1.5 text-[13px] leading-5 text-muted-foreground">
+              <RiTeamLine className="size-3.5" aria-hidden />
+              <span>{c.assigneeName ?? 'Non assegnata'}</span>
+              {c.sla && <SlaBadge sla={c.sla} chip />}
+            </div>
           </div>
-        )}
-      </header>
-      <ol className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
-        {messages.isPending && <ListMessage>Caricamento…</ListMessage>}
-        {messages.data?.items.map((m) => <MessageBubble key={m.id} m={m} names={names} />)}
-        {typingName && <li className="self-end text-[13px] text-muted-foreground">{typingName} sta rispondendo…</li>}
-        <li ref={bottom} aria-hidden />
-      </ol>
-      <Composer conversationId={c.id} closed={closed} onTyping={onTyping} />
-    </section>
-  )
-}
-
-/**
- * Tasks opened from this ticket (REQ-SUP-006, D-034): only when there is work with a deadline. The task inherits the ticket's
- * customer; the row lists the open and done ones so the operator sees what is already planned.
- */
-function TicketTasksRow({ conversationId, subject, closed }: { conversationId: number; subject: string | null; closed: boolean }) {
-  const canRead = useCan('tasks.read')
-  const canWrite = useCan('tasks.write')
-  const [open, setOpen] = useState(false)
-  const tasks = useTasks({ assignee: 'anyone', status: 'all', conversationId })
-  if (!canRead) return null
-  const items = tasks.data?.items ?? []
-  if (items.length === 0 && (!canWrite || closed)) return null
-  return (
-    <div className="flex flex-wrap items-center gap-2 text-[13px]">
-      <span className="text-muted-foreground">Attività:</span>
-      {tasks.isPending && <span className="text-muted-foreground">…</span>}
-      {!tasks.isPending && items.length === 0 && <span className="text-muted-foreground">nessuna</span>}
-      {items.map((t) => (
-        <Link key={t.id} to={`/attivita/${t.id}`} title={`${taskStatusLabels[t.status]}${t.dueDate ? ` · ${formatDue(t)}` : ''}`}
-          className={cn('inline-flex items-center gap-1 rounded-full border py-0.5 px-2.5 hover:bg-muted',
-            t.status === 'Done' ? 'text-muted-foreground line-through' : t.overdue ? 'border-[#f3b4b4] text-[#b42318]' : 'text-title')}>
-          <RiTaskLine size={14} aria-hidden /> {t.title}
-        </Link>
-      ))}
-      {canWrite && !closed && (
-        <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setOpen(true)}><RiAddLine aria-hidden /> Crea attività</Button>
+          <div className="flex items-center gap-2">
+            <StatusMenu status={c.status} disabled={closed || update.isPending} onChange={(s) => update.mutate({ status: s })} />
+            {!closed && c.status !== 'Resolved' && (
+              <IconButton size={36} label="Segna come risolta" disabled={update.isPending} onClick={() => update.mutate({ status: 'resolved' })}>
+                <RiCheckLine aria-hidden />
+              </IconButton>
+            )}
+            {!closed && (
+              <AssignMenu conversation={c} mine={mine} pending={take.isPending || update.isPending} onTake={() => take.mutate(false)}
+                onAssign={(staffUserId) => update.mutate({ assignee: { staffUserId, microTeamId: c.assigneeMicroTeamId } })} />
+            )}
+            <IconButton size={36} label={detailsOpen ? 'Nascondi i dettagli cliente' : 'Mostra i dettagli cliente'} active={detailsOpen}
+              aria-pressed={detailsOpen} onClick={() => onDetails(!detailsOpen)}>
+              <RiLayoutRightLine aria-hidden />
+            </IconButton>
+          </div>
+        </header>
+        <ol className="flex min-h-0 flex-1 flex-col gap-[18px] overflow-y-auto p-5">
+          {messages.isPending && <ListMessage>Caricamento…</ListMessage>}
+          {items.map((m, i) => (
+            <MessageGroup key={m.id} m={m} newDay={i === 0 || dayOf(items[i - 1].createdAt) !== dayOf(m.createdAt)}>
+              <MessageBubble m={m} names={names} customerName={c.requesterName} />
+            </MessageGroup>
+          ))}
+          {typingName && <li className="self-end text-[12px] text-muted-foreground">{typingName} sta rispondendo…</li>}
+          <li ref={bottom} aria-hidden />
+        </ol>
+        <Composer conversationId={c.id} closed={closed} onTyping={onTyping} />
+      </section>
+      {detailsOpen && (
+        <DetailsPanel detail={detail.data} onClose={() => onDetails(false)} onChanged={refresh}
+          onUpdate={(body) => update.mutate(body)} updating={update.isPending}
+          canLink={!!me && (me.isSuperAdmin || me.permissions.includes('customers.taxProfile'))} />
       )}
-      {open && <NewTaskDialog conversationId={conversationId} defaultTitle={subject ?? ''} onClose={() => setOpen(false)} />}
-    </div>
+    </>
+  )
+}
+
+/** A message, preceded by the day when it changes ("Mercoledì 16 dicembre"). */
+function MessageGroup({ m, newDay, children }: { m: SupportMessage; newDay: boolean; children: ReactNode }) {
+  return (
+    <>
+      {newDay && (
+        <li className="flex justify-center" aria-hidden>
+          <span className="rounded-full bg-canvas px-2.5 py-[3px] text-[11px] leading-4 font-medium text-subtle">{dayOf(m.createdAt)}</span>
+        </li>
+      )}
+      {children}
+    </>
+  )
+}
+
+/** Status pill with its menu (Figma "Stato (menu)"): the API can resolve or reopen. */
+function StatusMenu({ status, disabled, onChange }: { status: Status; disabled: boolean; onChange: (s: 'open' | 'resolved') => void }) {
+  const pill = (
+    <span className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-[#c9daf8] bg-[#eef4ff] px-3 text-[13px] leading-5 font-medium text-secondary">
+      <span aria-hidden className={cn('size-2 rounded-full', dotColor[statusDot[status]])} />
+      {statusLabels[status]}
+      {!disabled && <RiArrowRightSLine className="size-4 rotate-90" aria-hidden />}
+    </span>
+  )
+  if (disabled) return <span aria-label={`Stato: ${statusLabels[status]}`}>{pill}</span>
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" aria-label={`Stato: ${statusLabels[status]}. Cambia stato`} className="rounded-[10px] focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none">
+          {pill}
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {status === 'Resolved'
+          ? <DropdownMenuItem onSelect={() => onChange('open')}>Riapri</DropdownMenuItem>
+          : <DropdownMenuItem onSelect={() => onChange('resolved')}><RiCheckLine aria-hidden /> Segna come risolta</DropdownMenuItem>}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** "Trasferisci" (Figma): take it, or hand it to someone else. */
+function AssignMenu({ conversation: c, mine, pending, onTake, onAssign }: {
+  conversation: ConversationSummary; mine: boolean; pending: boolean; onTake: () => void; onAssign: (staffUserId: string | null) => void
+}) {
+  const staff = (useStaff().data ?? []).filter((s) => s.isActive)
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <IconButton size={36} label="Prendi in carico o assegna" disabled={pending}><RiUserAddLine aria-hidden /></IconButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="max-h-80 min-w-56 overflow-y-auto">
+        {!mine && <DropdownMenuItem onSelect={onTake}><RiUserLine aria-hidden /> Prendi in carico</DropdownMenuItem>}
+        {!mine && <DropdownMenuSeparator />}
+        <DropdownMenuLabel>Assegnata a</DropdownMenuLabel>
+        <DropdownMenuRadioGroup value={c.assigneeStaffUserId ?? 'none'} onValueChange={(v) => onAssign(v === 'none' ? null : v)}>
+          <DropdownMenuRadioItem value="none">Nessuno (in coda)</DropdownMenuRadioItem>
+          {staff.map((s) => <DropdownMenuRadioItem key={s.id} value={s.id}>{s.displayName}</DropdownMenuRadioItem>)}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/** Right card: who is writing, the customer's data, links and tasks, category and tags, response time (Figma "Dettagli contatto"). */
+function DetailsPanel({ detail, onClose, onChanged, onUpdate, updating, canLink }: {
+  detail: ConversationDetail; onClose: () => void; onChanged: () => void; onUpdate: (body: object) => void; updating: boolean; canLink: boolean
+}) {
+  const c = detail.conversation
+  const closed = c.status === 'Closed'
+  const ChannelIcon = c.channel === 'Email' ? RiMailLine : RiChat3Line
+  const contactRows: [string, ReactNode, string?][] = []
+  if (c.customerId) contactRows.push(['Codice', c.customerId])
+  if (c.requesterEmail) contactRows.push(['Email', c.requesterEmail])
+  if (detail.mailboxAddress) contactRows.push(['Casella', detail.mailboxAddress])
+  if (c.customerId) contactRows.push(c.identityVerified ? ['Identità', 'Verificata'] : ['Identità', 'Non verificata (abbinata per email)', 'text-[#c2410c]'])
+  if (c.rating) contactRows.push(['Voto', `${c.rating}/5${detail.ratingComment ? ` — “${detail.ratingComment}”` : ''}`])
+  return (
+    <aside aria-label="Dettagli cliente"
+      className="flex min-h-0 w-[300px] shrink-0 flex-col overflow-y-auto rounded-2xl border bg-card max-xl:fixed max-xl:top-3 max-xl:right-3 max-xl:bottom-3 max-xl:z-30 max-xl:shadow-xl">
+      <div className="flex items-center gap-2 pt-3 pr-3 pl-[18px]">
+        <h2 className="flex-1 text-[13px] leading-5 font-medium text-subtle">Dettagli cliente</h2>
+        <IconButton label="Chiudi i dettagli" outline={false} onClick={onClose}><RiCloseLine aria-hidden /></IconButton>
+      </div>
+      <div className="flex flex-col items-center gap-2.5 border-b border-line px-[18px] pt-1 pb-5">
+        <Avatar name={c.requesterName} size={64} />
+        <p className="text-center text-[17px] leading-6 font-medium text-title">{c.requesterName}</p>
+        <p className="flex items-center gap-1.5 text-[13px] leading-5 text-muted-foreground">
+          <ChannelIcon className="size-3.5" aria-hidden /> {channelLabels[c.channel]} · #{c.id}
+        </p>
+        {contactRows.length > 0 && <div className="w-full"><InfoRows rows={contactRows} /></div>}
+        {c.customerId
+          ? <Button variant="outline" size="sm" className="w-full" asChild><Link to={`/clienti/${c.customerId}`}>Apri la scheda cliente</Link></Button>
+          : <p className="text-[12px] text-subtle">Non collegato a un cliente</p>}
+      </div>
+      {c.customerId && <CustomerInfo customerId={c.customerId} />}
+      <DetailsSection icon={<RiLink aria-hidden />} title="Collegamenti">
+        <LinksAndTasks detail={detail} canLink={canLink} onChanged={onChanged} />
+      </DetailsSection>
+      <DetailsSection icon={<RiPriceTag3Line aria-hidden />} title="Categoria e tag">
+        <CategoryAndTags detail={detail} closed={closed} updating={updating} onUpdate={onUpdate} />
+      </DetailsSection>
+      {c.sla && (
+        <DetailsSection icon={<RiTimerLine aria-hidden />} title="Tempo di risposta">
+          <p className="text-[12px] leading-[18px] text-muted-foreground">
+            {slaKindLabels[c.sla.kind].charAt(0).toUpperCase() + slaKindLabels[c.sla.kind].slice(1)}: obiettivo {workingTime(c.sla.targetMinutes)} lavorative ·
+            trascorse {workingTime(c.sla.elapsedMinutes)}{c.sla.state === 'Breached' && ' (superato)'}
+          </p>
+          <div className="h-1.5 overflow-hidden rounded-full bg-[#e8eef7]" role="progressbar" aria-label="Tempo trascorso rispetto all'obiettivo"
+            aria-valuemin={0} aria-valuemax={c.sla.targetMinutes} aria-valuenow={Math.min(c.sla.elapsedMinutes, c.sla.targetMinutes)}>
+            <div className={cn('h-full rounded-full', slaBar[c.sla.state])}
+              style={{ width: `${Math.min(100, (c.sla.elapsedMinutes / Math.max(1, c.sla.targetMinutes)) * 100)}%` }} />
+          </div>
+        </DetailsSection>
+      )}
+    </aside>
+  )
+}
+
+/** Advisor, micro team and customer since: only for who can read customers (the header the customer page uses). */
+function CustomerInfo({ customerId }: { customerId: number }) {
+  const canRead = useCan('customers.read')
+  const header = useCustomerHeader(canRead ? customerId : Number.NaN)
+  if (!canRead || header.isError) return null
+  const h = header.data
+  return (
+    <DetailsSection icon={<RiTeamLine aria-hidden />} title="Informazioni">
+      {!h ? <p className="text-[12px] text-subtle">Caricamento…</p> : (
+        <InfoRows labelWidth="w-[98px]" rows={[
+          ['Commercialista', h.advisor?.name ?? '—'],
+          ['Micro team', h.microTeam?.name ?? '—'],
+          ['Cliente dal', h.acquiredAt ? formatDate(h.acquiredAt) : '—'],
+        ]} />
+      )}
+    </DetailsSection>
   )
 }
 
 /**
- * Links of the conversation (REQ-SUP-008, D-110): today the delegations of the linked customer. Choosing one shows tax data, so it
- * needs the tax-profile permission; the chips (a copy of the label taken when linking) are visible to everyone in support.
+ * Links (REQ-SUP-008, D-110) and tasks (REQ-SUP-006, D-034) of the conversation. Choosing a delegation shows tax data, so it needs
+ * the tax-profile permission; the chips (a copy of the label taken when linking) are visible to everyone in support. A task is only
+ * for work with a deadline and inherits the ticket's customer.
  */
-function LinksRow({ detail, canLink, onChanged }: { detail: ConversationDetail; canLink: boolean; onChanged: () => void }) {
+function LinksAndTasks({ detail, canLink, onChanged }: { detail: ConversationDetail; canLink: boolean; onChanged: () => void }) {
   const c = detail.conversation
-  const [open, setOpen] = useState(false)
+  const closed = c.status === 'Closed'
+  const canReadTasks = useCan('tasks.read')
+  const canWriteTasks = useCan('tasks.write')
+  const tasks = useTasks({ assignee: 'anyone', status: 'all', conversationId: c.id })
+  const [linking, setLinking] = useState(false)
+  const [creatingTask, setCreatingTask] = useState(false)
   const [removing, setRemoving] = useState<{ id: string; label: string } | null>(null)
   const remove = useMutation({
     mutationFn: (linkId: string) => apiDelete(`/support/conversations/${c.id}/links/${linkId}`, c.version),
     onSuccess: () => { toast.success('Collegamento rimosso'); onChanged() },
     onError: (e) => toast.error(errorMessage(e)),
   })
-  const linkable = canLink && !!c.customerId && c.status !== 'Closed'
-  if (detail.links.length === 0 && !linkable) return null
+  const linkable = canLink && !!c.customerId && !closed
+  const taskItems = canReadTasks ? tasks.data?.items ?? [] : []
+  const empty = detail.links.length === 0 && taskItems.length === 0
   return (
-    <div className="flex flex-wrap items-center gap-2 text-[13px]">
-      <span className="text-muted-foreground">Collegamenti:</span>
-      {detail.links.length === 0 && <span className="text-muted-foreground">nessuno</span>}
+    <div className="flex flex-col gap-1.5">
+      {empty && <p className="text-[12px] text-subtle">{canReadTasks && tasks.isPending ? 'Caricamento…' : 'Nessun collegamento.'}</p>}
       {detail.links.map((l) => (
-        <span key={l.id} className="inline-flex items-center gap-1 rounded-full border bg-[#f7fbff] py-0.5 pr-1 pl-2.5 text-title"
+        <span key={l.id} className="flex items-center gap-1 rounded-[8px] bg-canvas py-1.5 pr-1 pl-2.5 text-[12px] leading-[18px] font-medium text-foreground"
           title={`Collegata da ${l.createdBy ?? 'un operatore'} il ${formatDateTime(l.createdAt)}`}>
-          <RiLink size={14} aria-hidden className="text-muted-foreground" /> {l.label}
+          <span className="min-w-0 flex-1 break-words">{l.label}</span>
           <button type="button" aria-label={`Scollega ${l.label}`} onClick={() => setRemoving({ id: l.id, label: l.label })}
-            className="grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-white hover:text-title">
+            className="grid size-5 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-white hover:text-title">
             <RiCloseLine size={14} aria-hidden />
           </button>
         </span>
       ))}
-      {linkable && (
-        <Button size="sm" variant="ghost" className="h-7 px-2" onClick={() => setOpen(true)}><RiLink aria-hidden /> Collega delega</Button>
+      {taskItems.map((t) => (
+        <Link key={t.id} to={`/attivita/${t.id}`} title={`${taskStatusLabels[t.status]}${t.dueDate ? ` · ${formatDue(t)}` : ''}`}
+          className={cn('flex items-center gap-1.5 rounded-[8px] bg-canvas px-2.5 py-1.5 text-[12px] leading-[18px] font-medium no-underline hover:bg-accent',
+            t.status === 'Done' ? 'text-muted-foreground line-through' : t.overdue ? 'text-[#b42318]' : 'text-foreground')}>
+          <RiTaskLine className="size-3.5 shrink-0" aria-hidden /> <span className="min-w-0 truncate">{t.title}</span>
+        </Link>
+      ))}
+      {(linkable || (canReadTasks && canWriteTasks && !closed)) && (
+        <div className="flex flex-wrap gap-1.5">
+          {linkable && <Button size="sm" variant="ghost" onClick={() => setLinking(true)}><RiAddLine aria-hidden /> Collega delega</Button>}
+          {canReadTasks && canWriteTasks && !closed && <Button size="sm" variant="ghost" onClick={() => setCreatingTask(true)}><RiAddLine aria-hidden /> Crea attività</Button>}
+        </div>
       )}
-      {open && <LinkDelegationDialog conversationId={c.id} onClose={() => setOpen(false)} onLinked={onChanged} />}
+      {linking && <LinkDelegationDialog conversationId={c.id} onClose={() => setLinking(false)} onLinked={onChanged} />}
+      {creatingTask && <NewTaskDialog conversationId={c.id} defaultTitle={c.subject ?? ''} onClose={() => setCreatingTask(false)} />}
       <ConfirmDialog open={removing !== null} onOpenChange={(o) => !o && setRemoving(null)} title="Scollegare la delega?"
         description={removing ? `“${removing.label}” non sarà più collegata a questa conversazione. Resta traccia nella cronologia.` : ''}
         confirmLabel="Scollega" onConfirm={() => { if (removing) remove.mutate(removing.id); setRemoving(null) }} />
+    </div>
+  )
+}
+
+/** Category (routing and response time) and tags (to find conversations again) of the conversation. */
+function CategoryAndTags({ detail, closed, updating, onUpdate }: { detail: ConversationDetail; closed: boolean; updating: boolean; onUpdate: (body: object) => void }) {
+  const c = detail.conversation
+  const categories = useCategories()
+  const allTags = useTags()
+  const current = new Set(detail.tags.map((t) => t.id))
+  const choosable = (allTags.data ?? []).filter((t) => t.isActive || current.has(t.id))
+  const setTags = (ids: string[]) => onUpdate({ tagIds: ids })
+  return (
+    <div className="flex flex-col gap-2.5">
+      {closed ? (
+        <p className="text-[12px] text-muted-foreground">Categoria: <span className="text-title">{c.categoryName ?? 'Senza categoria'}</span></p>
+      ) : (
+        <Select value={c.categoryId ?? 'none'} disabled={updating}
+          onValueChange={(v) => onUpdate({ classification: { categoryId: v === 'none' ? null : v, subject: c.subject } })}>
+          <SelectTrigger size="sm" className="w-full" aria-label="Categoria"><SelectValue placeholder="Categoria" /></SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">Senza categoria</SelectItem>
+            {(categories.data ?? []).filter((x) => x.isActive || x.id === c.categoryId).map((x) => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      )}
+      <ul aria-label="Tag" className="flex flex-wrap gap-1.5">
+        {c.customerId && <li><Tag tone="success">Cliente</Tag></li>}
+        {detail.tags.map((t) => <li key={t.id}><Tag tone={tagTone(t.name)}>{t.name}</Tag></li>)}
+        {!closed && choosable.length > 0 && (
+          <li>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button type="button" disabled={updating}
+                  className="inline-flex items-center gap-0.5 rounded-[6px] border bg-white px-2 py-0.5 text-[11px] leading-4 font-medium text-foreground hover:bg-accent">
+                  <RiAddLine className="size-3" aria-hidden /> {detail.tags.length > 0 ? 'Modifica' : 'Aggiungi'}
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="max-h-72 min-w-48 overflow-y-auto">
+                <DropdownMenuLabel>Tag della conversazione</DropdownMenuLabel>
+                {choosable.map((t) => (
+                  <DropdownMenuCheckboxItem key={t.id} checked={current.has(t.id)} disabled={!t.isActive && !current.has(t.id)}
+                    onCheckedChange={(on) => setTags(on ? [...current, t.id] : [...current].filter((x) => x !== t.id))}>
+                    {t.name}
+                  </DropdownMenuCheckboxItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </li>
+        )}
+      </ul>
     </div>
   )
 }
@@ -421,7 +666,7 @@ function LinkDelegationDialog({ conversationId, onClose, onLinked }: { conversat
               : (
                 <ul className="grid gap-2">
                   {options.data.map((o) => (
-                    <li key={o.targetId} className="flex items-center gap-3 rounded-md border px-3 py-2">
+                    <li key={o.targetId} className="flex items-center gap-3 rounded-[10px] border px-3 py-2">
                       <span className="min-w-0 flex-1 text-[14px] text-title">{o.label}
                         {!o.isActive && <span className="ml-2 text-[12px] text-muted-foreground">non attiva</span>}
                       </span>
@@ -437,19 +682,10 @@ function LinkDelegationDialog({ conversationId, onClose, onLinked }: { conversat
   )
 }
 
-/** Assistenza (Fase 2, REQ-SUP-002…005, 017, 018): shared queue on the left, the conversation on the right. */
-/** New ticket written by the staff and sent by email (REQ-SUP-001): only when a mailbox can send. */
-function NewTicketButton({ onCreated }: { onCreated: (id: number) => void }) {
+/** Mailboxes that can send a new ticket (REQ-SUP-001). */
+function useSendingMailboxes() {
   const mailboxes = useMailboxes()
-  const [open, setOpen] = useState(false)
-  const usable = (mailboxes.data?.items ?? []).filter((m) => m.isActive && m.isAuthorized)
-  if (usable.length === 0) return null
-  return (
-    <>
-      <Button variant="outline" size="sm" onClick={() => setOpen(true)}><RiMailAddLine aria-hidden /> Nuovo ticket email</Button>
-      {open && <NewTicketDialog mailboxes={usable} onClose={() => setOpen(false)} onCreated={onCreated} />}
-    </>
-  )
+  return (mailboxes.data?.items ?? []).filter((m) => m.isActive && m.isAuthorized)
 }
 
 function NewTicketDialog({ mailboxes, onClose, onCreated }: {
@@ -505,12 +741,12 @@ function NewTicketDialog({ mailboxes, onClose, onCreated }: {
           <div className="grid gap-1.5">
             <Label htmlFor="ticket-body">Messaggio</Label>
             <textarea id="ticket-body" required rows={7} maxLength={20000} value={body} onChange={(e) => setBody(e.target.value)}
-              className="w-full resize-y rounded-md border bg-white px-3 py-2 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+              className="w-full resize-y rounded-[10px] border bg-white px-3 py-2 text-[15px] outline-none focus-visible:ring-2 focus-visible:ring-ring" />
           </div>
           <FormError error={create.error} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>Annulla</Button>
-            <Button type="submit" disabled={create.isPending}><RiSendPlane2Line aria-hidden /> Invia</Button>
+            <Button type="submit" disabled={create.isPending}><RiSendPlaneLine aria-hidden /> Invia</Button>
           </DialogFooter>
         </form>
       </DialogContent>
@@ -518,61 +754,125 @@ function NewTicketDialog({ mailboxes, onClose, onCreated }: {
   )
 }
 
+type ListTab = 'all' | 'queue' | 'mine' | 'Assigned' | 'WaitingOnCustomer' | 'Resolved'
+const tabView = (t: ListTab): { view: View; status?: Status } =>
+  t === 'all' || t === 'queue' || t === 'mine' ? { view: t } : { view: 'all', status: t }
+
+const detailsKey = 'hub.support.details'
+
+/** Assistenza (Fase 2, REQ-SUP-002…005, 017, 018): conversations on the left, the open chat in the middle, the customer's details on the right. */
 export function SupportPage() {
   const { conversationId } = useParams()
   const selected = conversationId ? Number(conversationId) : null
-  const [view, setView] = useState<View>('queue')
+  const [tab, setTab] = useState<ListTab>('queue')
+  const [channel, setChannel] = useState<Channel | 'all'>('all')
   const [q, setQ] = useState('')
-  const list = useConversations(view, q)
+  const { view, status } = tabView(tab)
+  const list = useConversations(view, q, { status, channel: channel === 'all' ? undefined : channel })
   const queue = useConversations('queue', '')
   const { typing, connected, notifyTyping } = useSupportRealtime(true)
   const navigate = useNavigate()
+  const openMenu = useOpenMobileMenu()
+  const mailboxes = useSendingMailboxes()
+  const [newTicket, setNewTicket] = useState(false)
   const [permission, setPermission] = useState(() => ('Notification' in window ? Notification.permission : 'denied'))
-  const items = list.data?.pages.flatMap((p) => p.items) ?? []
-  const queueCount = queue.data?.pages[0]?.items.length
+  const [detailsOpen, setDetailsOpen] = useState(() => {
+    const saved = localStorage.getItem(detailsKey)
+    return saved === null ? window.innerWidth >= 1280 : saved === '1'
+  })
+  const tabsRef = useRef<HTMLDivElement>(null)
+  const items = list.data?.pages.flatMap((p) => p.items ?? []) ?? []
+  const queueCount = queue.data?.pages[0]?.items?.length
 
   useEffect(() => {
     if (selected !== null && Number.isNaN(selected)) navigate('/assistenza', { replace: true })
   }, [selected, navigate])
 
+  const toggleDetails = (open: boolean) => { setDetailsOpen(open); localStorage.setItem(detailsKey, open ? '1' : '0') }
+  const tabs: { id: ListTab; label: string; dot?: TabDot }[] = [
+    { id: 'all', label: 'Tutte' },
+    { id: 'queue', label: `Coda${queueCount ? ` (${queueCount})` : ''}`, dot: 'gray' },
+    { id: 'mine', label: 'Le mie', dot: 'violet' },
+    { id: 'Assigned', label: 'Aperte', dot: 'blue' },
+    { id: 'WaitingOnCustomer', label: 'In attesa del cliente', dot: 'yellow' },
+    { id: 'Resolved', label: 'Risolte', dot: 'green' },
+  ]
+  const newTicketButton = mailboxes.length > 0 && (
+    <Button variant="outline" onClick={() => setNewTicket(true)}><RiMailAddLine aria-hidden /> Nuovo ticket email</Button>
+  )
+
   return (
-    <div className="flex h-[100dvh] min-h-0 flex-col">
-      <PageHeader title="Assistenza" count={queueCount} actions={<>
-        {permission === 'default' && (
-          <Button variant="outline" size="sm" onClick={() => void Notification.requestPermission().then(setPermission)}>
-            <RiNotification3Line aria-hidden /> Attiva avvisi
-          </Button>
-        )}
-        <NewTicketButton onCreated={(id) => navigate(`/assistenza/${id}`)} />
-        <Button variant="ghost" size="sm" asChild>
-          <Link to="/amministrazione/assistenza"><RiSettings3Line aria-hidden /> Configurazione</Link>
-        </Button>
-      </>} />
-      {!connected && <p role="status" className="border-b bg-[#fff8e6] px-5 py-1.5 text-[13px] text-title">Aggiornamento in tempo reale non attivo: riconnessione in corso…</p>}
-      <div className="flex min-h-0 flex-1">
-        <aside aria-label="Conversazioni" className={cn('flex min-h-0 w-full flex-col border-r lg:w-[380px] lg:shrink-0', selected && 'hidden lg:flex')}>
-          <FilterTabs label="Vista" value={view} onChange={setView}
-            tabs={[{ id: 'queue', label: `Coda${queueCount ? ` (${queueCount})` : ''}` }, { id: 'mine', label: 'Le mie' }, { id: 'all', label: 'Tutte' }]} />
-          <div className="border-b px-4 py-2">
-            <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nome, email, oggetto o #numero" aria-label="Cerca nelle conversazioni"
-              className="h-9 w-full rounded-md border bg-white px-3 text-[14px] outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-          </div>
-          <ul className="min-h-0 flex-1 overflow-y-auto">
-            {list.isPending ? <ListMessage>Caricamento…</ListMessage>
-              : list.isError ? <ListMessage error>{errorMessage(list.error)}</ListMessage>
-                : items.length === 0 ? <ListMessage>{view === 'queue' ? 'Nessuna conversazione in attesa.' : 'Nessuna conversazione.'}</ListMessage>
-                  : items.map((c) => <ConversationRow key={c.id} c={c} active={c.id === selected} />)}
-          </ul>
-          {list.hasNextPage && <Button variant="ghost" className="m-2" onClick={() => list.fetchNextPage()}>Mostra altre</Button>}
-        </aside>
-        <div className={cn('flex min-h-0 flex-1 flex-col', !selected && 'hidden lg:flex')}>
-          {selected && !Number.isNaN(selected)
-            ? <ConversationPanel key={selected} id={selected} typingName={typing.find((t) => t.conversationId === selected)?.name}
-                onTyping={() => notifyTyping(selected)} />
-            : <ListMessage>Scegli una conversazione dalla coda.</ListMessage>}
+    <div className="flex h-[calc(100dvh-24px)] min-h-0 gap-3">
+      <aside aria-label="Conversazioni"
+        className={cn('flex min-h-0 w-full flex-col overflow-hidden rounded-2xl border bg-card lg:w-[330px] lg:shrink-0', selected && 'hidden lg:flex')}>
+        <div className="flex items-center gap-2 px-4 pt-4 pb-2.5">
+          <MobileMenuButton onOpen={openMenu} />
+          <h1 className="flex-1 font-sans text-[20px] leading-7 font-medium">Conversazioni</h1>
+          {permission === 'default' && (
+            <IconButton label="Attiva gli avvisi sul computer" onClick={() => void Notification.requestPermission().then(setPermission)}>
+              <RiNotification3Line aria-hidden />
+            </IconButton>
+          )}
+          {mailboxes.length > 0 && <IconButton label="Nuovo ticket email" onClick={() => setNewTicket(true)}><RiMailAddLine aria-hidden /></IconButton>}
+          <Link to="/amministrazione/assistenza" aria-label="Configurazione dell'assistenza" title="Configurazione dell'assistenza"
+            className="inline-flex size-8 items-center justify-center rounded-[10px] border bg-white text-foreground hover:bg-[#eef3fb]">
+            <RiSettings3Line className="size-4" aria-hidden />
+          </Link>
         </div>
-      </div>
+        <div className="flex items-center gap-2 px-4">
+          <SearchBox value={q} onChange={setQ} placeholder="Cerca" className="min-w-0 flex-1" />
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <IconButton size={38} label={channel === 'all' ? 'Filtra per canale' : `Canale: ${channelLabels[channel]}`} active={channel !== 'all'}>
+                <RiFilter3Line aria-hidden />
+              </IconButton>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuLabel>Canale</DropdownMenuLabel>
+              <DropdownMenuRadioGroup value={channel} onValueChange={(v) => setChannel(v as Channel | 'all')}>
+                <DropdownMenuRadioItem value="all">Tutti i canali</DropdownMenuRadioItem>
+                {(Object.keys(channelLabels) as Channel[]).map((ch) => <DropdownMenuRadioItem key={ch} value={ch}>{channelLabels[ch]}</DropdownMenuRadioItem>)}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+        <div className="flex items-center gap-1.5 border-b border-line px-4 py-3">
+          <div ref={tabsRef} role="tablist" aria-label="Vista" className="flex min-w-0 flex-1 gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {tabs.map((t) => (
+              <Pill key={t.id} role="tab" selected={tab === t.id} dot={t.dot} onClick={() => setTab(t.id)}>{t.label}</Pill>
+            ))}
+          </div>
+          <IconButton size={28} outline={false} label="Altre schede" onClick={() => tabsRef.current?.scrollBy({ left: 160, behavior: 'smooth' })}>
+            <RiArrowRightSLine aria-hidden />
+          </IconButton>
+        </div>
+        {!connected && <p role="status" className="border-b border-line bg-[#fff8e6] px-4 py-1.5 text-[12px] text-title">Aggiornamento in tempo reale non attivo: riconnessione in corso…</p>}
+        <ul className="min-h-0 flex-1 overflow-y-auto">
+          {list.isPending ? <ListMessage>Caricamento…</ListMessage>
+            : list.isError ? <ListMessage error>{errorMessage(list.error)}</ListMessage>
+              : items.length === 0 ? <ListMessage>{tab === 'queue' ? 'Nessuna conversazione in attesa.' : 'Nessuna conversazione.'}</ListMessage>
+                : items.map((c) => <ConversationRow key={c.id} c={c} active={c.id === selected} />)}
+          {list.hasNextPage && <li className="p-2"><Button variant="ghost" className="w-full" onClick={() => list.fetchNextPage()}>Mostra altre</Button></li>}
+        </ul>
+      </aside>
+      {selected && !Number.isNaN(selected) ? (
+        <div className="flex min-h-0 min-w-0 flex-1 gap-3">
+          <ConversationPanel key={selected} id={selected} typingName={typing.find((t) => t.conversationId === selected)?.name}
+            onTyping={() => notifyTyping(selected)} detailsOpen={detailsOpen} onDetails={toggleDetails} />
+        </div>
+      ) : (
+        <section aria-label="Nessuna conversazione aperta" className="hidden min-h-0 min-w-0 flex-1 flex-col items-center justify-center gap-2.5 rounded-2xl border bg-card p-10 text-center lg:flex">
+          <div className="flex size-[72px] items-center justify-center rounded-full bg-[#eef4ff] text-primary"><RiChat3Line className="size-6" aria-hidden /></div>
+          <p className="mt-2 text-[17px] leading-6 font-medium text-title">Scegli una conversazione</p>
+          <p className="max-w-[340px] text-[14px] leading-[22px] text-muted-foreground">
+            Le nuove richieste arrivano nella Coda: prendine una in carico per rispondere al cliente.
+          </p>
+          {newTicketButton && <div className="mt-2">{newTicketButton}</div>}
+        </section>
+      )}
+      {newTicket && mailboxes.length > 0 && (
+        <NewTicketDialog mailboxes={mailboxes} onClose={() => setNewTicket(false)} onCreated={(id) => navigate(`/assistenza/${id}`)} />
+      )}
     </div>
   )
 }
-

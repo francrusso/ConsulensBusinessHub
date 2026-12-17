@@ -81,6 +81,8 @@ public static class ServiceCollectionExtensions
         AddWithDatabase<StaffDirectory>(services);
         AddWithDatabase<OrganizationService>(services);
         AddWithDatabase<NotificationService>(services);
+        services.TryAddSingleton<PresenceTracker>();
+        AddWithDatabase<PresenceService>(services);
         AddWithDatabase<AccessService>(services);
         AddWithDatabase<SearchService>(services);
         AddWithDatabase<PlatformSyncDispatcher>(services);

@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   RiAddLine, RiArrowLeftLine, RiGlobalLine, RiAttachment2, RiChat3Line, RiCloseLine, RiDeleteBinLine, RiEditLine, RiHashtag, RiLock2Line, RiMore2Fill, RiNotificationOffLine,
-  RiPushpinLine, RiSearchLine, RiSendPlane2Line, RiTaskLine, RiUserAddLine,
+  RiFolder3Line, RiPushpinLine, RiSearchLine, RiSendPlane2Line, RiTaskLine, RiUserAddLine,
 } from '@remixicon/react'
 import { toast } from 'sonner'
 import { ListMessage } from '@/components/common/PageHeader'
@@ -16,7 +16,11 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useStaff } from '@/features/admin/api'
 import { useCan, useCurrentUser } from '@/features/auth/useCurrentUser'
-import { useProjects } from '@/features/projects/api'
+import { MobileMenuButton } from '@/app/AppShell'
+import { useOpenMobileMenu } from '@/app/MobileMenu'
+import { Avatar } from '@/features/customers/Avatar'
+import { useProjects, useSpaces } from '@/features/projects/api'
+import { staffColor } from '@/features/tasks/staffColor'
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut, apiUpload, errorMessage } from '@/lib/api'
 import {
   type ChatAttachment, type ChatChannel, type ChatMessage, type ChatPerson, chatKeys, channelTitle, formatSize, fromMarkup, toMarkup, useBrowseChannels,
@@ -36,7 +40,14 @@ function useInvalidateChat() {
   return () => void queryClient.invalidateQueries({ queryKey: chatKeys.all })
 }
 
-function ChannelIcon({ c }: { c: ChatChannel }) {
+function ChannelIcon({ c, spaceColor }: { c: ChatChannel; spaceColor?: string | null }) {
+  if (c.kind === 'Space') {
+    return (
+      <span aria-hidden className="flex size-[18px] shrink-0 items-center justify-center rounded-[5px] text-white" style={{ backgroundColor: spaceColor || '#2f6fdf' }}>
+        <RiFolder3Line className="size-3" />
+      </span>
+    )
+  }
   if (c.kind === 'Direct') return <RiChat3Line className="size-4 shrink-0" aria-hidden />
   if (c.kind === 'General') return <RiGlobalLine className="size-4 shrink-0" aria-hidden />
   if (c.isPrivate) return <RiLock2Line className="size-4 shrink-0" aria-hidden />
@@ -49,6 +60,9 @@ export function ChatPage() {
   const navigate = useNavigate()
   const me = useCurrentUser().data
   const channels = useChannels()
+  const spaces = useSpaces()
+  const openMenu = useOpenMobileMenu()
+  const spaceColors = useMemo(() => new Map((spaces.data ?? []).map((sp) => [sp.id, sp.color])), [spaces.data])
   const { typing, sendTyping } = useChatRealtime(true)
   const [dialog, setDialog] = useState<'free' | 'direct' | 'browse' | null>(null)
   const [search, setSearch] = useState('')
@@ -77,12 +91,13 @@ export function ChatPage() {
   ]
 
   return (
-    <div className="relative flex h-[calc(100vh-56px)] min-h-0">
-      <aside className={`${channelId ? 'hidden md:flex' : 'flex'} w-full shrink-0 flex-col border-r bg-[#f7f9fc] md:w-64`}>
-        <div className="flex items-center gap-2 border-b px-3 py-3">
-          <h1 className="flex-1 text-[18px] font-medium text-title">Chat</h1>
+    <div className="relative flex h-[calc(100vh-24px)] min-h-[480px] gap-3">
+      <aside className={`${channelId ? 'hidden md:flex' : 'flex'} w-full shrink-0 flex-col overflow-hidden rounded-2xl border bg-card md:w-64`}>
+        <div className="flex items-center gap-2 border-b border-line p-3">
+          <MobileMenuButton onOpen={openMenu} />
+          <h1 className="flex-1 font-sans text-[18px] leading-[27px] font-medium text-title">Chat</h1>
           <DropdownMenu>
-            <DropdownMenuTrigger aria-label="Nuova conversazione" className="flex size-8 items-center justify-center rounded-[7px] hover:bg-[#e2edfc]"><RiAddLine className="size-5" /></DropdownMenuTrigger>
+            <DropdownMenuTrigger aria-label="Nuova conversazione" className="flex size-8 items-center justify-center rounded-[7px] text-title hover:bg-accent"><RiAddLine className="size-5" /></DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={() => setDialog('direct')}>Messaggio diretto</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => setDialog('free')}>Nuovo canale</DropdownMenuItem>
@@ -93,18 +108,18 @@ export function ChatPage() {
         <div className="px-3 pt-3">
           <div className="relative">
             <RiSearchLine className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" aria-hidden />
-            <Input aria-label="Cerca nei messaggi" placeholder="Cerca nei messaggi" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 pl-8" />
+            <Input aria-label="Cerca nei messaggi" placeholder="Cerca nei messaggi" value={search} onChange={(e) => setSearch(e.target.value)} className="h-9 rounded-[15px] pl-8 text-[14px]" />
           </div>
         </div>
         <nav aria-label="Conversazioni" className="flex-1 overflow-y-auto px-2 py-3">
           {channels.isPending && <p className="px-2 text-sm text-muted-foreground">Caricamento…</p>}
           {groups.map(([title, items]) => items.length > 0 && (
             <div key={title} className="mb-3">
-              <p className="px-2 pb-1 text-[12px] font-medium tracking-[.06em] text-[#8496ab] uppercase">{title}</p>
+              <p className="px-2 pb-1 text-[12px] leading-[18px] font-medium tracking-[.06em] text-subtle uppercase">{title}</p>
               {items.map((c) => (
                 <Link key={c.id} to={`/chat/${c.id}`} aria-current={c.id === channelId ? 'page' : undefined}
-                  className={`flex h-8 items-center gap-2 rounded-[7px] px-2 text-[14px] no-underline ${c.id === channelId ? 'bg-card font-medium text-title shadow-[0_1px_3px_rgba(29,45,68,.08)]' : 'text-foreground hover:bg-[#e2edfc]'}`}>
-                  <ChannelIcon c={c} />
+                  className={`flex h-8 items-center gap-2 rounded-[7px] px-2 text-[14px] no-underline ${c.id === channelId ? 'bg-card font-medium text-title shadow-[0_1px_3px_rgba(29,45,68,.12)]' : 'text-foreground hover:bg-[#f1f5fb]'}`}>
+                  <ChannelIcon c={c} spaceColor={c.spaceId ? spaceColors.get(c.spaceId) : null} />
                   <span className={`flex-1 truncate ${c.unread > 0 && !c.muted ? 'font-semibold text-title' : ''}`}>{channelTitle(c, me?.id)}</span>
                   {c.muted && <RiNotificationOffLine className="size-3.5 text-muted-foreground" aria-label="Silenziato" />}
                   {c.unread > 0 && (!c.muted || c.mentioned) && (
@@ -118,10 +133,10 @@ export function ChatPage() {
         </nav>
       </aside>
 
-      <section className={`${channelId ? 'flex' : 'hidden md:flex'} min-w-0 flex-1 flex-col`}>
+      <section className={`${channelId ? 'flex' : 'hidden md:flex'} min-w-0 flex-1 flex-col overflow-hidden rounded-2xl border bg-card`}>
         {search.trim().length >= 2 ? <SearchResults q={search} onPick={() => setSearch('')} />
           : current ? <ChannelView key={current.id} channel={current} typing={typing.filter((t) => t.channelId === current.id)} onTyping={() => sendTyping(current.id)}
-            onThread={setThreadOf} />
+            onThread={setThreadOf} spaceColor={current.spaceId ? spaceColors.get(current.spaceId) : null} />
             : channelId && !channels.isPending ? <ListMessage>Conversazione non trovata o non accessibile.</ListMessage>
               : <ListMessage>Scegli una conversazione.</ListMessage>}
       </section>
@@ -142,11 +157,11 @@ function SearchResults({ q, onPick }: { q: string; onPick: () => void }) {
   const people = usePeopleMap()
   return (
     <div className="flex-1 overflow-y-auto p-5">
-      <h2 className="mb-3 text-[16px] font-medium text-title">Risultati per “{q}”</h2>
+      <h2 className="mb-3 font-sans text-[16px] font-medium text-title">Risultati per “{q}”</h2>
       {results.isPending ? <p className="text-sm text-muted-foreground">Ricerca…</p>
         : (results.data ?? []).length === 0 ? <p className="text-sm text-muted-foreground">Nessun messaggio trovato nelle tue conversazioni.</p>
           : (results.data ?? []).map((h) => (
-            <Link key={h.message.id} to={`/chat/${h.message.channelId}`} onClick={onPick} className="mb-2 block rounded-[9px] border p-3 no-underline hover:bg-[#f7f9fc]">
+            <Link key={h.message.id} to={`/chat/${h.message.channelId}`} onClick={onPick} className="mb-2 block rounded-[12px] bg-[#f6f8fc] px-4 py-3 no-underline hover:bg-accent">
               <p className="text-[12px] text-muted-foreground">{h.channelName} · {h.message.author.name} · {new Date(h.message.createdAt).toLocaleString('it-IT')}</p>
               <p className="mt-1 line-clamp-2 text-sm text-foreground">{fromMarkup(h.message.body, people)}</p>
             </Link>
@@ -164,14 +179,14 @@ function usePeopleMap() {
 function MessageBody({ body, people, meId }: { body: string; people: Map<string, string>; meId?: string }) {
   const parts = body.split(/(<@[0-9a-fA-F-]{36}>|https?:\/\/[^\s<]+|@canale\b)/g)
   return (
-    <p className="text-[14px] break-words whitespace-pre-wrap text-foreground">
+    <p className="text-[14px] leading-[21px] break-words whitespace-pre-wrap text-title">
       {parts.map((part, i) => {
         const mention = /^<@([0-9a-fA-F-]{36})>$/.exec(part)
         if (mention) {
           const id = mention[1].toLowerCase()
-          return <span key={i} className={`rounded-[4px] px-0.5 font-medium ${id === meId?.toLowerCase() ? 'bg-warning text-warning-foreground' : 'bg-[#e2edfc] text-primary'}`}>@{people.get(id) ?? 'persona'}</span>
+          return <span key={i} className={`font-medium text-primary ${id === meId?.toLowerCase() ? 'rounded-[4px] bg-card/70 px-0.5' : ''}`}>@{people.get(id) ?? 'persona'}</span>
         }
-        if (part === '@canale') return <span key={i} className="rounded-[4px] bg-[#e2edfc] px-0.5 font-medium text-primary">@canale</span>
+        if (part === '@canale') return <span key={i} className="font-medium text-primary">@canale</span>
         if (/^https?:\/\//.test(part)) return <a key={i} href={part} target="_blank" rel="noopener noreferrer nofollow" className="text-primary underline">{part}</a>
         return <Fragment key={i}>{part}</Fragment>
       })}
@@ -184,9 +199,9 @@ function Attachments({ items }: { items: ChatAttachment[] }) {
   return (
     <div className="mt-1 flex flex-wrap gap-2">
       {items.map((a) => a.scanStatus === 'Clean'
-        ? <a key={a.id} href={`/api/v1/chat/attachments/${a.id}`} className="inline-flex items-center gap-1 rounded-[7px] border px-2 py-1 text-[13px] text-primary no-underline hover:bg-[#f7f9fc]">
+        ? <a key={a.id} href={`/api/v1/chat/attachments/${a.id}`} className="inline-flex items-center gap-1 rounded-[7px] border bg-card px-2 py-1 text-[13px] text-primary no-underline hover:bg-[#f7f9fc]">
             <RiAttachment2 className="size-3.5" aria-hidden />{a.fileName} <span className="text-muted-foreground">{formatSize(a.sizeBytes)}</span></a>
-        : <span key={a.id} className="inline-flex items-center gap-1 rounded-[7px] border px-2 py-1 text-[13px] text-muted-foreground">
+        : <span key={a.id} className="inline-flex items-center gap-1 rounded-[7px] border bg-card px-2 py-1 text-[13px] text-muted-foreground">
             <RiAttachment2 className="size-3.5" aria-hidden />{a.fileName} · {a.scanStatus === 'Pending' ? 'controllo antivirus…' : 'bloccato'}</span>)}
     </div>
   )
@@ -205,38 +220,57 @@ function MessageRow({ m, channel, people, onThread, inThread }: {
   const run = useMutation({ mutationFn: (fn: () => Promise<unknown>) => fn(), onSuccess: invalidate, onError: (e) => toast.error(errorMessage(e)) })
   const react = (emoji: string, on: boolean) => run.mutate(() => on ? apiPut(`/chat/messages/${m.id}/reactions/${encodeURIComponent(emoji)}`, {}) : apiDelete(`/chat/messages/${m.id}/reactions/${encodeURIComponent(emoji)}`))
 
-  if (m.deleted) return <div className="px-5 py-1 text-[13px] text-muted-foreground italic">Messaggio eliminato</div>
+  const time = new Date(m.createdAt)
+  if (m.deleted) return <div className={`text-[13px] text-muted-foreground italic ${mine ? 'text-right' : 'pl-[42px]'}`}>Messaggio eliminato</div>
   return (
-    <div className="group relative px-5 py-1.5 hover:bg-[#f7f9fc]">
-      <div className="flex items-baseline gap-2">
-        <span className="text-[14px] font-medium text-title">{m.author.name}</span>
-        <time className="text-[12px] text-muted-foreground" dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleString('it-IT', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}</time>
-        {m.editedAt && <span className="text-[12px] text-muted-foreground">(modificato)</span>}
-        {m.pinned && <RiPushpinLine className="size-3.5 text-muted-foreground" aria-label="Fissato" />}
-      </div>
-      {editing ? (
-        <form className="mt-1 flex gap-2" onSubmit={(e) => {
-          e.preventDefault()
-          const picked = channel.members.length > 0 ? channel.members : [...people].map(([id, name]) => ({ staffUserId: id, name }))
-          run.mutate(() => apiPatch(`/chat/messages/${m.id}`, { body: toMarkup(text, picked) }, m.version), { onSuccess: () => setEditing(false) })
-        }}>
-          <Input aria-label="Modifica il messaggio" value={text} onChange={(e) => setText(e.target.value)} autoFocus />
-          <Button type="submit" size="sm" disabled={!text.trim() || run.isPending}>Salva</Button>
-          <Button type="button" size="sm" variant="outline" onClick={() => setEditing(false)}>Annulla</Button>
-        </form>
-      ) : <MessageBody body={m.body} people={people} meId={me?.id} />}
-      <Attachments items={m.attachments} />
-      {m.taskId && <Link to={`/attivita/${m.taskId}`} className="mt-1 inline-flex items-center gap-1 text-[13px] text-primary"><RiTaskLine className="size-3.5" aria-hidden />Attività creata dal messaggio</Link>}
-      <div className="mt-1 flex flex-wrap items-center gap-1">
-        {m.reactions.map((r) => (
-          <button key={r.emoji} type="button" onClick={() => react(r.emoji, !r.mine)} aria-pressed={r.mine}
-            className={`rounded-full border px-1.5 text-[12px] ${r.mine ? 'border-primary bg-[#e2edfc]' : 'bg-card'}`}>{r.emoji} {r.count}</button>
-        ))}
-        {!inThread && m.replyCount > 0 && (
-          <button type="button" onClick={() => onThread?.(m.id)} className="text-[13px] font-medium text-primary">{m.replyCount === 1 ? '1 risposta' : `${m.replyCount} risposte`}</button>
+    <div className={`group relative flex items-start gap-2.5 ${mine ? 'justify-end' : ''}`}>
+      {!mine && <Avatar name={m.author.name} size={32} color={staffColor(m.author.name)} />}
+      <div className={`flex max-w-[min(85%,600px)] min-w-0 flex-col gap-1 ${mine ? 'items-end' : 'items-start'}`}>
+        {!mine && (
+          <div className="flex items-center gap-1.5">
+            <span className="text-[13px] font-medium text-title">{m.author.name}</span>
+            {m.pinned && <RiPushpinLine className="size-3.5 text-muted-foreground" aria-label="Fissato" />}
+          </div>
         )}
+        {editing ? (
+          <form className="flex w-[min(520px,70vw)] gap-2" onSubmit={(e) => {
+            e.preventDefault()
+            const picked = channel.members.length > 0 ? channel.members : [...people].map(([id, name]) => ({ staffUserId: id, name }))
+            run.mutate(() => apiPatch(`/chat/messages/${m.id}`, { body: toMarkup(text, picked) }, m.version), { onSuccess: () => setEditing(false) })
+          }}>
+            <Input aria-label="Modifica il messaggio" value={text} onChange={(e) => setText(e.target.value)} autoFocus />
+            <Button type="submit" size="sm" disabled={!text.trim() || run.isPending}>Salva</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => setEditing(false)}>Annulla</Button>
+          </form>
+        ) : (
+          <div className={`max-w-full px-3.5 py-2.5 ${mine ? 'rounded-[14px_4px_14px_14px] bg-accent' : 'rounded-[4px_14px_14px_14px] bg-[#f1f5fb]'}`}>
+            <MessageBody body={m.body} people={people} meId={me?.id} />
+            <Attachments items={m.attachments} />
+          </div>
+        )}
+        {m.taskId && <Link to={`/attivita/${m.taskId}`} className="inline-flex items-center gap-1 text-[13px] text-primary"><RiTaskLine className="size-3.5" aria-hidden />Attività creata dal messaggio</Link>}
+        {(m.reactions.length > 0 || (!inThread && m.replyCount > 0)) && (
+          <div className="flex flex-wrap items-center gap-1">
+            {m.reactions.map((r) => (
+              <button key={r.emoji} type="button" onClick={() => react(r.emoji, !r.mine)} aria-pressed={r.mine}
+                className={`rounded-full border px-1.5 text-[12px] ${r.mine ? 'border-primary bg-accent' : 'bg-card'}`}>{r.emoji} {r.count}</button>
+            ))}
+            {!inThread && m.replyCount > 0 && (
+              <button type="button" onClick={() => onThread?.(m.id)} className="text-[13px] font-medium text-primary">{m.replyCount === 1 ? '1 risposta' : `${m.replyCount} risposte`}</button>
+            )}
+          </div>
+        )}
+        <p className="text-[11px] text-[#8b9fb9]">
+          <time dateTime={m.createdAt} title={time.toLocaleString('it-IT')}>
+            {inThread ? time.toLocaleString('it-IT', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : time.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}
+          </time>
+          {mine && ' · Tu'}
+          {m.editedAt && ' · modificato'}
+          {mine && m.pinned && ' · fissato'}
+        </p>
       </div>
-      <div className="absolute top-1 right-4 hidden items-center gap-0.5 rounded-[7px] border bg-card p-0.5 shadow-sm group-focus-within:flex group-hover:flex">
+      {mine && <Avatar name={m.author.name} size={32} color={staffColor(m.author.name)} />}
+      <div className={`absolute -top-3 ${mine ? 'right-12' : 'left-12'} hidden items-center gap-0.5 rounded-[7px] border bg-card p-0.5 shadow-sm group-focus-within:flex group-hover:flex`}>
         {REACTIONS.slice(0, 3).map((e) => <button key={e} type="button" aria-label={`Reagisci con ${e}`} onClick={() => react(e, true)} className="rounded px-1 hover:bg-muted">{e}</button>)}
         {!inThread && <button type="button" aria-label="Rispondi in un filo" onClick={() => onThread?.(m.id)} className="rounded p-1 hover:bg-muted"><RiChat3Line className="size-4" /></button>}
         <DropdownMenu>
@@ -346,9 +380,9 @@ function Composer({ channel, parentId, onTyping, placeholder }: { channel: ChatC
     } catch (e) { toast.error(errorMessage(e)) } finally { setUploading(false); if (fileInput.current) fileInput.current.value = '' }
   }
 
-  if (channel.archived) return <p className="border-t px-5 py-3 text-sm text-muted-foreground">Il canale è archiviato: si può solo leggere.</p>
+  if (channel.archived) return <p className="border-t border-line px-5 py-3 text-sm text-muted-foreground">Il canale è archiviato: si può solo leggere.</p>
   return (
-    <form className="relative border-t px-5 py-3" onSubmit={(e) => { e.preventDefault(); if (text.trim() || files.length) send.mutate() }}>
+    <form className="relative border-t border-line px-5 py-3" onSubmit={(e) => { e.preventDefault(); if (text.trim() || files.length) send.mutate() }}>
       {suggestions.length > 0 && (
         <ul role="listbox" aria-label="Persone da menzionare" className="absolute bottom-full left-5 mb-1 w-64 rounded-[9px] border bg-card p-1 shadow-md">
           {suggestions.map((p) => (
@@ -370,23 +404,23 @@ function Composer({ channel, parentId, onTyping, placeholder }: { channel: ChatC
         <textarea ref={box} aria-label={placeholder} placeholder={placeholder} value={text} rows={Math.min(6, Math.max(1, text.split('\n').length))} maxLength={10000}
           onChange={(e) => { setText(e.target.value); onTyping() }}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && suggestions.length === 0) { e.preventDefault(); if (text.trim() || files.length) send.mutate() } }}
-          className="min-h-9 flex-1 resize-none rounded-[9px] border bg-card px-3 py-2 text-[14px] outline-none focus-visible:ring-2 focus-visible:ring-ring" />
+          className="min-h-9 flex-1 resize-none rounded-[9px] border bg-card px-3 py-2 text-[14px] leading-[21px] text-title outline-none placeholder:text-foreground/50 focus-visible:ring-2 focus-visible:ring-ring/40" />
         <input ref={fileInput} type="file" multiple className="hidden" onChange={(e) => void upload(e.target.files)} />
         <Button type="button" variant="outline" size="icon" aria-label="Allega file" disabled={uploading} onClick={() => fileInput.current?.click()}><RiAttachment2 /></Button>
         <Button type="submit" size="icon" aria-label="Invia" disabled={send.isPending || uploading || (!text.trim() && files.length === 0)}><RiSendPlane2Line /></Button>
       </div>
-      <p className="mt-1 text-[12px] text-muted-foreground">Invio per mandare, Maiusc+Invio per andare a capo.</p>
+      <p className="pt-1 text-[12px] leading-[18px] text-muted-foreground">Invio per mandare, Maiusc+Invio per andare a capo.</p>
     </form>
   )
 }
 
 function TypingLine({ names }: { names: string[] }) {
   if (names.length === 0) return <div className="h-5" />
-  return <p className="h-5 px-5 text-[12px] text-muted-foreground">{names.join(', ')} {names.length === 1 ? 'sta scrivendo…' : 'stanno scrivendo…'}</p>
+  return <p className="h-5 px-6 text-[12px] text-muted-foreground">{names.join(', ')} {names.length === 1 ? 'sta scrivendo…' : 'stanno scrivendo…'}</p>
 }
 
-function ChannelView({ channel, typing, onTyping, onThread }: {
-  channel: ChatChannel; typing: { name: string }[]; onTyping: () => void; onThread: (id: number) => void
+function ChannelView({ channel, typing, onTyping, onThread, spaceColor }: {
+  channel: ChatChannel; typing: { name: string }[]; onTyping: () => void; onThread: (id: number) => void; spaceColor?: string | null
 }) {
   const me = useCurrentUser().data
   const people = usePeopleMap()
@@ -409,10 +443,10 @@ function ChannelView({ channel, typing, onTyping, onThread }: {
 
   return (
     <>
-      <header className="flex items-center gap-2 border-b px-5 py-3">
+      <header className="flex flex-wrap items-center gap-2 border-b border-line px-5 py-3">
         <Link to="/chat" aria-label="Tutte le conversazioni" className="md:hidden"><RiArrowLeftLine className="size-5" /></Link>
-        <ChannelIcon c={channel} />
-        <h2 className="truncate text-[17px] font-medium text-title">{channelTitle(channel, me?.id)}</h2>
+        <ChannelIcon c={channel} spaceColor={spaceColor} />
+        <h2 className="truncate font-sans text-[17px] leading-[25.5px] font-medium text-title">{channelTitle(channel, me?.id)}</h2>
         {channel.projectId && <Link to={`/progetti/${channel.projectId}`} className="text-[13px] text-primary">Apri il progetto</Link>}
         <div className="flex-1" />
         {channel.members.length > 0 && (
@@ -423,19 +457,19 @@ function ChannelView({ channel, typing, onTyping, onThread }: {
           <RiNotificationOffLine aria-hidden /> {channel.muted ? 'Riattiva' : 'Silenzia'}</Button>
       </header>
       {showPins && (
-        <div className="max-h-48 overflow-y-auto border-b bg-[#fffbeb] px-5 py-2">
+        <div className="max-h-48 overflow-y-auto border-b border-line bg-[#fffaf0] px-5 py-2">
           {(pins.data ?? []).length === 0 ? <p className="text-sm text-muted-foreground">Nessun messaggio fissato.</p>
             : (pins.data ?? []).map((m) => <p key={m.id} className="truncate text-sm"><span className="font-medium text-title">{m.author.name}:</span> {fromMarkup(m.body, people)}</p>)}
         </div>
       )}
-      <div className="flex-1 overflow-y-auto py-3">
+      <div className="flex flex-1 flex-col gap-3.5 overflow-y-auto px-6 py-4">
         {messages.isPending ? <ListMessage>Caricamento…</ListMessage>
           : messages.isError ? <ListMessage error>{errorMessage(messages.error)}</ListMessage>
             : items.length === 0 ? <ListMessage>Ancora nessun messaggio: scrivi il primo.</ListMessage>
               : items.map((m, i) => (
                 <Fragment key={m.id}>
                   {(i === 0 || new Date(items[i - 1].createdAt).toDateString() !== new Date(m.createdAt).toDateString()) && (
-                    <p className="my-2 text-center text-[12px] text-muted-foreground">{new Date(m.createdAt).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+                    <p className="self-center rounded-full bg-[#f1f5fb] px-2.5 py-[3px] text-[11px] text-muted-foreground first-letter:uppercase">{new Date(m.createdAt).toLocaleDateString('it-IT', { weekday: 'long', day: 'numeric', month: 'long' })}</p>
                   )}
                   <MessageRow m={m} channel={channel} people={people} onThread={onThread} />
                 </Fragment>
@@ -444,7 +478,7 @@ function ChannelView({ channel, typing, onTyping, onThread }: {
       </div>
       <TypingLine names={typing.map((t) => t.name)} />
       {channel.isMember || !channel.members.length ? <Composer channel={channel} onTyping={onTyping} placeholder={`Scrivi in ${channelTitle(channel, me?.id)}`} />
-        : <p className="border-t px-5 py-3 text-sm text-muted-foreground">Non partecipi a questa conversazione.</p>}
+        : <p className="border-t border-line px-5 py-3 text-sm text-muted-foreground">Non partecipi a questa conversazione.</p>}
       {members && <MembersDialog channel={channel} onClose={() => setMembers(false)} />}
     </>
   )
@@ -456,13 +490,13 @@ function ThreadPanel({ channel, parentId, onClose, onTyping }: { channel: ChatCh
   const parent = useMessages(channel.id).data?.items.find((m) => m.id === parentId)
   const replies = [...(thread.data?.items ?? [])].filter((m) => m.id !== parentId).sort((a, b) => a.id - b.id)
   return (
-    <aside aria-label="Filo" className="absolute inset-y-0 right-0 z-20 flex w-full max-w-96 shrink-0 flex-col border-l bg-card shadow-xl xl:static xl:shadow-none">
-      <div className="flex items-center border-b px-4 py-3">
-        <h2 className="flex-1 text-[16px] font-medium text-title">Filo</h2>
+    <aside aria-label="Filo" className="absolute inset-y-0 right-0 z-20 flex w-full max-w-96 shrink-0 flex-col overflow-hidden rounded-2xl border bg-card shadow-xl xl:static xl:shadow-none">
+      <div className="flex items-center border-b border-line px-4 py-3">
+        <h2 className="flex-1 font-sans text-[16px] font-medium text-title">Filo</h2>
         <button type="button" aria-label="Chiudi il filo" onClick={onClose} className="rounded p-1 hover:bg-muted"><RiCloseLine className="size-5" /></button>
       </div>
-      <div className="flex-1 overflow-y-auto py-2">
-        {parent && <div className="border-b pb-2"><MessageRow m={parent} channel={channel} people={people} inThread /></div>}
+      <div className="flex flex-1 flex-col gap-3.5 overflow-y-auto px-4 py-4">
+        {parent && <div className="border-b border-line pb-3.5"><MessageRow m={parent} channel={channel} people={people} inThread /></div>}
         {replies.map((m) => <MessageRow key={m.id} m={m} channel={channel} people={people} inThread />)}
       </div>
       <Composer channel={channel} parentId={parentId} onTyping={onTyping} placeholder="Rispondi nel filo" />

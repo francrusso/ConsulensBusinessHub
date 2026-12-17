@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router'
-import { RiArrowLeftLine } from '@remixicon/react'
-import { ListMessage, StatusChip } from '@/components/common/PageHeader'
+import { useParams } from 'react-router'
+import { RiArrowDownSLine } from '@remixicon/react'
+import { ListMessage, Page, PageHeader, Panel, StatusChip } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -12,8 +12,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { useCurrentUser } from '@/features/auth/useCurrentUser'
 import { textareaClass } from '@/features/tasks/NewTaskDialog'
 import { apiPatch, apiPost, errorMessage } from '@/lib/api'
+import { cn } from '@/lib/utils'
+import { HighlightVariables } from '@/features/support/ui'
 import {
-  type Campaign, type CampaignAudience, type CampaignKind, type LeadRegime, type RecipientPreview, audienceLabels, campaignStatusLabels, kindLabels,
+  type Campaign, type CampaignAudience, type CampaignKind, type CampaignStats, type LeadRegime, type RecipientPreview, audienceLabels, campaignStatusLabels, kindLabels,
   useAudienceOptions, useCampaign, useCampaignStats, useEmailMutation,
 } from './api'
 
@@ -23,22 +25,17 @@ const leadRegimes: [LeadRegime, string][] = [['Forfettario', 'Forfettario'], ['S
 export function CampaignPage() {
   const id = Number(useParams().campaignId)
   const campaign = useCampaign(id)
-  if (campaign.isPending) return <ListMessage>Caricamento…</ListMessage>
-  if (campaign.isError) return <ListMessage error>{errorMessage(campaign.error)}</ListMessage>
+  if (campaign.isPending) return <Page><PageHeader title="Invio" back={{ to: '/email', label: 'Email' }} /><ListMessage>Caricamento…</ListMessage></Page>
+  if (campaign.isError) return <Page><PageHeader title="Invio" back={{ to: '/email', label: 'Email' }} /><ListMessage error>{errorMessage(campaign.error)}</ListMessage></Page>
   const c = campaign.data
   const editable = c.status === 'Draft' || c.status === 'Tested'
   return (
     <>
-      <header className="border-b px-5 pt-4 pb-4">
-        <Link to="/email" className="inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-primary"><RiArrowLeftLine className="size-4" aria-hidden /> Email</Link>
-        <div className="mt-1 flex flex-wrap items-center gap-3">
-          <h1 className="text-[22px] font-medium text-title">{c.name}</h1>
-          <StatusChip tone={c.status === 'Sent' ? 'success' : c.status === 'Failed' ? 'danger' : c.status === 'Draft' || c.status === 'Cancelled' ? 'neutral' : 'primary'}>
-            {campaignStatusLabels[c.status]}
-          </StatusChip>
-        </div>
-        {c.lastError && <p className="mt-1 text-sm text-danger-foreground">{c.lastError}</p>}
-      </header>
+      <PageHeader standalone title={c.name} back={{ to: '/email', label: 'Email' }} actions={
+        <StatusChip tone={c.status === 'Sent' ? 'success' : c.status === 'Failed' ? 'danger' : c.status === 'Draft' || c.status === 'Cancelled' ? 'neutral' : 'primary'}>
+          {campaignStatusLabels[c.status]}
+        </StatusChip>
+      } />
       {editable ? <Editor key={c.version} c={c} /> : <Outcome c={c} />}
     </>
   )
@@ -73,8 +70,9 @@ function Editor({ c }: { c: Campaign }) {
   const toggle = <T,>(list: T[], v: T) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v])
 
   return (
-    <div className="grid gap-0 xl:grid-cols-[1fr_380px]">
-      <div className="flex min-w-0 flex-col gap-4 px-5 py-5 xl:border-r">
+    <div className="grid items-start gap-3 xl:grid-cols-[1fr_380px]">
+      {c.lastError && <p role="alert" className="rounded-[12px] border border-[#f5c6cc] bg-[#fdf2f2] px-4 py-2.5 text-[13px] text-danger-foreground xl:col-span-2">{c.lastError}</p>}
+      <Panel title="Contenuto" bodyClassName="flex min-w-0 flex-col gap-4 px-[22px] py-5">
         <div className="grid gap-1.5">
           <Label htmlFor="c-name">Nome interno</Label>
           <Input id="c-name" maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
@@ -98,7 +96,7 @@ function Editor({ c }: { c: Campaign }) {
             </Select>
           </div>
         </div>
-        <fieldset className="rounded-[10px] border p-3">
+        <fieldset className="rounded-[14px] border p-3.5">
           <legend className="px-1 text-sm text-muted-foreground">Filtri</legend>
           {audience === 'Customers' ? (
             <div className="flex flex-wrap gap-x-4 gap-y-2">
@@ -147,8 +145,8 @@ function Editor({ c }: { c: Campaign }) {
           <Button disabled={!dirty || save.isPending} onClick={() => save.mutate(undefined)}>{save.isPending ? 'Salvataggio…' : 'Salva'}</Button>
           {c.status === 'Tested' && !dirty && <span className="self-center text-sm text-success-foreground">Prova inviata a {c.testSentTo}</span>}
         </div>
-      </div>
-      <aside className="flex flex-col gap-5 px-5 py-5">
+      </Panel>
+      <Panel title="Invio" bodyClassName="flex flex-col gap-5 px-[22px] py-5">
         <section aria-label="Destinatari" className="flex flex-col gap-2">
           <h2 className="text-[15px] font-medium text-title">1. Destinatari</h2>
           <Button variant="outline" disabled={dirty || loadPreview.isPending} onClick={() => loadPreview.mutate(undefined)}>Calcola i destinatari</Button>
@@ -156,7 +154,7 @@ function Editor({ c }: { c: Campaign }) {
             <div className="text-sm">
               <p><strong>{preview.count}</strong> riceveranno l'email{preview.skipped > 0 && `, ${preview.skipped} esclusi`}.</p>
               {Object.entries(preview.skippedByReason).map(([reason, n]) => <p key={reason} className="text-muted-foreground">{reason}: {n}</p>)}
-              <ul className="mt-2 max-h-48 overflow-y-auto rounded-[8px] border text-[13px]">
+              <ul className="mt-2 max-h-48 overflow-y-auto rounded-[10px] border text-[13px]">
                 {preview.first.map((r) => (
                   <li key={r.email} className={`flex gap-2 border-b px-2 py-1 last:border-b-0 ${r.skipReason ? 'text-muted-foreground line-through' : ''}`}>
                     <span className="min-w-0 flex-1 truncate">{r.email}</span>{r.skipReason && <span className="no-underline">{r.skipReason}</span>}
@@ -177,7 +175,7 @@ function Editor({ c }: { c: Campaign }) {
           <Button disabled={dirty || c.status !== 'Tested' || options.data?.brevoConfigured === false} onClick={() => setConfirming(true)}>Invia a tutti…</Button>
           {options.data?.brevoConfigured === false && <p className="text-[13px] text-danger-foreground">Brevo non è configurato sul server.</p>}
         </section>
-      </aside>
+      </Panel>
       {confirming && <ConfirmSend c={c} onClose={() => setConfirming(false)} />}
     </div>
   )
@@ -214,34 +212,101 @@ function ConfirmSend({ c, onClose }: { c: Campaign; onClose: () => void }) {
   )
 }
 
+const tiles: { key: keyof CampaignStats; label: string; tone: string }[] = [
+  { key: 'recipients', label: 'Destinatari', tone: 'bg-[#f2f5fa] text-title' },
+  { key: 'sent', label: 'Inviate', tone: 'bg-[#eef4ff] text-primary' },
+  { key: 'pending', label: 'In coda', tone: 'bg-[#f2f5fa] text-muted-foreground' },
+  { key: 'delivered', label: 'Consegnate', tone: 'bg-[#eaf7f1] text-[#16794f]' },
+  { key: 'opened', label: 'Aperte', tone: 'bg-[#f3eeff] text-[#7c4dff]' },
+  { key: 'clicked', label: 'Click', tone: 'bg-[#fff4e5] text-[#c2410c]' },
+]
+const problems: { key: keyof CampaignStats; label: string }[] = [
+  { key: 'softBounces', label: 'Rimbalzi temporanei' }, { key: 'hardBounces', label: 'Indirizzi inesistenti' }, { key: 'complaints', label: 'Segnalate come spam' },
+  { key: 'unsubscribed', label: 'Iscrizioni annullate' }, { key: 'failed', label: 'Non inviate' },
+]
+
+/** A send that has left (Figma "Email — dettaglio invio"): who and when, progress, problems and exclusions, the text sent. */
 function Outcome({ c }: { c: Campaign }) {
   const stats = useCampaignStats(c.id, true)
   const cancel = useEmailMutation(() => apiPost<Campaign>(`/campaigns/${c.id}/cancel`, {}), 'Invio annullato')
+  const [textOpen, setTextOpen] = useState(true)
   const s = stats.data
-  const items: [string, number | undefined][] = [
-    ['Destinatari', s?.recipients], ['Inviate', s?.sent], ['In coda', s?.pending], ['Consegnate', s?.delivered], ['Aperte', s?.opened], ['Click', s?.clicked],
-    ['Rimbalzi temporanei', s?.softBounces], ['Indirizzi inesistenti', s?.hardBounces], ['Segnalate come spam', s?.complaints],
-    ['Iscrizioni annullate', s?.unsubscribed], ['Non inviate', s?.failed], ['Esclusi', s?.skipped],
-  ]
+  const when = c.startedAt ?? c.sentAt
+  const box = 'rounded-[14px] border bg-card px-4 py-4'
   return (
-    <div className="flex flex-col gap-4 px-5 py-5">
-      <p className="text-sm text-foreground">
-        {kindLabels[c.kind]} a {audienceLabels[c.audience].toLowerCase()} · da {c.fromName} &lt;{c.fromEmail}&gt; · oggetto «{c.subject}»
-        {c.sentBy && ` · inviato da ${c.sentBy}`}{c.startedAt && ` il ${new Date(c.startedAt).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}`}
-      </p>
-      <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-6">
-        {items.map(([label, value]) => (
-          <div key={label} className="rounded-[10px] border px-3 py-2">
-            <dt className="text-[12px] text-muted-foreground">{label}</dt>
-            <dd className="text-[20px] font-medium text-title">{value ?? '…'}</dd>
+    <section aria-label="Esito dell'invio" className="flex flex-col gap-3 rounded-2xl border bg-card p-[18px]">
+      <dl className="grid gap-3 rounded-[14px] border px-4 py-3 sm:grid-cols-2 xl:grid-cols-4">
+        {([
+          ['Tipo', kindLabels[c.kind]],
+          ['Pubblico', `${audienceLabels[c.audience]}${c.kind === 'Marketing' ? ' con consenso' : ''}`],
+          ['Mittente', `${c.fromName} <${c.fromEmail}>`],
+          ['Inviato', when ? `${new Date(when).toLocaleString('it-IT', { dateStyle: 'short', timeStyle: 'short' })}${c.sentBy ? ` · ${c.sentBy}` : ''}` : '—'],
+        ] as [string, string][]).map(([label, value]) => (
+          <div key={label} className="min-w-0">
+            <dt className="text-[11px] leading-4 text-subtle">{label}</dt>
+            <dd className="truncate text-[13px] leading-5 text-title" title={value}>{value}</dd>
           </div>
         ))}
       </dl>
-      {c.status === 'Sending' && <Button variant="outline" className="self-start" disabled={cancel.isPending} onClick={() => cancel.mutate(undefined)}>Ferma l'invio</Button>}
-      <details className="rounded-[10px] border p-3 text-sm">
-        <summary className="cursor-pointer text-title">Testo inviato</summary>
-        <p className="mt-2 whitespace-pre-wrap text-foreground">{c.body}</p>
-      </details>
-    </div>
+      {c.lastError && <p role="alert" className="rounded-[12px] border border-[#f5c6cc] bg-[#fdf2f2] px-4 py-2.5 text-[13px] text-danger-foreground">{c.lastError}</p>}
+      <section aria-labelledby="progress-title" className={box}>
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <h2 id="progress-title" className="flex-1 text-[16px] leading-6 font-medium text-title">Andamento</h2>
+          <span className="text-[12px] text-subtle">Aggiornato ogni 30 secondi</span>
+          {c.status === 'Sending' && <Button variant="outline" size="sm" disabled={cancel.isPending} onClick={() => cancel.mutate(undefined)}>Ferma l&apos;invio</Button>}
+        </div>
+        <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
+          {tiles.map((t) => (
+            <div key={t.key} className={cn('rounded-[12px] px-3 py-2.5', t.tone)}>
+              <dt className="text-[12px] leading-[18px] text-muted-foreground">{t.label}</dt>
+              <dd className="text-[22px] leading-8 font-medium">{s ? s[t.key] : '…'}</dd>
+            </div>
+          ))}
+        </dl>
+        {s && (
+          <>
+            <div className="mt-3.5 h-1.5 overflow-hidden rounded-full bg-[#e8eef7]" role="progressbar" aria-label="Email inviate al servizio di posta"
+              aria-valuemin={0} aria-valuemax={s.recipients} aria-valuenow={s.sent}>
+              <div className="h-full rounded-full bg-primary" style={{ width: `${s.recipients === 0 ? 0 : Math.min(100, (s.sent / s.recipients) * 100)}%` }} />
+            </div>
+            <p className="mt-2.5 text-[12px] leading-[18px] text-muted-foreground">
+              {s.sent} su {s.recipients} email inviate al servizio di posta. Le consegne e le aperture arrivano quando il servizio le comunica.
+            </p>
+          </>
+        )}
+      </section>
+      <section aria-labelledby="problems-title" className={box}>
+        <h2 id="problems-title" className="mb-3 text-[16px] leading-6 font-medium text-title">Problemi ed esclusioni</h2>
+        <ul className="flex flex-wrap gap-2">
+          {problems.map((p) => (
+            <li key={p.key} className="inline-flex items-center gap-2 rounded-[10px] border bg-canvas px-2.5 py-1.5 text-[12px] leading-[18px] text-muted-foreground">
+              {p.label} <strong className="font-medium text-title">{s ? s[p.key] : '…'}</strong>
+            </li>
+          ))}
+          <li className={cn('inline-flex items-center gap-2 rounded-[10px] border px-2.5 py-1.5 text-[12px] leading-[18px]',
+            s && s.skipped > 0 ? 'border-[#f5d9a8] bg-[#fff4e5] text-[#9a3412]' : 'bg-canvas text-muted-foreground')}>
+            Esclusi <strong className="font-medium">{s ? s.skipped : '…'}</strong>
+          </li>
+        </ul>
+        <p className="mt-2.5 text-[12px] leading-[18px] text-subtle">
+          Esclusi: {c.kind === 'Marketing' ? 'destinatari senza consenso alle offerte o presenti negli indirizzi esclusi.' : 'destinatari presenti negli indirizzi esclusi.'}
+        </p>
+      </section>
+      <section className={box}>
+        <h2>
+          <button type="button" aria-expanded={textOpen} onClick={() => setTextOpen(!textOpen)}
+            className="flex w-full items-center gap-2 text-left text-[16px] leading-6 font-medium text-title">
+            <span className="flex-1">Testo inviato</span>
+            <RiArrowDownSLine className={cn('size-4 text-muted-foreground transition-transform', textOpen && 'rotate-180')} aria-hidden />
+          </button>
+        </h2>
+        {textOpen && (
+          <div className="mt-3 flex flex-col gap-2 rounded-[10px] bg-canvas px-3.5 py-3">
+            <p className="text-[14px] leading-[22px] font-medium text-title"><HighlightVariables text={c.subject} /></p>
+            <p className="text-[13px] leading-5 whitespace-pre-wrap text-foreground"><HighlightVariables text={c.body} /></p>
+          </div>
+        )}
+      </section>
+    </section>
   )
 }

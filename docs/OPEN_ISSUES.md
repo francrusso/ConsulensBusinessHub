@@ -47,3 +47,13 @@
 - Il rapporto del tempo per persona (D-142, D-143) è un dato sull'attività dei dipendenti. Verificare con il consulente del lavoro gli adempimenti (Statuto dei lavoratori art. 4, informativa privacy ai dipendenti, eventuale accordo sindacale o autorizzazione) prima di attivarlo.
 - Stesso parere per l'**accesso eccezionale ai messaggi diretti** della chat interna (D-147): finché non è chiuso, il permesso di accesso eccezionale resta spento in produzione.
 
+
+### OI-38 — Elementi del Figma non realizzati per mancanza di dati (D-163)
+- Stato: **APERTA** · da decidere se e quando aggiungerli (ognuno richiede dati o API nuove).
+- **Colore delle fasi** delle pratiche, con il selettore "Colore della fase": oggi le colonne prendono i colori per posizione e la fase finale è verde.
+- **Icona per spazio** (Progetti, Chat): esiste solo il colore, quindi l'icona è uguale per tutti.
+- **Cronologia della scheda cliente**: email, attività, pratiche ed eventi di sistema nella stessa cronologia, con le schede Email e Pratiche. Oggi la cronologia ha solo note e contatti.
+- **Clienti**: filtro per commercialista e pagine numerate. L'elenco scorre con "Mostra altri".
+- **Assistenza**: pallino "online" del cliente, numero di messaggi non letti, etichetta "Lead", regime nelle informazioni, scorciatoie `/…` sulle risposte predefinite.
+- **Progetto**: cambio del responsabile dalla pagina (oggi è in sola lettura).
+- **Lead**: ogni lettura si ferma a 200 righe (limite dell'API); oltre questo numero la pagina invita a usare ricerca e filtri.

@@ -42,6 +42,7 @@ Criteri di accettazione (estratto):
 | REQ-HUB-001 | Menu laterale con i moduli; quelli non ancora rilasciati sono nascosti o marcati con la fase | D-030 |
 | REQ-HUB-002 | Ricerca globale (Ctrl K) per nome, email, telefono, codice fiscale, P.IVA, numero ordine; risultati raggruppati per tipo, filtrabili, navigabili da tastiera | D-030 |
 | REQ-HUB-003 | Centro notifiche: Tutte / Non lette / Menzioni, segna come lette, preferenze per canale (Hub, email) | D-030, D-072 |
+| REQ-HUB-004 | **Persone online** nell'intestazione di ogni pagina: iniziali delle persone del personale con il Hub aperto negli ultimi 2 minuti (al massimo 4, poi "+N"), nome al passaggio del mouse. Nessuno storico: la presenza vive solo in memoria sul server e non si registra | D-163 · PROPOSTA AI approvata |
 
 ## PRA — Pratiche (Fase 3) · APPROVATO (D-117)
 
@@ -131,6 +132,7 @@ Obiettivo: ogni area del Hub funziona in una forma minima, così il personale la
 | REQ-CRM-007 | Lead già cliente: se l'email corrisponde a un cliente della Piattaforma, l'opportunità lo mostra con il collegamento alla scheda | PROPOSTA AI |
 | REQ-CRM-008 | Migrazione **all'avvio in produzione**, da export fatti dall'utente: contatti AC (CSV, fatto il 2026-12-15) e **tutte le offerte** AC (CSV). Si importa tutto: offerte aperte delle pipeline per regime → opportunità aperte (quelle ferme da oltre 90 giorni chiuse come "persa – nessuna risposta", D-066); offerte chiuse → opportunità vinte/perse come storico; offerte di attivazione e servizi plus → pratiche (REQ-ATV-004, REQ-PRA-011). **Le note AC migrano sempre**: note delle offerte sull'opportunità o sulla pratica, note dei contatti sulla cronologia del cliente (REQ-CLI-004) o sull'opportunità. Non si importano i dati del documento d'identità, ID Stripe e indirizzi IP. Import idempotente con rapporto | D-053, D-066, D-121 · regole di import: PROPOSTA AI Fonti: contatti dall'export CSV, il resto (offerte di ogni stato, note, pipeline, utenti, disiscrizioni) dalle API (D-124). |
 | REQ-CRM-009 | Statistiche base: nuovi lead della settimana per fonte e commerciale, opportunità vinte e perse per commerciale | D-068, D-067 |
+| REQ-CRM-010 | Pagina **Lead** (`/lead`): i contatti con un'opportunità aperta o persa, cioè non ancora clienti; schede Tutti / Da contattare / In contatto / Persi con i numeri, ricerca per nome, email o telefono, filtri per fonte e commerciale; colonne lead (codice e regime), fonte, commerciale, fase (con motivo se persa), valore, ultima attività. Le opportunità vinte non compaiono. La pagina "Vendite" si chiama **Pipeline contatti** | D-163 |
 
 ### ATV — Attivazione cliente (base della Fase 4)
 

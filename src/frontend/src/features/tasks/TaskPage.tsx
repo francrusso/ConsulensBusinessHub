@@ -16,14 +16,16 @@ import { Dependencies, RecurrenceField, ScheduleFields, TaskTimeSection } from '
 import { WorkAttachments } from './WorkAttachments'
 import { apiDelete, apiPatch, apiPost, errorMessage } from '@/lib/api'
 import { textareaClass } from './NewTaskDialog'
+import { NoteBubble } from './NoteBubble'
+import { SectionTitle } from './SectionTitle'
 import { type TaskDetail, type TaskStatus, statusLabels, useTask, useTaskComments, useTaskMutation } from './api'
 
 /** Dettaglio attività (REQ-ATT-002, 005): fields editable in place, checklist and comments. */
 export function TaskPage() {
   const id = Number(useParams().taskId)
   const task = useTask(id)
-  if (task.isPending) return <><PageHeader title="Attività" /><ListMessage>Caricamento…</ListMessage></>
-  if (task.isError) return <><PageHeader title="Attività" /><ListMessage error>{errorMessage(task.error)}</ListMessage></>
+  if (task.isPending) return <><PageHeader standalone title="Attività" /><section className={card}><ListMessage>Caricamento…</ListMessage></section></>
+  if (task.isError) return <><PageHeader standalone title="Attività" /><section className={card}><ListMessage error>{errorMessage(task.error)}</ListMessage></section></>
   return <TaskView detail={task.data} />
 }
 
@@ -46,11 +48,11 @@ function TaskView({ detail }: { detail: TaskDetail }) {
 
   return (
     <>
-      <PageHeader title="Attività" actions={editable && (
+      <PageHeader standalone title="Attività" actions={editable && (
         <Button variant="outline" onClick={() => setConfirmDelete(true)}><RiDeleteBinLine aria-hidden /> Elimina</Button>
       )} />
-      <div className="grid xl:grid-cols-[1fr_320px]">
-        <div className="min-w-0 px-5 py-5 xl:border-r">
+      <div className="grid items-start gap-3 xl:grid-cols-[minmax(0,1fr)_320px]">
+        <section className={`${card} px-5 pt-5 pb-6`} aria-label="Attività">
           <ManagedNotice managedBy={t.managedBy} what="L'attività" />
           {detail.parent && (
             <Link to={`/attivita/${detail.parent.id}`} className="mb-1 inline-block text-[13px] text-muted-foreground hover:text-primary">
@@ -60,9 +62,9 @@ function TaskView({ detail }: { detail: TaskDetail }) {
           <label htmlFor="task-title-edit" className="sr-only">Titolo</label>
           <Input id="task-title-edit" value={title} disabled={!editable} onChange={(e) => setTitle(e.target.value)}
             onBlur={() => title.trim() && title !== t.title && update.mutate({ title })}
-            className="h-11 border-transparent text-[20px] font-medium md:text-[20px] text-title shadow-none hover:border-border" />
+            className="h-12 border-transparent px-2.5 font-sans text-[20px] font-medium text-title shadow-none hover:border-border md:text-[20px]" />
           <div className="mt-4">
-            <label htmlFor="task-desc-edit" className="mb-1.5 block text-sm text-muted-foreground">Descrizione</label>
+            <label htmlFor="task-desc-edit" className="mb-1.5 block text-[14px] text-muted-foreground">Descrizione</label>
             <textarea id="task-desc-edit" className={textareaClass} value={description} disabled={!editable} maxLength={10000}
               onChange={(e) => setDescription(e.target.value)}
               onBlur={() => description !== (detail.description ?? '') && update.mutate(description.trim() ? { description } : { clearDescription: true })} />
@@ -73,8 +75,8 @@ function TaskView({ detail }: { detail: TaskDetail }) {
           <TaskTimeSection taskId={t.id} canWrite={canWrite} />
           <WorkAttachments owner="tasks" ownerId={t.id} canWrite={canWrite} variant="section" />
           <Comments taskId={t.id} canWrite={canWrite} fromClickUp={!!t.managedBy} />
-        </div>
-        <aside className="flex flex-col gap-4 px-5 py-5 text-sm">
+        </section>
+        <aside className={`${card} flex flex-col gap-4 px-5 py-5 text-[14px]`} aria-label="Dati dell'attività">
           <Field label="Stato">
             <Select value={t.status} disabled={!editable} onValueChange={(v) => status.send({ status: v as TaskStatus })}>
               <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
@@ -104,16 +106,16 @@ function TaskView({ detail }: { detail: TaskDetail }) {
           <RecurrenceField detail={detail} canWrite={editable} />
           <Field label="Collegata a">
             <div className="flex flex-col gap-1">
-              {t.customer ? <Link to={`/clienti/${t.customer.customerId}`} className="text-secondary">{t.customer.name}</Link> : <span className="text-muted-foreground">Nessun cliente</span>}
+              {t.customer ? <Link to={`/clienti/${t.customer.customerId}`} className="text-[15px] text-secondary">{t.customer.name}</Link> : <span className="text-muted-foreground">Nessun cliente</span>}
               {t.caseNumber && <Link to={`/pratiche/${t.caseId}`} className="text-secondary">Pratica {t.caseNumber}</Link>}
               {t.conversationId && <Link to={`/assistenza/${t.conversationId}`} className="text-secondary">Ticket #{t.conversationId}</Link>}
               {t.projectId && <Link to={`/progetti/${t.projectId}`} className="text-secondary">Progetto PJ-{t.projectId}</Link>}
             </div>
           </Field>
           <CustomFields detail={detail} canWrite={canWrite} />
-          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 border-t pt-4 text-[13px]">
-            <dt className="text-muted-foreground">Creata</dt><dd>{formatDateTime(t.createdAt)}{detail.createdBy ? ` · ${detail.createdBy.name}` : ''}</dd>
-            {t.completedAt && <><dt className="text-muted-foreground">Fatta</dt><dd>{formatDateTime(t.completedAt)}{detail.completedBy ? ` · ${detail.completedBy.name}` : ''}</dd></>}
+          <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 border-t border-line pt-4 text-[13px]">
+            <dt className="text-muted-foreground">Creata</dt><dd className="text-foreground">{formatDateTime(t.createdAt)}{detail.createdBy ? ` · ${detail.createdBy.name}` : ''}</dd>
+            {t.completedAt && <><dt className="text-muted-foreground">Fatta</dt><dd className="text-foreground">{formatDateTime(t.completedAt)}{detail.completedBy ? ` · ${detail.completedBy.name}` : ''}</dd></>}
           </dl>
         </aside>
       </div>
@@ -125,6 +127,8 @@ function TaskView({ detail }: { detail: TaskDetail }) {
     </>
   )
 }
+
+const card = 'min-w-0 overflow-hidden rounded-2xl border bg-card'
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="grid gap-1.5"><span className="text-muted-foreground">{label}</span>{children}</div>
@@ -138,11 +142,11 @@ function Checklist({ detail, canWrite }: { detail: TaskDetail; canWrite: boolean
   const remove = useTaskMutation((itemId: string) => apiDelete(`/tasks/${id}/checklist/${itemId}`))
   const done = detail.checklist.filter((i) => i.isDone).length
   return (
-    <section className="mt-6">
-      <h2 className="mb-2 text-[15px] font-medium text-title">Checklist {detail.checklist.length > 0 && <span className="font-normal text-muted-foreground">{done}/{detail.checklist.length}</span>}</h2>
-      <ul className="flex flex-col">
+    <section className="pt-7">
+      <SectionTitle>Checklist {detail.checklist.length > 0 && <span className="font-normal text-muted-foreground">{done}/{detail.checklist.length}</span>}</SectionTitle>
+      <ul className="flex flex-col gap-2">
         {detail.checklist.map((i) => (
-          <li key={i.id} className="group flex items-center gap-2.5 rounded-[7px] px-1 py-1.5 hover:bg-muted/60">
+          <li key={i.id} className="group flex min-h-[46px] items-center gap-3 rounded-[10px] bg-[#f6f8fc] px-3.5 py-2">
             <Checkbox checked={i.isDone} disabled={!canWrite} aria-label={i.text} onCheckedChange={(v) => toggle.mutate({ itemId: i.id, isDone: v === true })} />
             <span className={`flex-1 text-[15px] ${i.isDone ? 'text-muted-foreground line-through' : 'text-title'}`}>{i.text}</span>
             {canWrite && (
@@ -171,22 +175,21 @@ function Comments({ taskId, canWrite, fromClickUp }: { taskId: number; canWrite:
   const add = useTaskMutation(() => apiPost(`/tasks/${taskId}/comments`, { body }, { idempotencyKey: key }), undefined,
     () => { setBody(''); setKey(crypto.randomUUID()) })
   return (
-    <section className="mt-8">
-      <h2 className="mb-3 text-[15px] font-medium text-title">Commenti</h2>
-      <ul className="flex flex-col gap-3">
+    <section className="pt-7">
+      <SectionTitle className="mb-3.5">Commenti</SectionTitle>
+      {comments.isError && <p className="text-sm text-danger-foreground">{errorMessage(comments.error)}</p>}
+      <ul className="flex flex-col gap-3.5">
         {comments.data?.map((c) => (
-          <li key={c.id} className="rounded-[10px] border p-3">
-            <div className="text-[12px] text-muted-foreground">{c.author?.name ?? c.importedAuthorName ?? 'Sistema'} · {formatDateTime(c.createdAt)}{c.editedAt ? ' · modificato' : ''}{fromClickUp && !c.managedBy ? ' · solo nel Hub' : ''}</div>
-            <p className="mt-1 text-sm whitespace-pre-wrap text-title">{c.body}</p>
-          </li>
+          <NoteBubble key={c.id} author={c.author?.name ?? c.importedAuthorName ?? 'Sistema'} at={c.createdAt}
+            suffix={`${c.editedAt ? ' · modificato' : ''}${fromClickUp && !c.managedBy ? ' · solo nel Hub' : ''}`}>{c.body}</NoteBubble>
         ))}
         {comments.data?.length === 0 && <li className="text-sm text-muted-foreground">Nessun commento.</li>}
       </ul>
       {canWrite && (
-        <form className="mt-3 flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); add.mutate(undefined) }}>
+        <form className="mt-5 flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); add.mutate(undefined) }}>
           <label htmlFor="task-comment" className="sr-only">Nuovo commento</label>
           <textarea id="task-comment" className={textareaClass} placeholder="Scrivi un commento" value={body} maxLength={10000} onChange={(e) => setBody(e.target.value)} />
-          <div><Button type="submit" disabled={!body.trim() || add.isPending}>Commenta</Button></div>
+          <div className="flex justify-end"><Button type="submit" disabled={!body.trim() || add.isPending}>Commenta</Button></div>
         </form>
       )}
     </section>

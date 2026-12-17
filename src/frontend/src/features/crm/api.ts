@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ApiError, apiGet, errorMessage } from '@/lib/api'
 import type { Person } from '@/features/cases/api'
+import type { TabDot } from '@/components/common/PageHeader'
 
 /** Shapes of /api/v1/opportunities and /api/v1/crm (API_SPECIFICATION "CRM (base Fase 4)", REQ-CRM-001…009). */
 export type Stage = 'ToContact' | 'InContact' | 'Won' | 'Lost'
@@ -49,7 +50,8 @@ export type Stats = {
   wonByOwner: CountBy[]; lostByOwner: CountBy[]; lostByReason: CountBy[]
 }
 
-export type Filters = { owner: 'anyone' | 'me' | 'unassigned'; regime?: TaxRegime; channel?: Channel; q?: string }
+/** `owner`: anyone, me, unassigned or the id of a salesperson. */
+export type Filters = { owner: 'anyone' | 'me' | 'unassigned' | (string & {}); regime?: TaxRegime; channel?: Channel; q?: string }
 
 export const crmKeys = {
   all: ['crm'] as const,
@@ -74,7 +76,7 @@ function params(f: Filters) {
 export const useBoard = (f: Filters) =>
   useQuery({ queryKey: crmKeys.board(f), queryFn: ({ signal }) => apiGet<Board>(`/opportunities/board?${params(f)}`, signal), refetchInterval: 60_000 })
 
-export function useOpportunities(f: Filters, stage: 'open' | 'closed' | 'all') {
+export function useOpportunities(f: Filters, stage: 'open' | 'closed' | 'all' | Stage) {
   const p = params(f)
   p.set('stage', stage)
   p.set('limit', '200')
@@ -127,4 +129,6 @@ export const eventLabels: Record<string, string> = {
   InactivityWarning: 'Avviso inattività', AutoClosed: 'Chiusa automaticamente', EmailSent: 'Email inviata', Merged: 'Nuova richiesta',
 }
 export const stageTone = (s: Stage) => (s === 'Won' ? 'success' : s === 'Lost' ? 'danger' : 'primary') as 'success' | 'danger' | 'primary'
-export const formatEuro = (v: number | null) => (v === null ? '—' : v.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' }))
+export const formatEuro = (v: number | null) => (v === null ? '—' : v.toLocaleString('it-IT', { style: 'currency', currency: 'EUR', useGrouping: 'always' }))
+/** Colour of each stage (Figma "Pipeline contatti": dot and top border of the column, stage pills). */
+export const stageDots: Record<Stage, TabDot> = { ToContact: 'gray', InContact: 'blue', Won: 'green', Lost: 'red' }

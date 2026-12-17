@@ -20,7 +20,7 @@ type BlockData = { block: GraphNode; title: string; problems: string[] }
 type BlockNode = Node<BlockData, 'block'>
 
 const tones: Record<BlockType, string> = {
-  Start: 'border-l-[#2f6fde]', Condition: 'border-l-[#d79a10]', Wait: 'border-l-[#8a63d2]', Action: 'border-l-[#1f9d6b]', End: 'border-l-[#8496ab]',
+  Start: 'border-[#2f6fde]', Condition: 'border-[#d79a10]', Wait: 'border-[#8a63d2]', Action: 'border-[#1f9d6b]', End: 'border-[#8496ab]',
 }
 
 
@@ -34,7 +34,7 @@ function BlockCard({ data, selected }: NodeProps<BlockNode>) {
   const { block, title, problems } = data
   const ports = portsOf(block)
   return (
-    <div className={`w-56 rounded-md border border-l-4 bg-background px-3 py-2 text-left shadow-sm ${tones[block.type]} ${selected ? 'ring-2 ring-ring' : ''}`}>
+    <div className={`w-56 rounded-[12px] border border-l-4 bg-[#f0f7ff] px-3 py-2 text-left shadow-sm ${tones[block.type]} ${selected ? 'ring-2 ring-ring' : ''}`}>
       {block.type !== 'Start' && <Handle type="target" position={Position.Top} className="!size-2.5 !bg-[#8496ab]" />}
       <div className="flex items-center justify-between gap-2 text-[11px] font-medium tracking-[.06em] text-muted-foreground uppercase">
         {blockLabels[block.type]}
@@ -42,8 +42,8 @@ function BlockCard({ data, selected }: NodeProps<BlockNode>) {
           <RiErrorWarningLine className="size-3.5" aria-hidden />{problems.length}
         </span>}
       </div>
-      <div className="mt-0.5 text-sm font-medium leading-snug">{title}</div>
-      {ports.length > 1 && <div className="mt-2 flex justify-between text-[11px] text-muted-foreground">{ports.map((p) => <span key={p.port}>{p.label}</span>)}</div>}
+      <div className="mt-0.5 text-[14px] leading-[19px] font-medium text-foreground">{title}</div>
+      {ports.length > 1 && <div className="mt-2 flex justify-between text-[11px] leading-4 text-muted-foreground">{ports.map((p) => <span key={p.port}>{p.label}</span>)}</div>}
       {ports.map((p, i) => (
         <Handle key={p.port} id={p.port} type="source" position={Position.Bottom} className="!size-2.5 !bg-[#2f6fde]"
           style={{ left: ports.length === 1 ? '50%' : `${((i + 1) * 100) / (ports.length + 1)}%` }} />
@@ -136,9 +136,9 @@ export function AutomationEditor({ graph, problems, catalog, readOnly, saving, o
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex flex-wrap items-center gap-2 border-b px-5 py-2">
+      <div className="flex flex-wrap items-center gap-2 border-b px-5 py-2 pt-3">
         {!readOnly && <>
-          <span className="text-sm text-muted-foreground">Aggiungi:</span>
+          <span className="text-[14px] text-muted-foreground">Aggiungi:</span>
           {(['Condition', 'Wait', 'Action', 'End'] as BlockType[]).map((t) => (
             <Button key={t} size="sm" variant="outline" onClick={() => addBlock(t)}><RiAddLine aria-hidden /> {blockLabels[t]}</Button>
           ))}
@@ -173,7 +173,7 @@ export function AutomationEditor({ graph, problems, catalog, readOnly, saving, o
             <Controls showInteractive={false} />
           </ReactFlow>
         </div>
-        <aside className="w-80 shrink-0 overflow-y-auto border-l px-4 py-3" aria-label="Impostazioni del blocco">
+        <aside className="w-80 shrink-0 overflow-y-auto border-l px-4 py-3 text-[14px]" aria-label="Impostazioni del blocco">
           {selected
             ? <BlockSettings block={selected} catalog={catalog} readOnly={readOnly}
                 problems={nodes.find((n) => n.id === selected.id)?.data.problems ?? []}
@@ -205,11 +205,11 @@ function BlockSettings({ block, catalog, readOnly, problems, onChange, onRemove 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h3 className="font-medium">{blockLabels[block.type]}</h3>
+        <h3 className="text-[15px] font-medium text-title">{blockLabels[block.type]}</h3>
         {!readOnly && block.type !== 'Start' && <Button size="sm" variant="ghost" onClick={onRemove}><RiDeleteBinLine aria-hidden /> Elimina</Button>}
       </div>
       {problems.length > 0 && (
-        <ul className="space-y-1 rounded-md bg-[#fdecee] px-3 py-2 text-sm text-danger-foreground">{problems.map((p) => <li key={p}>{p}</li>)}</ul>
+        <ul className="space-y-1 rounded-[10px] bg-[#fdecee] px-3 py-2 text-sm text-danger-foreground">{problems.map((p) => <li key={p}>{p}</li>)}</ul>
       )}
       {key && (
         <div className="space-y-1.5">
@@ -299,7 +299,7 @@ function MultiSelect({ id, label, help, options, readOnly, field, value, onChang
     <fieldset className="space-y-1.5" id={id}>
       <legend className="mb-1.5">{label}</legend>
       {options.length > 8 && <Input placeholder="Filtra" value={filter} onChange={(e) => setFilter(e.target.value)} aria-label={`Filtra ${field.label}`} />}
-      <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border px-2 py-1.5">
+      <div className="max-h-48 space-y-1 overflow-y-auto rounded-[10px] border px-2 py-1.5">
         {shown.length === 0 && <p className="text-xs text-muted-foreground">Nessun valore.</p>}
         {shown.map((o) => (
           <label key={o.value} className="flex items-center gap-2 text-sm">

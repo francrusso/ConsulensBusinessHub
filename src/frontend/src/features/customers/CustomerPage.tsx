@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
-import { RiAddLine, RiArrowLeftLine, RiExternalLinkLine } from '@remixicon/react'
-import { ListMessage, PageHeader, StatusChip } from '@/components/common/PageHeader'
+import { RiAddLine, RiChat3Line, RiExternalLinkLine, RiFolderLine, RiLoginBoxLine, RiMailLine, RiPhoneLine, RiSafe2Line, RiTimeLine } from '@remixicon/react'
+import { ListMessage, PageHeader, StatusChip, Tag } from '@/components/common/PageHeader'
+import { Button } from '@/components/ui/button'
 import { formatDateTime } from '@/features/admin/api'
 import { useCan } from '@/features/auth/useCurrentUser'
 import { NewCaseDialog } from '@/features/cases/CasesPage'
@@ -12,37 +13,15 @@ import { TaskRow } from '@/features/tasks/TasksPage'
 import { useTasks } from '@/features/tasks/api'
 import { errorMessage } from '@/lib/api'
 import { PersonAutomations, PersonCalls } from '@/features/automations/PersonPanels'
-import { CustomerCommerce } from './CustomerCommerce'
-import { Timeline } from './Timeline'
 import { CustomerTime } from '@/features/time/CustomerTime'
-import { customerName, formatDate, useCustomerHeader, useCustomerLinks, useCustomerTaxProfile } from './api'
+import { Avatar } from './Avatar'
+import { CustomerCommerce } from './CustomerCommerce'
+import { CollapsiblePanel, FeedBox, IconLine, InfoGrid } from './DetailPanels'
+import { Timeline } from './Timeline'
+import { useTimeline } from './timelineApi'
+import { customerName, formatDate, useCustomerCommerce, useCustomerHeader, useCustomerLinks, useCustomerTaxProfile } from './api'
 
-function Section({ title, children, aside }: { title: string; children: ReactNode; aside?: ReactNode }) {
-  return (
-    <section className="border-b px-5 py-5" aria-label={title}>
-      <div className="mb-3 flex items-center gap-2">
-        <h2 className="text-[12px] font-medium tracking-[.08em] text-[#8496ab] uppercase">{title}</h2>
-        {aside}
-      </div>
-      {children}
-    </section>
-  )
-}
-
-function Fields({ items }: { items: [string, ReactNode][] }) {
-  return (
-    <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2 xl:grid-cols-3">
-      {items.map(([label, value]) => (
-        <div key={label} className="min-w-0">
-          <dt className="text-[13px] text-muted-foreground">{label}</dt>
-          <dd className="text-[15px] break-words text-title">{value ?? '—'}</dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
-const addButton = 'inline-flex h-7 items-center gap-1 rounded-[6px] px-2 text-[13px] text-primary hover:bg-[#e2edfc]'
+const addButton = 'inline-flex h-7 items-center gap-1 rounded-[8px] px-2 text-[12px] font-medium text-primary hover:bg-[#e2edfc]'
 
 /** Cases of the customer (REQ-PRA-008): the open ones first, then the closed ones as history. */
 function CustomerCases({ customerId, name }: { customerId: number; name: string }) {
@@ -60,39 +39,39 @@ function CustomerCases({ customerId, name }: { customerId: number; name: string 
   const activation = items.filter((c) => activationTypes.has(c.caseTypeId)).sort((a, b) => b.openedAt.localeCompare(a.openedAt))[0]
   const row = (c: (typeof items)[number]) => (
     <li key={c.id}>
-      <Link to={`/pratiche/${c.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[7px] px-2 py-2 hover:bg-[#f3f7fc]">
-        <span className="text-[13px] text-muted-foreground tabular-nums">{c.number}</span>
-        <span className="text-[15px] text-title">{c.serviceName}{c.taxYear ? ` ${c.taxYear}` : ''}</span>
+      <Link to={`/pratiche/${c.id}`} className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-[10px] px-2 py-2 no-underline hover:bg-[#f5f9ff]">
+        <span className="text-[12px] text-subtle tabular-nums">{c.number}</span>
+        <span className="text-[13px] font-medium text-title">{c.serviceName}{c.taxYear ? ` ${c.taxYear}` : ''}</span>
         <StatusChip tone={c.closedAt ? 'success' : 'primary'}>{c.stageName}</StatusChip>
         {c.sla && c.sla.state !== 'Ok' && <StatusChip tone={slaTone(c.sla)}>{slaLabel(c.sla)}</StatusChip>}
-        <span className="ml-auto text-[13px] text-muted-foreground">
+        <span className="w-full text-[12px] text-muted-foreground">
           {c.closedAt ? `evasa il ${formatDate(c.closedAt)}` : `aperta il ${formatDate(c.openedAt)}`}{c.microTeam && ` · ${c.microTeam.name}`}
         </span>
       </Link>
     </li>
   )
   return (
-    <Section title="Pratiche" aside={canWrite && types.data && (
+    <CollapsiblePanel title="Pratiche" count={cases.data ? open.length : undefined} defaultOpen={false} aside={canWrite && types.data && (
       <button type="button" className={addButton} onClick={() => setCreating(true)}><RiAddLine className="size-4" aria-hidden /> Nuova pratica</button>
     )}>
-      {cases.isPending ? <p className="text-[15px] text-muted-foreground">Caricamento…</p>
-        : cases.isError ? <p className="text-[15px] text-destructive">{errorMessage(cases.error)}</p>
+      {cases.isPending ? <p className="text-[13px] text-muted-foreground">Caricamento…</p>
+        : cases.isError ? <p role="alert" className="text-[13px] text-danger-foreground">{errorMessage(cases.error)}</p>
           : (
             <>
               {activation && (
-                <p className="mb-2 flex flex-wrap items-center gap-2 text-[15px]">
+                <p className="mb-2 flex flex-wrap items-center gap-2 text-[13px]">
                   <span className="text-muted-foreground">{activation.typeName}</span>
                   <Link to={`/pratiche/${activation.id}`}>
                     <StatusChip tone={activation.closedAt ? 'success' : 'warning'}>{activation.closedAt ? 'Operativo' : activation.stageName}</StatusChip>
                   </Link>
-                  {!activation.closedAt && <span className="text-[13px] text-muted-foreground">dal {formatDate(activation.stageEnteredAt)}</span>}
+                  {!activation.closedAt && <span className="text-[12px] text-muted-foreground">dal {formatDate(activation.stageEnteredAt)}</span>}
                 </p>
               )}
-              {open.length === 0 && <p className="text-[15px] text-muted-foreground">Nessuna pratica aperta.</p>}
+              {open.length === 0 && <p className="text-[13px] text-muted-foreground">Nessuna pratica aperta.</p>}
               {open.length > 0 && <ul className="-mx-2 grid">{open.map(row)}</ul>}
               {closed.length > 0 && (
                 <>
-                  <button type="button" className="mt-2 text-[13px] text-primary hover:underline" onClick={() => setShowClosed((v) => !v)}>
+                  <button type="button" className="mt-2 text-[12px] font-medium text-primary hover:underline" onClick={() => setShowClosed((v) => !v)}>
                     {showClosed ? 'Nascondi le pratiche evase' : `Mostra le pratiche evase (${closed.length})`}
                   </button>
                   {showClosed && <ul className="-mx-2 mt-1 grid">{closed.map(row)}</ul>}
@@ -101,7 +80,7 @@ function CustomerCases({ customerId, name }: { customerId: number; name: string 
             </>
           )}
       {creating && types.data && <NewCaseDialog types={types.data} customer={{ customerId, name }} onClose={() => setCreating(false)} />}
-    </Section>
+    </CollapsiblePanel>
   )
 }
 
@@ -112,15 +91,34 @@ function CustomerTasks({ customerId, name }: { customerId: number; name: string 
   const [creating, setCreating] = useState(false)
   const items = tasks.data?.items ?? []
   return (
-    <Section title="Attività" aside={canWrite && (
+    <CollapsiblePanel title="Attività" count={tasks.data ? items.length : undefined} defaultOpen={false} bodyClassName="pb-3" aside={canWrite && (
       <button type="button" className={addButton} onClick={() => setCreating(true)}><RiAddLine className="size-4" aria-hidden /> Nuova attività</button>
     )}>
-      {tasks.isPending ? <p className="text-[15px] text-muted-foreground">Caricamento…</p>
-        : tasks.isError ? <p className="text-[15px] text-destructive">{errorMessage(tasks.error)}</p>
-          : items.length === 0 ? <p className="text-[15px] text-muted-foreground">Nessuna attività da fare.</p>
-            : <ul className="-mx-5 border-t">{items.map((t) => <TaskRow key={t.id} task={t} />)}</ul>}
+      {tasks.isPending ? <p className="px-[22px] text-[13px] text-muted-foreground">Caricamento…</p>
+        : tasks.isError ? <p role="alert" className="px-[22px] text-[13px] text-danger-foreground">{errorMessage(tasks.error)}</p>
+          : items.length === 0 ? <p className="px-[22px] text-[13px] text-muted-foreground">Nessuna attività da fare.</p>
+            : <ul className="border-t border-line">{items.map((t) => <TaskRow key={t.id} task={t} />)}</ul>}
       {creating && <NewTaskDialog customer={{ customerId, name }} onClose={() => setCreating(false)} />}
-    </Section>
+    </CollapsiblePanel>
+  )
+}
+
+/** "Ultime note": the newest note of the timeline, so it is read before anything else. */
+function LatestNote({ customerId }: { customerId: number }) {
+  const notes = useTimeline(customerId, 'note')
+  const latest = notes.data?.pages.flatMap((p) => p.items).find((i) => i.type === 'Note' && !i.note.deletedAt)
+  if (!latest || latest.type !== 'Note') return null
+  return (
+    <section aria-label="Ultime note" className="rounded-2xl border bg-card px-[22px] py-4">
+      <h2 className="mb-2 flex items-center gap-2 text-[15px] font-medium text-title">
+        <RiChat3Line className="size-4 text-primary" aria-hidden /> Ultime note
+      </h2>
+      <div className="mb-2 flex items-baseline gap-2 text-[12px] text-muted-foreground">
+        <span className="flex-1">{latest.note.author?.name ?? (latest.note.source === 'ActiveCampaign' ? 'ActiveCampaign' : '—')}</span>
+        <time dateTime={latest.at} className="text-[11px] text-subtle">{formatDateTime(latest.at)}</time>
+      </div>
+      <FeedBox>{latest.note.body}</FeedBox>
+    </section>
   )
 }
 
@@ -130,115 +128,128 @@ export function CustomerPage() {
   const header = useCustomerHeader(id)
   const tax = useCustomerTaxProfile(id)
   const links = useCustomerLinks(id)
+  const commerce = useCustomerCommerce(id)
   const c = header.data
   const canCases = useCan('cases.read')
   const canTasks = useCan('tasks.read')
+  const back = { to: '/clienti', label: 'Clienti' }
 
-  if (!Number.isInteger(id)) return <ListMessage error>Indirizzo del cliente non valido.</ListMessage>
+  if (!Number.isInteger(id)) return <><PageHeader standalone back={back} title="Cliente" /><ListMessage error>Indirizzo del cliente non valido.</ListMessage></>
+  if (header.isPending) return <><PageHeader standalone back={back} title="Cliente" /><ListMessage>Caricamento…</ListMessage></>
+  if (header.isError || !c) return <><PageHeader standalone back={back} title="Cliente" /><ListMessage error>{errorMessage(header.error)}</ListMessage></>
+
+  const name = customerName(c)
+  const t = tax.data
+  const commerceCount = commerce.data ? commerce.data.subscriptions.length + commerce.data.orders.length : undefined
 
   return (
     <>
-      <PageHeader
-        title={c ? customerName(c) : 'Cliente'}
-        actions={(
-          <Link to="/clienti" className="inline-flex h-10 items-center gap-1.5 rounded-[7px] px-3 text-[14px] text-primary hover:bg-[#e2edfc]">
-            <RiArrowLeftLine className="size-4" aria-hidden /> Clienti
-          </Link>
-        )}
-      />
-      {header.isPending ? <ListMessage>Caricamento…</ListMessage>
-        : header.isError ? <ListMessage error>{errorMessage(header.error)}</ListMessage>
-          : c && (
-            <>
-              <Section title="Anagrafica" aside={<StatusChip tone={c.isDisabled ? 'danger' : 'success'}>{c.isDisabled ? 'Account disattivato' : 'Account attivo'}</StatusChip>}>
-                <Fields items={[
-                  ['Denominazione', c.businessName],
-                  ['Email', c.email && <a className="text-primary hover:underline" href={`mailto:${c.email}`}>{c.email}</a>],
-                  ['Telefono', c.phone],
-                  ['Codice fiscale', c.taxCode],
-                  ['Partita IVA', c.vatNumber],
-                  ['Cliente dal', formatDate(c.acquiredAt)],
-                  ['Ultimo accesso alla Piattaforma', formatDateTime(c.lastLoginAt)],
-                  ['Codice cliente', c.customerId],
-                ]} />
-              </Section>
-              {!!links.data?.length && (
-                <nav aria-label="Collegamenti rapidi" className="flex flex-wrap gap-2 border-b px-5 py-3">
-                  {links.data.map((l) => (
-                    <a key={l.kind} href={l.url} target="_blank" rel="noopener noreferrer"
-                      className="inline-flex h-8 items-center gap-1.5 rounded-[7px] bg-[#e2edfc] px-3 text-[13px] text-primary hover:bg-[#cfdef6]">
-                      {l.label} <RiExternalLinkLine className="size-3.5" aria-hidden />
+      <PageHeader standalone back={back} title={name} />
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(300px,380px)_1fr]">
+        <div className="flex min-w-0 flex-col gap-3">
+          <section aria-label="Cliente" className="rounded-2xl border bg-card px-[22px] py-5">
+            <div className="flex items-center gap-4">
+              <Avatar name={name} size={56} color="#f97316" />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-[20px] leading-7 font-medium text-title">{name}</h2>
+                  <StatusChip tone={c.isDisabled ? 'danger' : 'success'}>{c.isDisabled ? 'Disattivato' : 'Attivo'}</StatusChip>
+                </div>
+                {(c.businessName || t?.legalFormLabel) && (
+                  <p className="text-[12px] text-muted-foreground">{[c.businessName, t?.legalFormLabel].filter(Boolean).join(' · ')}</p>
+                )}
+              </div>
+            </div>
+            <ul className="mt-4 flex flex-col gap-2">
+              <IconLine icon={<RiTimeLine />}>Cliente dal {formatDate(c.acquiredAt)}</IconLine>
+              <IconLine icon={<RiLoginBoxLine />}>Accesso alla Piattaforma {formatDateTime(c.lastLoginAt)}</IconLine>
+              {c.email && <IconLine icon={<RiMailLine />}><a href={`mailto:${c.email}`} className="text-foreground hover:text-primary">{c.email}</a></IconLine>}
+              {c.phone && <IconLine icon={<RiPhoneLine />}><a href={`tel:${c.phone}`} className="text-foreground hover:text-primary">{c.phone}</a></IconLine>}
+            </ul>
+            <div className="mt-4 flex flex-wrap gap-1.5">
+              {t?.accountingRegimeLabel && <Tag>{t.accountingRegimeLabel}</Tag>}
+              {t?.legalFormLabel && <Tag>{t.legalFormLabel}</Tag>}
+              <Tag>Codice {c.customerId}</Tag>
+            </div>
+            {!!links.data?.length && (
+              <nav aria-label="Collegamenti rapidi" className="mt-4 flex flex-wrap gap-2">
+                {links.data.map((l) => (
+                  <Button key={l.kind} asChild variant="outline" size="sm">
+                    <a href={l.url} target="_blank" rel="noopener noreferrer">
+                      {l.label} <RiExternalLinkLine aria-hidden />
                       <span className="sr-only">(si apre in una nuova scheda)</span>
                     </a>
-                  ))}
-                </nav>
-              )}
-              <Section title="Commercialista e micro team">
-                {c.advisor ? (
-                  <Fields items={[
-                    ['Commercialista', c.advisor.name],
-                    ['Assegnato dal', formatDate(c.advisor.assignedAt)],
-                    ['Micro team', c.microTeam?.name ?? <span className="text-muted-foreground">Nessun micro team attivo nel Hub</span>],
-                    ['Tax analyst', c.microTeam
-                      ? (c.microTeam.taxAnalysts.length ? c.microTeam.taxAnalysts.map((p) => p.name).join(', ') : 'Nessuno')
-                      : '—'],
-                  ]} />
-                ) : <p className="text-[15px] text-muted-foreground">Nessun commercialista assegnato nella Piattaforma.</p>}
-              </Section>
-              <Section title="Profilo fiscale" aside={tax.data && (
-                <StatusChip tone={tax.data.hasActiveDelegation ? 'success' : 'danger'}>
-                  {tax.data.hasActiveDelegation ? 'Delega valida' : 'Nessuna delega valida'}
-                </StatusChip>
-              )}>
-                {tax.isPending ? <p className="text-muted-foreground">Caricamento…</p>
-                  : tax.isError ? <p role="alert" className="text-danger-foreground">{errorMessage(tax.error)}</p>
-                    : (
-                      <>
-                        <Fields items={[
-                          ['Regime contabile', tax.data.accountingRegimeLabel],
-                          ['Forma giuridica', tax.data.legalFormLabel],
-                          ['ATECO principale', tax.data.primaryAtecoCode && `${tax.data.primaryAtecoCode}${tax.data.primaryAtecoDescription ? ` — ${tax.data.primaryAtecoDescription}` : ''}`],
-                          ['Inizio attività', formatDate(tax.data.activityStartDate)],
-                          ['Cassa previdenziale', tax.data.pensionFund],
-                          ['Regime IVA', tax.data.vatRegime],
-                        ]} />
-                        {tax.data.delegations.length > 0 && (
-                          <table className="mt-5 w-full border-collapse text-[14px]" aria-label="Deleghe">
-                            <thead>
-                              <tr className="text-left text-[12px] tracking-[.08em] text-[#8496ab] uppercase">
-                                <th className="border-b py-2 pr-4 font-medium">Delega</th>
-                                <th className="border-b py-2 pr-4 font-medium">Stato</th>
-                                <th className="border-b py-2 pr-4 font-medium">Dal</th>
-                                <th className="border-b py-2 font-medium">Al</th>
-                              </tr>
-                            </thead>
-                            <tbody>
-                              {tax.data.delegations.map((d) => (
-                                <tr key={d.delegationId}>
-                                  <td className="py-2 pr-4 text-title">{d.type ?? '—'}</td>
-                                  <td className="py-2 pr-4"><StatusChip tone={d.isActive ? 'success' : 'neutral'}>{d.status ?? (d.isActive ? 'Valida' : 'Non valida')}</StatusChip></td>
-                                  <td className="py-2 pr-4 whitespace-nowrap text-foreground">{formatDate(d.startDate)}</td>
-                                  <td className="py-2 whitespace-nowrap text-foreground">{formatDate(d.endDate)}</td>
-                                </tr>
-                              ))}
-                            </tbody>
-                          </table>
-                        )}
-                      </>
-                    )}
-              </Section>
-              <Section title="Abbonamento e acquisti">
-                <CustomerCommerce customerId={id} />
-              </Section>
-              {canCases && <CustomerCases customerId={id} name={customerName(c)} />}
-              {canTasks && <CustomerTasks customerId={id} name={customerName(c)} />}
-              {canTasks && <CustomerTime customerId={id} />}
-              <PersonCalls customerId={id} />
-              <PersonAutomations person={{ customerId: id }} />
-              <DirectEmails link={{ customerId: id }} defaultTo={c.email} />
-              <Timeline customerId={id} />
-            </>
-          )}
+                  </Button>
+                ))}
+              </nav>
+            )}
+          </section>
+          <LatestNote customerId={id} />
+          <CollapsiblePanel title="Anagrafica e assegnazione">
+            <InfoGrid items={[
+              ['Codice fiscale', c.taxCode],
+              ['Partita IVA', c.vatNumber],
+              ['Commercialista', c.advisor?.name ?? <span className="text-[#c2410c]">Non assegnato</span>],
+              ['Micro team', c.advisor ? c.microTeam?.name ?? 'Nessun micro team attivo nel Hub' : null],
+              ['Tax analyst', c.microTeam ? (c.microTeam.taxAnalysts.length ? c.microTeam.taxAnalysts.map((p) => p.name).join(', ') : 'Nessuno') : null],
+              ['Codice cliente', c.customerId],
+              ...(c.advisor ? [['Assegnato dal', formatDate(c.advisor.assignedAt)] as [string, ReactNode]] : []),
+              ['Denominazione', c.businessName],
+            ]} />
+          </CollapsiblePanel>
+          <CollapsiblePanel title="Profilo fiscale">
+            {tax.isPending ? <p className="text-[13px] text-muted-foreground">Caricamento…</p>
+              : tax.isError ? <p role="alert" className="text-[13px] text-danger-foreground">{errorMessage(tax.error)}</p>
+                : (
+                  <div className="flex flex-col gap-3">
+                    <div className="flex gap-3 rounded-[12px] border px-3.5 py-3">
+                      <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-[#f97316] text-white"><RiFolderLine className="size-4" /></span>
+                      <div className="min-w-0">
+                        <div className="text-[14px] font-medium text-title">{tax.data.accountingRegimeLabel ?? 'Regime non indicato'}</div>
+                        <div className="text-[12px] text-muted-foreground">
+                          {[tax.data.primaryAtecoCode && `ATECO ${tax.data.primaryAtecoCode}${tax.data.primaryAtecoDescription ? ` — ${tax.data.primaryAtecoDescription}` : ''}`, tax.data.pensionFund]
+                            .filter(Boolean).join(' · ') || 'ATECO non indicato'}
+                        </div>
+                      </div>
+                    </div>
+                    <InfoGrid items={[
+                      ['Forma giuridica', tax.data.legalFormLabel],
+                      ['Inizio attività', formatDate(tax.data.activityStartDate)],
+                      ['Regime IVA', tax.data.vatRegime],
+                    ]} />
+                    {tax.data.delegations.length === 0 ? (
+                      <div className="flex items-center gap-3 rounded-[12px] border px-3.5 py-3">
+                        <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-[#8496ab] text-white"><RiSafe2Line className="size-4" /></span>
+                        <span className="flex-1 text-[13px] text-title">Cassetto fiscale</span>
+                        <StatusChip tone="danger">Nessuna delega valida</StatusChip>
+                      </div>
+                    ) : tax.data.delegations.map((d) => (
+                      <div key={d.delegationId} className="flex items-center gap-3 rounded-[12px] border px-3.5 py-3">
+                        <span aria-hidden className={`flex size-9 shrink-0 items-center justify-center rounded-[10px] text-white ${d.isActive ? 'bg-[#1f9d6b]' : 'bg-[#8496ab]'}`}>
+                          <RiSafe2Line className="size-4" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="text-[14px] font-medium text-title">{d.type ?? 'Delega'}</div>
+                          <div className="text-[12px] text-muted-foreground">Delega dal {formatDate(d.startDate)} al {formatDate(d.endDate)}</div>
+                        </div>
+                        <StatusChip tone={d.isActive ? 'success' : 'neutral'}>{d.status ?? (d.isActive ? 'Delega valida' : 'Non valida')}</StatusChip>
+                      </div>
+                    ))}
+                  </div>
+                )}
+          </CollapsiblePanel>
+          {canCases && <CustomerCases customerId={id} name={name} />}
+          {canTasks && <CustomerTasks customerId={id} name={name} />}
+          <CollapsiblePanel title="Abbonamento e acquisti" count={commerceCount} defaultOpen={false}>
+            <CustomerCommerce customerId={id} />
+          </CollapsiblePanel>
+          {canTasks && <CustomerTime customerId={id} />}
+          <PersonCalls customerId={id} />
+          <PersonAutomations person={{ customerId: id }} />
+          <DirectEmails link={{ customerId: id }} defaultTo={c.email} />
+        </div>
+        <Timeline customerId={id} />
+      </div>
     </>
   )
 }

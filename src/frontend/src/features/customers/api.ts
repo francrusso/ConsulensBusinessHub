@@ -110,3 +110,15 @@ export type CustomerLink = { kind: 'platform' | 'wooOrders' | 'wordPressUser'; l
 export const useCustomerLinks = (id: number) =>
   useQuery({ queryKey: customerKeys.links(id), enabled: Number.isInteger(id), staleTime: 5 * 60_000,
     queryFn: ({ signal }) => apiGet<CustomerLink[]>(`/customers/${id}/links`, signal) })
+
+/** Subscriptions and orders of the customer, read from WooCommerce (D-129). */
+export type Subscription = {
+  id: number; status: string; planName: string | null; billingPeriod: string | null; billingInterval: number; total: number
+  paymentMethodTitle: string | null; startDate: string | null; nextPaymentDate: string | null; lastPaymentDate: string | null
+  paymentRetryDate: string | null; endDate: string | null
+}
+export type Order = { id: number; number: string | null; status: string; total: number; paymentMethodTitle: string | null; createdAt: string; paidAt: string | null; items: string[] }
+export type Commerce = { configured: boolean; syncedAt: string | null; subscriptions: Subscription[]; orders: Order[] }
+
+export const useCustomerCommerce = (customerId: number) =>
+  useQuery({ queryKey: ['customers', customerId, 'commerce'], queryFn: ({ signal }) => apiGet<Commerce>(`/customers/${customerId}/commerce`, signal) })

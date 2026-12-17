@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { RiDownloadLine } from '@remixicon/react'
-import { ListMessage, PageHeader } from '@/components/common/PageHeader'
+import { ListMessage, Page, PageHeader } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useCurrentUser } from '@/features/auth/useCurrentUser'
@@ -18,16 +18,16 @@ export function TimeReportPage() {
   const [month, setMonth] = useState(todayIso().slice(0, 7))
   const [asked, setAsked] = useState<string | null>(null)
   const report = useTimeReport(asked ?? '', allowed && asked !== null)
-  if (!allowed) return <><PageHeader title="Rapporto tempo" /><ListMessage>Il rapporto del tempo per persona richiede un permesso dedicato.</ListMessage></>
+  if (!allowed) return <Page><PageHeader title="Rapporto tempo" /><ListMessage>Il rapporto del tempo per persona richiede un permesso dedicato.</ListMessage></Page>
   const off = report.error instanceof ApiError && report.error.status === 503
   const byPerson = new Map<string, number>()
   for (const r of report.data?.rows ?? []) byPerson.set(r.staffName, (byPerson.get(r.staffName) ?? 0) + r.minutes)
   return (
-    <>
+    <Page>
       <PageHeader title="Rapporto tempo" />
-      <form className="flex flex-wrap items-center gap-3 px-5 py-3" onSubmit={(e) => { e.preventDefault(); setAsked(month) }}>
-        <label htmlFor="report-month" className="text-sm text-muted-foreground">Mese</label>
-        <Input id="report-month" type="month" className="w-44" value={month} max={todayIso().slice(0, 7)} onChange={(e) => setMonth(e.target.value)} />
+      <form className="flex flex-wrap items-center gap-2.5 px-[22px] py-3" onSubmit={(e) => { e.preventDefault(); setAsked(month) }}>
+        <label htmlFor="report-month" className="text-[14px] text-foreground">Mese</label>
+        <Input id="report-month" type="month" className="h-8 w-[140px] rounded-[15px] text-[14px] text-foreground" value={month} max={todayIso().slice(0, 7)} onChange={(e) => setMonth(e.target.value)} />
         <Button type="submit">Mostra</Button>
         {report.data && (
           <Button variant="outline" asChild>
@@ -41,26 +41,26 @@ export function TimeReportPage() {
           : off ? <ListMessage>Il rapporto per persona non è ancora attivo: si attiva dopo gli adempimenti verso il personale (OI-37).</ListMessage>
             : report.isError ? <ListMessage error>{errorMessage(report.error)}</ListMessage>
               : report.data.rows.length === 0 ? <ListMessage>Nessun tempo registrato nel mese.</ListMessage> : (
-                <div className="grid gap-6 px-5 pb-6 lg:grid-cols-[280px_1fr]">
-                  <section aria-label="Per persona">
-                    <h2 className="mb-2 text-[12px] font-medium tracking-[.08em] text-[#8496ab] uppercase">Per persona</h2>
-                    <ul className="text-sm">
+                <div className="grid items-start gap-5 px-[22px] pt-2 pb-6 lg:grid-cols-[300px_1fr]">
+                  <section aria-labelledby="report-by-person" className="rounded-[12px] border bg-card">
+                    <h2 id="report-by-person" className="border-b border-line px-4 py-3 font-sans text-[15px] font-medium">Per persona</h2>
+                    <ul className="px-4 py-1 text-[14px]">
                       {[...byPerson].sort((a, b) => b[1] - a[1]).map(([name, minutes]) => (
-                        <li key={name} className="flex justify-between border-b py-1.5"><span className="text-title">{name}</span><span className="font-medium">{formatMinutes(minutes)}</span></li>
+                        <li key={name} className="flex justify-between border-b border-line py-2"><span className="text-title">{name}</span><span className="font-medium text-title tabular-nums">{formatMinutes(minutes)}</span></li>
                       ))}
-                      <li className="flex justify-between py-1.5 font-medium"><span>Totale</span><span>{formatMinutes(report.data.totalMinutes)}</span></li>
+                      <li className="flex justify-between py-2 font-medium text-title"><span>Totale</span><span className="tabular-nums">{formatMinutes(report.data.totalMinutes)}</span></li>
                     </ul>
                   </section>
-                  <section aria-label="Per persona e cliente">
-                    <h2 className="mb-2 text-[12px] font-medium tracking-[.08em] text-[#8496ab] uppercase">Per persona e cliente</h2>
-                    <table className="w-full text-sm">
-                      <thead><tr className="border-b text-left text-[13px] text-muted-foreground"><th className="py-2 font-normal">Persona</th><th className="py-2 font-normal">Cliente</th><th className="py-2 text-right font-normal">Tempo</th></tr></thead>
+                  <section aria-labelledby="report-by-customer" className="min-w-0 overflow-x-auto rounded-[12px] border bg-card">
+                    <h2 id="report-by-customer" className="border-b border-line px-4 py-3 font-sans text-[15px] font-medium">Per persona e cliente</h2>
+                    <table className="w-full text-[14px]">
+                      <thead><tr className="border-b border-line text-left text-[11px] tracking-[.08em] text-subtle uppercase"><th className="px-4 py-2.5 font-medium">Persona</th><th className="px-2 py-2.5 font-medium">Cliente</th><th className="px-4 py-2.5 text-right font-medium">Tempo</th></tr></thead>
                       <tbody>
                         {report.data.rows.map((r) => (
-                          <tr key={`${r.staffUserId}:${r.customerId ?? 'none'}`} className="border-b">
-                            <td className="py-1.5 text-title">{r.staffName}</td>
-                            <td className="py-1.5 text-foreground">{r.customerName}</td>
-                            <td className="py-1.5 text-right font-medium">{formatMinutes(r.minutes)}</td>
+                          <tr key={`${r.staffUserId}:${r.customerId ?? 'none'}`} className="border-b border-line last:border-b-0">
+                            <td className="px-4 py-2 text-title">{r.staffName}</td>
+                            <td className="px-2 py-2 text-foreground">{r.customerName}</td>
+                            <td className="px-4 py-2 text-right font-medium text-title tabular-nums">{formatMinutes(r.minutes)}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -68,6 +68,6 @@ export function TimeReportPage() {
                   </section>
                 </div>
               )}
-    </>
+    </Page>
   )
 }

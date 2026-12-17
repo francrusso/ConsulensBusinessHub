@@ -2,32 +2,41 @@ import { useState, type FormEvent, type ReactNode } from 'react'
 import { PersonAutomations, PersonCalls } from '@/features/automations/PersonPanels'
 import { DirectEmails } from '@/features/email/DirectEmails'
 import { Link, useParams } from 'react-router'
-import { RiAddLine, RiCheckLine, RiCloseLine, RiTimeLine } from '@remixicon/react'
-import { ListMessage, PageHeader, StatusChip, TintedButton } from '@/components/common/PageHeader'
+import {
+  RiAddLine, RiArrowRightLine, RiCalendarLine, RiChat3Line, RiCheckboxLine, RiFilter3Line, RiLayoutGridLine, RiMailLine, RiPhoneLine, RiTimeLine,
+  RiUserStarLine,
+} from '@remixicon/react'
+import { FilterTabs, ListMessage, PageHeader, Panel, Pill, StatusChip, Tag } from '@/components/common/PageHeader'
 import { ManagedNotice } from '@/components/common/ManagedNotice'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { formatDateTime, useStaff } from '@/features/admin/api'
 import { useCan } from '@/features/auth/useCurrentUser'
+import { Avatar } from '@/features/customers/Avatar'
+import { CollapsiblePanel, FeedBox, FeedEntry, IconLine, InfoGrid } from '@/features/customers/DetailPanels'
 import { formatDate } from '@/features/customers/api'
 import { NewTaskDialog, textareaClass } from '@/features/tasks/NewTaskDialog'
 import { TaskRow } from '@/features/tasks/TasksPage'
 import { useTasks } from '@/features/tasks/api'
 import { apiPatch, apiPost, errorMessage } from '@/lib/api'
 import {
-  type LostReason, type Opportunity, type OpportunityDetail, type Stage, type TaxRegime, channelLabels, eventLabels, formatEuro, lostReasonLabels,
-  regimeLabels, stageLabels, stageTone, useCrmMutation, useCrmNotes, useOpportunity, useOpportunityEvents,
+  type CrmNote, type LostReason, type Opportunity, type OpportunityDetail, type OpportunityEvent, type Stage, type TaxRegime, channelLabels, eventLabels,
+  formatEuro, lostReasonLabels, regimeLabels, stageDots, stageLabels, stageTone, useCrmMutation, useCrmNotes, useOpportunity, useOpportunityEvents,
 } from './api'
+
+const back = { to: '/vendite', label: 'Pipeline contatti' }
 
 /** Dettaglio opportunità (REQ-CRM-001, 002, 006): stage, owner, notes, tasks, history. With a customer linked, opening it is logged. */
 export function OpportunityPage() {
   const id = Number(useParams().opportunityId)
   const detail = useOpportunity(id)
-  if (detail.isPending) return <><PageHeader title="Opportunità" /><ListMessage>Caricamento…</ListMessage></>
-  if (detail.isError) return <><PageHeader title="Opportunità" /><ListMessage error>{errorMessage(detail.error)}</ListMessage></>
+  if (detail.isPending) return <><PageHeader standalone back={back} title="Opportunità" /><ListMessage>Caricamento…</ListMessage></>
+  if (detail.isError) return <><PageHeader standalone back={back} title="Opportunità" /><ListMessage error>{errorMessage(detail.error)}</ListMessage></>
   return <OpportunityView detail={detail.data} />
 }
+
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit', year: '2-digit' })
 
 function OpportunityView({ detail }: { detail: OpportunityDetail }) {
   const o = detail.opportunity
@@ -38,51 +47,57 @@ function OpportunityView({ detail }: { detail: OpportunityDetail }) {
   const open = o.stage === 'ToContact' || o.stage === 'InContact'
   return (
     <>
-      <PageHeader title={o.number} />
-      <div className="border-b px-5 py-4">
-        <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
-          <Link to="/vendite" className="hover:text-primary">Vendite</Link><span>/</span><span>{o.number}</span>
-        </div>
-        <h2 className="mt-1 text-[20px] font-medium text-title">{o.contact.name}</h2>
-        <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px]">
-          <a href={`mailto:${c.email}`} className="text-secondary">{c.email}</a>
-          {c.phone && <a href={`tel:${c.phone}`} className="text-secondary">{c.phone}</a>}
-          <span className="text-muted-foreground">Aperta il {formatDate(o.openedAt)} · {channelLabels[o.source.channel]}</span>
-          <StatusChip tone={stageTone(o.stage)}>{stageLabels[o.stage]}{o.stage === 'Lost' && o.lostReason ? ` · ${lostReasonLabels[o.lostReason]}` : ''}</StatusChip>
-          {open && o.inactiveDays >= 30 && (
-            <span className="flex items-center gap-1 text-[#8a5a00]"><RiTimeLine className="size-4" aria-hidden /> Nessuna attività da {o.inactiveDays} giorni</span>
-          )}
-          {c.customerId && <Link to={`/clienti/${c.customerId}`} className="font-medium text-secondary">È cliente: {c.customerName ?? `#${c.customerId}`}</Link>}
-          {o.activationCaseId && <Link to={`/pratiche/${o.activationCaseId}`} className="font-medium text-secondary">Attivazione PR-{o.activationCaseId}</Link>}
-          {o.stage === 'Won' && !o.activationCaseId && (!o.taxRegime || o.taxRegime === 'Other') && (
-            <span className="text-[#8a5a00]">Attivazione in attesa del regime: indicalo nei dettagli</span>
-          )}
-        </div>
-      </div>
-      {o.managedBy && <div className="px-5 pt-4"><ManagedNotice managedBy={o.managedBy} what="L'opportunità" /></div>}
-      <StageBar o={o} canWrite={editable} />
-      <div className="grid gap-0 xl:grid-cols-[1fr_340px]">
-        <div className="min-w-0 xl:border-r">
+      <PageHeader standalone back={back} title={`${o.number} · ${o.contact.name}`} />
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(300px,380px)_1fr]">
+        <div className="flex min-w-0 flex-col gap-3">
+          <section aria-label="Lead" className="rounded-2xl border bg-card px-[22px] py-5">
+            <div className="flex items-center gap-4">
+              <Avatar name={o.contact.name} size={56} color="#8b5cf6" />
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-[20px] leading-7 font-medium text-title">{o.contact.name}</h2>
+                  <StatusChip tone={stageTone(o.stage)}>{stageLabels[o.stage]}</StatusChip>
+                </div>
+                <p className="text-[12px] text-muted-foreground">{o.number} · Lead da {channelLabels[o.source.channel]}</p>
+              </div>
+            </div>
+            <ul className="mt-4 flex flex-col gap-2">
+              <IconLine icon={<RiCalendarLine />}>Aperta il {formatDate(o.openedAt)}</IconLine>
+              <IconLine icon={<RiMailLine />}><a href={`mailto:${c.email}`} className="text-foreground hover:text-primary">{c.email}</a></IconLine>
+              {c.phone && <IconLine icon={<RiPhoneLine />}><a href={`tel:${c.phone}`} className="text-foreground hover:text-primary">{c.phone}</a></IconLine>}
+            </ul>
+            <div className="mt-4 flex flex-wrap gap-1.5">
+              {o.taxRegime && <Tag>{regimeLabels[o.taxRegime]}</Tag>}
+              <Tag>{o.source.campaign ?? channelLabels[o.source.channel]}</Tag>
+              {o.value !== null && <Tag>{formatEuro(o.value)}</Tag>}
+            </div>
+            {(c.customerId || o.activationCaseId || (open && o.inactiveDays >= 30) || (o.stage === 'Won' && !o.activationCaseId && (!o.taxRegime || o.taxRegime === 'Other'))) && (
+              <div className="mt-4 flex flex-col gap-1.5 text-[13px]">
+                {open && o.inactiveDays >= 30 && (
+                  <span className="flex items-center gap-1 text-[#8a5a00]"><RiTimeLine className="size-4" aria-hidden /> Nessuna attività da {o.inactiveDays} giorni</span>
+                )}
+                {c.customerId && <Link to={`/clienti/${c.customerId}`} className="font-medium text-secondary">È cliente: {c.customerName ?? `#${c.customerId}`}</Link>}
+                {o.activationCaseId && <Link to={`/pratiche/${o.activationCaseId}`} className="font-medium text-secondary">Attivazione PR-{o.activationCaseId}</Link>}
+                {o.stage === 'Won' && !o.activationCaseId && (!o.taxRegime || o.taxRegime === 'Other') && (
+                  <span className="text-[#8a5a00]">Attivazione in attesa del regime: indicalo nei dati</span>
+                )}
+              </div>
+            )}
+          </section>
+          {o.managedBy && <ManagedNotice managedBy={o.managedBy} what="L'opportunità" />}
+          <StageBar o={o} canWrite={editable} />
           <TasksSection o={o} canWrite={canWrite} />
-          <NotesSection contactId={c.id} opportunityId={o.id} canWrite={canWrite} />
-          <DirectEmails link={{ contactId: c.id, opportunityId: o.id }} defaultTo={c.email} heading="h3" />
-          <HistorySection id={o.id} />
-        </div>
-        <aside className="flex flex-col">
           <DetailsSection o={o} canWrite={editable} />
-          <PersonCalls contactId={c.id} heading="h3" />
-          <PersonAutomations person={{ opportunityId: o.id }} heading="h3" />
-          <Panel title="Contatto">
-            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
-              <dt className="text-muted-foreground">Consenso offerte</dt>
-              <dd>{c.marketingConsent ? `Sì, dal ${formatDate(c.marketingConsentAt)}` : c.unsubscribedAt ? `Revocato il ${formatDate(c.unsubscribedAt)}` : 'No'}</dd>
-              {c.marketingConsentSource && <><dt className="text-muted-foreground">Fonte consenso</dt><dd className="break-words">{c.marketingConsentSource}</dd></>}
-              <dt className="text-muted-foreground">Nel Hub dal</dt><dd>{formatDate(c.createdAt)}</dd>
-            </dl>
-          </Panel>
+          <CollapsiblePanel title="Contatto">
+            <InfoGrid items={[
+              ['Consenso offerte', c.marketingConsent ? `Sì, dal ${formatDate(c.marketingConsentAt)}` : c.unsubscribedAt ? `Revocato il ${formatDate(c.unsubscribedAt)}` : 'No'],
+              ['Nel Hub dal', formatDate(c.createdAt)],
+              ...(c.marketingConsentSource ? [['Fonte consenso', c.marketingConsentSource] as [string, ReactNode]] : []),
+            ]} />
+          </CollapsiblePanel>
           {detail.otherOpportunities.length > 0 && (
-            <Panel title="Altre opportunità">
-              <ul className="flex flex-col gap-1.5 text-sm">
+            <CollapsiblePanel title="Altre opportunità" count={detail.otherOpportunities.length}>
+              <ul className="flex flex-col gap-2 text-[13px]">
                 {detail.otherOpportunities.map((x) => (
                   <li key={x.id} className="flex items-center gap-2">
                     <Link to={`/vendite/${x.id}`} className="font-medium text-secondary">{x.number}</Link>
@@ -91,29 +106,21 @@ function OpportunityView({ detail }: { detail: OpportunityDetail }) {
                   </li>
                 ))}
               </ul>
-            </Panel>
+            </CollapsiblePanel>
           )}
-        </aside>
+          <DirectEmails link={{ contactId: c.id, opportunityId: o.id }} defaultTo={c.email} heading="h3" />
+          <PersonCalls contactId={c.id} heading="h3" />
+          <PersonAutomations person={{ opportunityId: o.id }} heading="h3" />
+        </div>
+        <ActivityFeed o={o} contactId={c.id} canWrite={canWrite} />
       </div>
     </>
   )
 }
 
-function Panel({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
-  return (
-    <section className="border-b px-5 py-4">
-      <div className="mb-3 flex items-center gap-2">
-        <h3 className="text-[15px] font-medium text-title">{title}</h3>
-        <div className="flex-1" />
-        {action}
-      </div>
-      {children}
-    </section>
-  )
-}
-
 const stages: Stage[] = ['ToContact', 'InContact', 'Won', 'Lost']
 
+/** "Fase della trattativa": the four stages as pills; choosing one asks for confirmation (and the reason, when lost). */
 function StageBar({ o, canWrite }: { o: Opportunity; canWrite: boolean }) {
   const [target, setTarget] = useState<Stage | null>(null)
   const [reason, setReason] = useState<LostReason | ''>('')
@@ -124,46 +131,49 @@ function StageBar({ o, canWrite }: { o: Opportunity; canWrite: boolean }) {
     () => { setTarget(null); setReason(''); setNote('') },
   )
   return (
-    <div className="border-b px-5 py-4">
+    <section aria-label="Fase della trattativa" className="rounded-2xl border bg-card px-[22px] py-4">
+      <div className="mb-3 flex items-center gap-2">
+        <RiFilter3Line className="size-4 text-primary" aria-hidden />
+        <h2 className="text-[15px] font-medium text-title">Fase della trattativa</h2>
+        <span className="ml-auto text-[11px] text-subtle">dal {shortDate(o.stageEnteredAt)}</span>
+      </div>
       <ol className="flex flex-wrap gap-2" aria-label="Fasi">
         {stages.map((s) => {
           const current = s === o.stage
           return (
             <li key={s}>
-              <button type="button" disabled={!canWrite || current} onClick={() => setTarget(s)} aria-current={current ? 'step' : undefined}
-                className={`flex h-9 items-center gap-2 rounded-full border px-3.5 text-[14px] transition-colors disabled:cursor-default ${
-                  current ? (s === 'Won' ? 'border-success-foreground bg-[#eefaf4] text-success-foreground' : s === 'Lost' ? 'border-[#d64550] bg-[#fdeef0] text-danger-foreground' : 'border-primary bg-primary text-white')
-                    : 'bg-card text-foreground hover:border-primary/50'}`}>
-                {s === 'Won' ? <RiCheckLine className="size-4" aria-hidden /> : s === 'Lost' ? <RiCloseLine className="size-4" aria-hidden /> : null}
+              <Pill selected={current} dot={stageDots[s]} disabled={!canWrite || current} onClick={() => setTarget(s)} aria-current={current ? 'step' : undefined}
+                className="disabled:cursor-default">
                 {stageLabels[s]}
-              </button>
+              </Pill>
             </li>
           )
         })}
       </ol>
+      {o.stage === 'Lost' && o.lostReason && <p className="mt-3 text-[13px] text-muted-foreground">Motivo: {lostReasonLabels[o.lostReason]}{o.lostNote ? ` · ${o.lostNote}` : ''}</p>}
       {target && (
-        <form className="mt-3 flex flex-col gap-2 rounded-[10px] border bg-muted/50 p-3" onSubmit={(e: FormEvent) => { e.preventDefault(); move.mutate(undefined) }}>
-          <p className="text-sm">
-            Spostare l'opportunità in <strong>{stageLabels[target]}</strong>?
+        <form className="mt-3 flex flex-col gap-2 rounded-[10px] bg-[#f2f5fa] p-3" onSubmit={(e: FormEvent) => { e.preventDefault(); move.mutate(undefined) }}>
+          <p className="text-[13px] text-title">
+            Spostare l'opportunità in <strong className="font-medium">{stageLabels[target]}</strong>?
             {target === 'Won' && " Il cliente si collega da solo quando la stessa email è un cliente della Piattaforma."}
             {(o.stage === 'Won' || o.stage === 'Lost') && (target === 'ToContact' || target === 'InContact') && " L'opportunità verrà riaperta."}
           </p>
           {target === 'Lost' && (
             <>
               <Select value={reason} onValueChange={(v) => setReason(v as LostReason)}>
-                <SelectTrigger aria-label="Motivo" className="w-full max-w-sm"><SelectValue placeholder="Motivo della perdita" /></SelectTrigger>
+                <SelectTrigger aria-label="Motivo" className="w-full"><SelectValue placeholder="Motivo della perdita" /></SelectTrigger>
                 <SelectContent>{Object.entries(lostReasonLabels).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}</SelectContent>
               </Select>
-              <textarea className={textareaClass} placeholder="Dettaglio (facoltativo)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} />
+              <textarea aria-label="Dettaglio della perdita" className={textareaClass} placeholder="Dettaglio (facoltativo)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={2000} />
             </>
           )}
           <div className="flex gap-2">
-            <Button type="submit" disabled={move.isPending || (target === 'Lost' && !reason)}>{move.isPending ? 'Salvataggio…' : 'Conferma'}</Button>
-            <Button type="button" variant="outline" onClick={() => setTarget(null)}>Annulla</Button>
+            <Button type="submit" size="sm" disabled={move.isPending || (target === 'Lost' && !reason)}>{move.isPending ? 'Salvataggio…' : 'Conferma'}</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => setTarget(null)}>Annulla</Button>
           </div>
         </form>
       )}
-    </div>
+    </section>
   )
 }
 
@@ -171,74 +181,118 @@ function DetailsSection({ o, canWrite }: { o: Opportunity; canWrite: boolean }) 
   const staff = useStaff()
   const [value, setValue] = useState(o.value === null ? '' : String(o.value))
   const update = useCrmMutation((body: object) => apiPatch(`/opportunities/${o.id}`, body, o.version), 'Opportunità aggiornata')
+  const label = 'text-[11px] leading-4 text-subtle'
   return (
-    <Panel title="Dati">
-      <div className="flex flex-col gap-3 text-sm">
-        <label className="grid gap-1.5">
-          <span className="text-muted-foreground">Commerciale</span>
-          <Select value={o.owner?.staffUserId ?? 'none'} disabled={!canWrite || update.isPending}
-            onValueChange={(v) => update.mutate({ changeOwner: true, ownerStaffUserId: v === 'none' ? null : v })}>
-            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">Nessuno</SelectItem>
-              {(staff.data ?? []).filter((s) => s.isActive || s.id === o.owner?.staffUserId).map((s) => <SelectItem key={s.id} value={s.id}>{s.displayName}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        </label>
-        <label className="grid gap-1.5">
-          <span className="text-muted-foreground">Regime</span>
-          <Select value={o.taxRegime ?? 'none'} disabled={!canWrite || update.isPending}
-            onValueChange={(v) => update.mutate(v === 'none' ? { clearTaxRegime: true } : { taxRegime: v as TaxRegime })}>
-            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="none">Non indicato</SelectItem>
-              {Object.entries(regimeLabels).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
-            </SelectContent>
-          </Select>
-        </label>
-        <form className="grid gap-1.5" onSubmit={(e) => {
+    <CollapsiblePanel title="Dati">
+      <div className="flex flex-col gap-3">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-3">
+          <label className="grid min-w-0 gap-1">
+            <span className={label}>Commerciale</span>
+            <Select value={o.owner?.staffUserId ?? 'none'} disabled={!canWrite || update.isPending}
+              onValueChange={(v) => update.mutate({ changeOwner: true, ownerStaffUserId: v === 'none' ? null : v })}>
+              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Nessuno</SelectItem>
+                {(staff.data ?? []).filter((s) => s.isActive || s.id === o.owner?.staffUserId).map((s) => <SelectItem key={s.id} value={s.id}>{s.displayName}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </label>
+          <label className="grid min-w-0 gap-1">
+            <span className={label}>Regime</span>
+            <Select value={o.taxRegime ?? 'none'} disabled={!canWrite || update.isPending}
+              onValueChange={(v) => update.mutate(v === 'none' ? { clearTaxRegime: true } : { taxRegime: v as TaxRegime })}>
+              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="none">Non indicato</SelectItem>
+                {Object.entries(regimeLabels).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
+              </SelectContent>
+            </Select>
+          </label>
+        </div>
+        <form className="grid gap-1" onSubmit={(e) => {
           e.preventDefault()
           update.mutate(value.trim() === '' ? { clearValue: true } : { value: Number(value.replace(',', '.')) })
         }}>
-          <label htmlFor="opp-value" className="text-muted-foreground">Valore (€) · attuale {formatEuro(o.value)}</label>
+          <label htmlFor="opp-value" className={label}>Valore (€) · attuale {formatEuro(o.value)}</label>
           <div className="flex gap-2">
-            <Input id="opp-value" inputMode="decimal" value={value} disabled={!canWrite} onChange={(e) => setValue(e.target.value)} />
-            {canWrite && <Button type="submit" variant="outline" disabled={update.isPending}>Salva</Button>}
+            <Input id="opp-value" inputMode="decimal" value={value} disabled={!canWrite} onChange={(e) => setValue(e.target.value)} className="h-8" />
+            {canWrite && <Button type="submit" size="sm" variant="outline" className="h-8" disabled={update.isPending}>Salva</Button>}
           </div>
         </form>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5">
-          <dt className="text-muted-foreground">Fonte</dt><dd>{channelLabels[o.source.channel]}</dd>
-          {o.source.campaign && <><dt className="text-muted-foreground">Campagna</dt><dd>{o.source.campaign}</dd></>}
-          {o.source.adSet && <><dt className="text-muted-foreground">Gruppo annunci</dt><dd>{o.source.adSet}</dd></>}
-          {o.source.ad && <><dt className="text-muted-foreground">Annuncio</dt><dd>{o.source.ad}</dd></>}
-          {o.source.form && <><dt className="text-muted-foreground">Modulo</dt><dd>{o.source.form}</dd></>}
-          <dt className="text-muted-foreground">Ultima attività</dt><dd>{formatDateTime(o.lastActivityAt)}</dd>
-          {o.closedAt && <><dt className="text-muted-foreground">Chiusa il</dt><dd>{formatDateTime(o.closedAt)}</dd></>}
-          {o.lostNote && <><dt className="text-muted-foreground">Dettaglio perdita</dt><dd>{o.lostNote}</dd></>}
-        </dl>
+        <InfoGrid items={[
+          ['Fonte', channelLabels[o.source.channel]],
+          ...(o.source.campaign ? [['Campagna', o.source.campaign] as [string, ReactNode]] : []),
+          ...(o.source.adSet ? [['Gruppo annunci', o.source.adSet] as [string, ReactNode]] : []),
+          ...(o.source.ad ? [['Annuncio', o.source.ad] as [string, ReactNode]] : []),
+          ...(o.source.form ? [['Modulo', o.source.form] as [string, ReactNode]] : []),
+          ['Ultima attività', formatDateTime(o.lastActivityAt)],
+          ['Aperta il', formatDate(o.openedAt)],
+          ...(o.closedAt ? [['Chiusa il', formatDateTime(o.closedAt)] as [string, ReactNode]] : []),
+        ]} />
       </div>
-    </Panel>
+    </CollapsiblePanel>
   )
 }
 
 function TasksSection({ o, canWrite }: { o: Opportunity; canWrite: boolean }) {
   const [creating, setCreating] = useState(false)
   const tasks = useTasks({ assignee: 'anyone', status: 'all', opportunityId: o.id })
+  const items = tasks.data?.items ?? []
   return (
-    <Panel title="Attività" action={canWrite && <TintedButton onClick={() => setCreating(true)}><RiAddLine aria-hidden /> Nuova attività</TintedButton>}>
-      {tasks.isPending ? <p className="text-sm text-muted-foreground">Caricamento…</p>
-        : tasks.isError ? <p className="text-sm text-danger-foreground">{errorMessage(tasks.error)}</p>
-          : tasks.data.items.length === 0 ? <p className="text-sm text-muted-foreground">Nessuna attività, per esempio "Richiamare giovedì".</p>
-            : <ul className="-mx-5 border-t">{tasks.data.items.map((t) => <TaskRow key={t.id} task={t} />)}</ul>}
+    <CollapsiblePanel title="Prossima attività" count={tasks.data ? items.filter((t) => t.status !== 'Done').length : undefined} bodyClassName="pb-3">
+      {tasks.isPending ? <p className="px-[22px] text-[13px] text-muted-foreground">Caricamento…</p>
+        : tasks.isError ? <p role="alert" className="px-[22px] text-[13px] text-danger-foreground">{errorMessage(tasks.error)}</p>
+          : items.length === 0 ? <p className="px-[22px] text-[13px] text-muted-foreground">Nessuna attività, per esempio "Richiamare giovedì".</p>
+            : <ul className="border-t border-line">{items.map((t) => <TaskRow key={t.id} task={t} />)}</ul>}
+      {canWrite && (
+        <div className="px-[14px] pt-2">
+          <Button variant="ghost" size="sm" onClick={() => setCreating(true)}><RiAddLine aria-hidden /> Nuova attività</Button>
+        </div>
+      )}
       {creating && <NewTaskDialog opportunityId={o.id} defaultTitle={`Richiamare ${o.contact.name}`} onClose={() => setCreating(false)} />}
-    </Panel>
+    </CollapsiblePanel>
   )
 }
 
 const noteSource: Record<string, string> = { ActiveCampaign: 'da ActiveCampaign', WebsiteForm: 'dal modulo del sito', Hub: '' }
 
-function NotesSection({ contactId, opportunityId, canWrite }: { contactId: number; opportunityId: number; canWrite: boolean }) {
+type FeedFilter = 'all' | 'notes' | 'history'
+type FeedItem = { at: string; key: string; note?: CrmNote; event?: OpportunityEvent }
+
+/** "Attività recente": notes of the contact and the history of the opportunity in one timeline, newest first. */
+function ActivityFeed({ o, contactId, canWrite }: { o: Opportunity; contactId: number; canWrite: boolean }) {
+  const [filter, setFilter] = useState<FeedFilter>('all')
   const notes = useCrmNotes(contactId)
+  const events = useOpportunityEvents(o.id)
+  const items: FeedItem[] = [
+    ...(filter !== 'history' ? (notes.data ?? []).map((n) => ({ at: n.createdAt, key: `n-${n.id}`, note: n })) : []),
+    ...(filter !== 'notes' ? (events.data?.items ?? []).map((e) => ({ at: e.at, key: `e-${e.id}`, event: e })) : []),
+  ].sort((a, b) => b.at.localeCompare(a.at))
+  const pending = (filter !== 'history' && notes.isPending) || (filter !== 'notes' && events.isPending)
+  const error = notes.error ?? events.error
+
+  return (
+    <Panel title="Attività recente" bodyClassName="px-[22px] pb-6">
+      <FilterTabs label="Filtra le attività" value={filter} onChange={setFilter} className="pt-4"
+        tabs={[{ id: 'all', label: 'Tutto' }, { id: 'notes', label: 'Note' }, { id: 'history', label: 'Storico' }]} />
+      {canWrite && <NoteComposer contactId={contactId} opportunityId={o.id} />}
+      <div className="mt-5">
+        {pending ? <p className="text-[13px] text-muted-foreground">Caricamento…</p>
+          : error ? <p role="alert" className="text-[13px] text-danger-foreground">{errorMessage(error)}</p>
+            : items.length === 0 ? <p className="text-[13px] text-muted-foreground">Nessuna attività.</p>
+              : (
+                <ol>
+                  {items.map((item) => item.note
+                    ? <NoteItem key={item.key} n={item.note} opportunityId={o.id} />
+                    : <EventItem key={item.key} e={item.event!} />)}
+                </ol>
+              )}
+      </div>
+    </Panel>
+  )
+}
+
+function NoteComposer({ contactId, opportunityId }: { contactId: number; opportunityId: number }) {
   const [body, setBody] = useState('')
   const [key, setKey] = useState(() => crypto.randomUUID())
   const add = useCrmMutation(
@@ -247,45 +301,63 @@ function NotesSection({ contactId, opportunityId, canWrite }: { contactId: numbe
     () => { setBody(''); setKey(crypto.randomUUID()) },
   )
   return (
-    <Panel title="Note">
-      {canWrite && (
-        <form className="mb-4 flex flex-col gap-2" onSubmit={(e) => { e.preventDefault(); add.mutate(undefined) }}>
-          <label htmlFor="opp-note" className="sr-only">Nuova nota</label>
-          <textarea id="opp-note" className={textareaClass} placeholder="Esito della chiamata, cosa chiede, quando richiamare…" value={body}
-            onChange={(e) => setBody(e.target.value)} maxLength={10000} />
-          <div><Button type="submit" disabled={!body.trim() || add.isPending}>Aggiungi nota</Button></div>
-        </form>
-      )}
-      {notes.data?.length === 0 && <p className="text-sm text-muted-foreground">Nessuna nota.</p>}
-      <ul className="flex flex-col gap-3">
-        {notes.data?.map((n) => (
-          <li key={n.id} className="rounded-[10px] border p-3">
-            <div className="text-[12px] text-muted-foreground">
-              {n.author ? `${n.author.name} ${noteSource[n.source]}` : n.source === 'WebsiteForm' ? 'Modulo del sito' : n.source === 'ActiveCampaign' ? 'Da ActiveCampaign' : 'Sistema'} · {formatDateTime(n.createdAt)}{n.editedAt ? ' · modificata' : ''}
-              {n.opportunityId !== null && n.opportunityId !== opportunityId && <> · <Link to={`/vendite/${n.opportunityId}`}>OP-{n.opportunityId}</Link></>}
-            </div>
-            <p className="mt-1 text-sm whitespace-pre-wrap text-title">{n.body}</p>
-          </li>
-        ))}
-      </ul>
-    </Panel>
+    <form className="mt-4 rounded-[12px] border bg-card p-3 focus-within:ring-2 focus-within:ring-ring/40" onSubmit={(e) => { e.preventDefault(); add.mutate(undefined) }}>
+      <label htmlFor="opp-note" className="sr-only">Nuova nota</label>
+      <textarea id="opp-note" className="min-h-12 w-full resize-y bg-transparent text-[13px] text-title outline-none placeholder:text-subtle"
+        placeholder="Esito della chiamata, cosa chiede, quando richiamare…" value={body} onChange={(e) => setBody(e.target.value)} maxLength={10000} />
+      <div className="flex justify-end">
+        <Button type="submit" size="sm" disabled={!body.trim() || add.isPending}>{add.isPending ? 'Salvataggio…' : 'Aggiungi nota'}</Button>
+      </div>
+    </form>
   )
 }
 
-function HistorySection({ id }: { id: number }) {
-  const events = useOpportunityEvents(id)
+function NoteItem({ n, opportunityId }: { n: CrmNote; opportunityId: number }) {
+  const who = n.author ? n.author.name : n.source === 'WebsiteForm' ? 'Modulo del sito' : n.source === 'ActiveCampaign' ? 'ActiveCampaign' : 'Sistema'
   return (
-    <Panel title="Storico">
-      <ol className="flex flex-col gap-2 text-sm">
-        {events.data?.items.map((e) => (
-          <li key={e.id} className="flex flex-wrap gap-x-2">
-            <span className="w-36 shrink-0 text-muted-foreground">{formatDateTime(e.at)}</span>
-            <span className="font-medium text-title">{eventLabels[e.kind] ?? e.kind}</span>
-            <span className="text-foreground">{[e.fromValue, e.toValue].filter(Boolean).join(' → ')}</span>
-            <span className="text-muted-foreground">{[e.staff?.name, e.detail].filter(Boolean).map((x) => `· ${x}`).join(' ')}</span>
-          </li>
-        ))}
-      </ol>
-    </Panel>
+    <FeedEntry icon={<RiChat3Line />} color="#8b5cf6" at={<time dateTime={n.createdAt}>{formatDateTime(n.createdAt)}</time>}
+      head={<>
+        <strong className="font-medium text-title">{who}</strong> {n.author && noteSource[n.source] ? `${noteSource[n.source]} ` : ''}ha scritto una nota
+        {n.editedAt && ' · modificata'}
+        {n.opportunityId !== null && n.opportunityId !== opportunityId && <> · <Link to={`/vendite/${n.opportunityId}`}>OP-{n.opportunityId}</Link></>}
+      </>}>
+      <FeedBox>{n.body}</FeedBox>
+    </FeedEntry>
+  )
+}
+
+const eventStyle: Record<string, { icon: ReactNode; color: string }> = {
+  Created: { icon: <RiLayoutGridLine />, color: '#8496ab' },
+  StageChanged: { icon: <RiFilter3Line />, color: '#2c6bff' },
+  Reopened: { icon: <RiFilter3Line />, color: '#2c6bff' },
+  Won: { icon: <RiFilter3Line />, color: '#1f9d6b' },
+  Lost: { icon: <RiFilter3Line />, color: '#d93c4a' },
+  AutoClosed: { icon: <RiFilter3Line />, color: '#d93c4a' },
+  Assigned: { icon: <RiUserStarLine />, color: '#8496ab' },
+  InactivityWarning: { icon: <RiTimeLine />, color: '#f0a020' },
+  EmailSent: { icon: <RiMailLine />, color: '#2c6bff' },
+  Merged: { icon: <RiCheckboxLine />, color: '#f0a020' },
+}
+const stageEvents = new Set(['StageChanged', 'Reopened', 'Won', 'Lost', 'AutoClosed'])
+
+function EventItem({ e }: { e: OpportunityEvent }) {
+  const style = eventStyle[e.kind] ?? { icon: <RiTimeLine />, color: '#8496ab' }
+  const isStage = stageEvents.has(e.kind)
+  return (
+    <FeedEntry icon={style.icon} color={style.color} at={<time dateTime={e.at}>{formatDateTime(e.at)}</time>}
+      head={<>
+        {e.staff && <strong className="font-medium text-title">{e.staff.name} </strong>}
+        {isStage && e.staff ? 'ha cambiato fase' : <span className="font-medium text-title">{eventLabels[e.kind] ?? e.kind}</span>}
+        {!isStage && (e.fromValue || e.toValue) && <>: <span className="text-title">{[e.fromValue, e.toValue].filter(Boolean).join(' → ')}</span></>}
+        {e.detail && <> · {e.detail}</>}
+      </>}>
+      {isStage && (e.fromValue || e.toValue) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {e.fromValue && <StatusChip>{e.fromValue}</StatusChip>}
+          {e.fromValue && e.toValue && <RiArrowRightLine className="size-3.5 text-subtle" aria-label="diventa" />}
+          {e.toValue && <StatusChip tone="primary">{e.toValue}</StatusChip>}
+        </div>
+      )}
+    </FeedEntry>
   )
 }

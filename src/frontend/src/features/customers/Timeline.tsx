@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { RiAtLine, RiChat3Line, RiMoreFill, RiPhoneLine } from '@remixicon/react'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
-import { FilterTabs } from '@/components/common/PageHeader'
+import { FilterTabs, Panel, StatusChip } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -12,13 +12,14 @@ import {
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { FormError } from '@/features/admin/FormError'
-import { formatDateTime, initials, useStaff } from '@/features/admin/api'
+import { formatDateTime, useStaff } from '@/features/admin/api'
 import { useCurrentUser } from '@/features/auth/useCurrentUser'
 import { errorMessage } from '@/lib/api'
 import {
   type ContactChannel, type ContactOutcome, type ContactReason, type TimelineFilter, type TimelineItem, type TimelineNote,
   channelLabels, outcomeLabels, reasonLabels, useCreateNote, useDeleteNote, useEditNote, useLogContact, useTimeline,
 } from './timelineApi'
+import { FeedBox, FeedEntry } from './DetailPanels'
 
 const MAX_NOTE = 10_000
 const textareaClass = 'min-h-24 w-full resize-y rounded-[9px] border bg-card px-3 py-2 text-[15px] text-title outline-none placeholder:text-[#8b9fb9] focus-visible:ring-2 focus-visible:ring-ring/40'
@@ -69,15 +70,15 @@ function NoteComposer({ customerId }: { customerId: number }) {
     })
   }
   return (
-    <form onSubmit={submit} className="grid gap-2.5">
+    <form onSubmit={submit} className="grid gap-2 rounded-[12px] border bg-card p-3 focus-within:ring-2 focus-within:ring-ring/40">
       <label htmlFor="new-note" className="sr-only">Nuova nota interna</label>
-      <textarea id="new-note" className={textareaClass} value={body} maxLength={MAX_NOTE} onChange={(e) => setBody(e.target.value)}
-        placeholder="Scrivi una nota interna: il cliente non la vede mai" />
+      <textarea id="new-note" className="min-h-12 w-full resize-y bg-transparent text-[13px] text-title outline-none placeholder:text-subtle"
+        value={body} maxLength={MAX_NOTE} onChange={(e) => setBody(e.target.value)} placeholder="Scrivi una nota interna: il cliente non la vede mai" />
       <FormError error={create.error} />
       <div className="flex flex-wrap items-center gap-2">
         <MentionPicker selected={mentions} onChange={setMentions} />
         <div className="flex-1" />
-        <Button type="submit" disabled={!body.trim() || create.isPending}>{create.isPending ? 'Salvataggio…' : 'Aggiungi nota'}</Button>
+        <Button type="submit" size="sm" disabled={!body.trim() || create.isPending}>{create.isPending ? 'Salvataggio…' : 'Aggiungi nota'}</Button>
       </div>
     </form>
   )
@@ -115,7 +116,7 @@ function NoteEntry({ customerId, note }: { customerId: number; note: TimelineNot
   return (
     <>
       <div className="flex items-start gap-2">
-        <p className={`min-w-0 flex-1 text-[15px] break-words whitespace-pre-wrap ${note.deletedAt ? 'text-muted-foreground line-through' : 'text-title'}`}>
+        <p className={`min-w-0 flex-1 rounded-[10px] bg-[#f2f5fa] px-3.5 py-2.5 text-[13px] break-words whitespace-pre-wrap ${note.deletedAt ? 'text-muted-foreground line-through' : 'text-title'}`}>
           {note.body}
         </p>
         {canChange && (
@@ -132,7 +133,7 @@ function NoteEntry({ customerId, note }: { customerId: number; note: TimelineNot
       </div>
       {note.mentions.length > 0 && (
         <p className="mt-1.5 flex flex-wrap gap-1.5">
-          {note.mentions.map((m) => <span key={m.staffUserId} className="rounded-[5px] bg-[#eaf3ff] px-2 py-0.5 text-[13px] text-[#4b72ab]">@{m.name}</span>)}
+          {note.mentions.map((m) => <span key={m.staffUserId} className="rounded-[5px] bg-[#eaf3ff] px-2 py-0.5 text-[12px] text-[#4b72ab]">@{m.name}</span>)}
         </p>
       )}
       <ConfirmDialog
@@ -149,32 +150,24 @@ function NoteEntry({ customerId, note }: { customerId: number; note: TimelineNot
 function Entry({ customerId, item }: { customerId: number; item: TimelineItem }) {
   const isNote = item.type === 'Note'
   const who = isNote ? item.note.author?.name ?? (item.note.source === 'ActiveCampaign' ? 'ActiveCampaign' : '—') : item.contact.staff.name
-  const Icon = isNote ? RiChat3Line : RiPhoneLine
   return (
-    <li className="flex gap-3 border-b border-[#edf2f8] px-5 py-4 last:border-b-0">
-      <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#3864a0] text-[11px] font-semibold text-white">
-        {initials(who)}
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="mb-1 flex flex-wrap items-center gap-x-2 text-[13px] text-muted-foreground">
-          <Icon className="size-4 text-[#7190b7]" aria-hidden />
-          <span className="font-medium text-title">{who}</span>
-          <span>{isNote ? 'ha scritto una nota' : 'ha registrato un contatto'}</span>
-          <time dateTime={item.at}>· {formatDateTime(item.at)}</time>
-          {isNote && item.note.editedAt && <span>· modificata</span>}
-          {isNote && item.note.deletedAt && <span className="text-danger-foreground">· cancellata</span>}
-        </p>
-        {isNote ? <NoteEntry customerId={customerId} note={item.note} /> : (
-          <>
-            <p className="text-[15px] text-title">
-              {channelLabels[item.contact.channel]} · {outcomeLabels[item.contact.outcome]}
-              <span className="text-muted-foreground"> — {reasonLabels[item.contact.reason]}</span>
-            </p>
-            {item.contact.notes && <p className="mt-1 text-[15px] break-words whitespace-pre-wrap text-foreground">{item.contact.notes}</p>}
-          </>
-        )}
-      </div>
-    </li>
+    <FeedEntry icon={isNote ? <RiChat3Line /> : <RiPhoneLine />} color={isNote ? '#8b5cf6' : '#1f9d6b'}
+      at={<time dateTime={item.at}>{formatDateTime(item.at)}</time>}
+      head={<>
+        <strong className="font-medium text-title">{who}</strong> {isNote ? 'ha scritto una nota' : <>ha registrato un contatto · <span className="font-medium text-title">{channelLabels[item.contact.channel]}</span></>}
+        {isNote && item.note.editedAt && ' · modificata'}
+        {isNote && item.note.deletedAt && <span className="text-danger-foreground"> · cancellata</span>}
+      </>}>
+      {isNote ? <NoteEntry customerId={customerId} note={item.note} /> : (
+        <div className="flex flex-col items-start gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusChip tone={item.contact.outcome === 'Reached' ? 'success' : item.contact.outcome === 'NoAnswer' ? 'warning' : 'neutral'}>{outcomeLabels[item.contact.outcome]}</StatusChip>
+            <span className="text-[12px] text-muted-foreground">{reasonLabels[item.contact.reason]}</span>
+          </div>
+          {item.contact.notes && <div className="self-stretch"><FeedBox>{item.contact.notes}</FeedBox></div>}
+        </div>
+      )}
+    </FeedEntry>
   )
 }
 
@@ -224,7 +217,7 @@ export function ContactDialog({ customerId, defaultReason = 'Other', onClose }: 
   )
 }
 
-/** Cronologia della scheda (REQ-CLI-004): notes and contacts now; payments and practices join with D-081 and Phase 3. */
+/** Cronologia della scheda, "Attività recente" (REQ-CLI-004): notes and contacts now; payments and practices join with D-081 and Phase 3. */
 export function Timeline({ customerId }: { customerId: number }) {
   const [filter, setFilter] = useState<TimelineFilter>('all')
   const [contactOpen, setContactOpen] = useState(false)
@@ -232,32 +225,30 @@ export function Timeline({ customerId }: { customerId: number }) {
   const items = timeline.data?.pages.flatMap((p) => p.items) ?? []
 
   return (
-    <section aria-label="Cronologia" className="border-b">
-      <div className="flex flex-wrap items-center gap-2 px-5 pt-5">
-        <h2 className="text-[12px] font-medium tracking-[.08em] text-[#8496ab] uppercase">Cronologia</h2>
-        <div className="flex-1" />
-        <Button variant="outline" size="sm" onClick={() => setContactOpen(true)}><RiPhoneLine aria-hidden /> Registra contatto</Button>
-      </div>
-      <div className="px-5 py-4"><NoteComposer customerId={customerId} /></div>
-      <FilterTabs label="Filtra la cronologia" value={filter} onChange={setFilter} tabs={[
+    <Panel title="Attività recente" bodyClassName="px-[22px] pb-6"
+      actions={<Button variant="outline" size="sm" onClick={() => setContactOpen(true)}><RiPhoneLine aria-hidden /> Registra contatto</Button>}>
+      <FilterTabs label="Filtra la cronologia" value={filter} onChange={setFilter} className="pt-4" tabs={[
         { id: 'all', label: 'Tutto' }, { id: 'note', label: 'Note' }, { id: 'contact', label: 'Contatti' },
       ]} />
-      {timeline.isPending ? <p className="px-5 py-6 text-muted-foreground">Caricamento…</p>
-        : timeline.isError ? <p role="alert" className="px-5 py-6 text-danger-foreground">{errorMessage(timeline.error)}</p>
-          : items.length === 0 ? <p className="px-5 py-6 text-[15px] text-muted-foreground">Nessuna voce in cronologia.</p>
-            : (
-              <ol>
-                {items.map((item) => <Entry key={`${item.type}-${item.note?.id ?? item.contact?.id}`} customerId={customerId} item={item} />)}
-              </ol>
-            )}
+      <div className="mt-4"><NoteComposer customerId={customerId} /></div>
+      <div className="mt-5">
+        {timeline.isPending ? <p className="text-[13px] text-muted-foreground">Caricamento…</p>
+          : timeline.isError ? <p role="alert" className="text-[13px] text-danger-foreground">{errorMessage(timeline.error)}</p>
+            : items.length === 0 ? <p className="text-[13px] text-muted-foreground">Nessuna voce in cronologia.</p>
+              : (
+                <ol>
+                  {items.map((item) => <Entry key={`${item.type}-${item.note?.id ?? item.contact?.id}`} customerId={customerId} item={item} />)}
+                </ol>
+              )}
+      </div>
       {timeline.hasNextPage && (
-        <div className="flex justify-center border-t py-4">
-          <Button variant="outline" onClick={() => timeline.fetchNextPage()} disabled={timeline.isFetchingNextPage}>
+        <div className="mt-4 flex justify-center">
+          <Button variant="outline" size="sm" onClick={() => timeline.fetchNextPage()} disabled={timeline.isFetchingNextPage}>
             {timeline.isFetchingNextPage ? 'Caricamento…' : 'Mostra voci precedenti'}
           </Button>
         </div>
       )}
       {contactOpen && <ContactDialog customerId={customerId} onClose={() => setContactOpen(false)} />}
-    </section>
+    </Panel>
   )
 }

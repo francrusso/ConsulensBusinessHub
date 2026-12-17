@@ -143,7 +143,7 @@ export function ProjectGantt({ projectId }: { projectId: number }) {
   if (gantt.isError) return <ListMessage error>{errorMessage(gantt.error)}</ListMessage>
   return (
     <div className="border-t">
-      <div className="flex flex-wrap items-center gap-3 px-5 py-2 text-sm">
+      <div className="flex flex-wrap items-center gap-3 px-[22px] py-3 text-[13px]">
         <div role="group" aria-label="Scala" className="flex rounded-[9px] border p-0.5">
           {([['day', 'Giorni'], ['week', 'Settimane'], ['month', 'Mesi']] as const).map(([z, label]) => (
             <button key={z} type="button" aria-pressed={zoom === z} onClick={() => setZoom(z)}

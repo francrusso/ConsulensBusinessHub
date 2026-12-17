@@ -171,6 +171,14 @@ Permessi nuovi: `tasks.read`, `tasks.write` (aperti).
 | `GET/POST /api/v1/tasks/{id}/comments`, `PATCH/DELETE …/{commentId}` | Commenti con `mentions[]` e `attachmentIds[]` | REQ-ATT-005 |
 | `GET /api/v1/me/work-today` | Riquadro della dashboard: attività in scadenza oggi o in ritardo, pratiche in ritardo dei miei micro team, conversazioni assegnate a me (se il modulo assistenza è attivo) | REQ-ATT-007 |
 
+### Persone online (REQ-HUB-004) · APPROVATO (D-163)
+Solo personale autenticato, nessun permesso in più. Nessuna tabella: la presenza vive in memoria nel processo dell'API.
+
+| Metodo e percorso | Scopo | Requisito |
+|---|---|---|
+| `POST /api/v1/presence/heartbeat` | La pagina aperta segnala la persona ogni 60 secondi (solo con la scheda visibile); 204 | REQ-HUB-004 |
+| `GET /api/v1/presence` | `{ items: [{ staffUserId, displayName }] }`: persone attive con un segnale negli ultimi 2 minuti, in ordine di nome | REQ-HUB-004 |
+
 ### CRM (base Fase 4) · APPROVATO (D-123)
 Permessi nuovi: `crm.read`, `crm.write` (ruolo "Personale"), `crm.configure` (Super Amministratore).
 

@@ -23,6 +23,7 @@ import { LoginPage } from '@/features/auth/LoginPage'
 import { CasePage } from '@/features/cases/CasePage'
 import { CaseSettingsPage } from '@/features/cases/CaseSettingsPage'
 import { CasesPage } from '@/features/cases/CasesPage'
+import { LeadsPage } from '@/features/crm/LeadsPage'
 import { OpportunitiesPage } from '@/features/crm/OpportunitiesPage'
 import { OpportunityPage } from '@/features/crm/OpportunityPage'
 import { SalesRepsPage } from '@/features/crm/SalesRepsPage'
@@ -44,6 +45,8 @@ export default function App() {
   if (me.isError) return <p role="alert" className="p-8 text-danger-foreground">Il Business Hub non è raggiungibile: {me.error.message}</p>
   if (me.data === null) return <LoginPage />
 
+  const canSell = me.data.isSuperAdmin || me.data.permissions.includes('crm.read')
+
   return (
     <>
       <Routes>
@@ -53,6 +56,7 @@ export default function App() {
           <Route path="dashboard" element={<WorkTodayPage />} />
           <Route path="clienti" element={<CustomersPage />} />
           <Route path="clienti/:customerId" element={<CustomerPage />} />
+          {canSell && <Route path="lead" element={<LeadsPage />} />}
           <Route path="vendite" element={<OpportunitiesPage />} />
           <Route path="vendite/:opportunityId" element={<OpportunityPage />} />
           <Route path="pratiche" element={<CasesPage />} />
