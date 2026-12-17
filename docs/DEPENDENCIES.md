@@ -23,6 +23,7 @@
 | Microsoft.NET.Test.Sdk | 17.14.1 | MIT | Test |
 | Microsoft.AspNetCore.Mvc.Testing | 10.0.15 | MIT | Test di integrazione dell'API |
 | Microsoft.EntityFrameworkCore.InMemory | 10.0.15 | MIT | Database in memoria per i test |
+| Microsoft.EntityFrameworkCore.Sqlite | 10.0.15 | MIT | Solo nei test: database relazionale in memoria per provare le transazioni (strategia dei tentativi) |
 | Microsoft.Extensions.TimeProvider.Testing | 10.0.0 | MIT | Orologio controllabile nei test |
 | coverlet.collector | 6.0.4 | MIT | Copertura dei test |
 

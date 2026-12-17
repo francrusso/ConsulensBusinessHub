@@ -247,6 +247,12 @@ Da chiudere prima di ripetere questi passi sul database di produzione:
   ActiveCampaign (`/api/public/v1/*`). Tutto il resto resta interno;
 - parere del consulente del lavoro (**OI-37**): fino ad allora rapporto del tempo e accesso eccezionale restano spenti.
 
+**Micro team del .21 con commercialista fittizio.** Sul database `Consulens` di test non ci sono i commercialisti dei micro team
+`T-1`, `T-2`, `T-3`: sono stati creati con un ID Piattaforma di comodo (17/12/2026). Conseguenze: i clienti non vengono instradati a
+quei micro team, e la coda verso la Piattaforma (`PlatformSyncOutbox`, messaggi `MicroTeamChanged`) contiene quegli ID. Prima di
+configurare `PlatformApi` su questo Hub vanno corretti gli ID nei micro team e svuotati i messaggi in coda, altrimenti la Piattaforma
+riceverebbe assegnazioni sbagliate.
+
 ## Collegamento ai clienti della Piattaforma tramite API (D-157, non in uso)
 
 Non in uso sul .21 (D-158): con `ConnectionStrings__Platform` impostata il Hub legge le viste e la copia resta ferma.

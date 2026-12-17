@@ -35,7 +35,7 @@ public static class ServiceCollectionExtensions
         if (!string.IsNullOrWhiteSpace(hubConnection))
         {
             services.AddDbContext<HubDbContext>(options =>
-                options.UseSqlServer(hubConnection, sql => sql.EnableRetryOnFailure().UseCompatibilityLevel(compatibilityLevel)));
+                options.UseSqlServer(hubConnection, sql => sql.ExecutionStrategy(d => new HubExecutionStrategy(d)).UseCompatibilityLevel(compatibilityLevel)));
             // Platform customers (D-158): the read-only contract views hub.* of the Platform database when ConnectionStrings:Platform
             // is set (login in role hub_reader only), otherwise the local copy in schema `platform` of the Hub database (D-157).
             var useViews = !string.IsNullOrWhiteSpace(platformConnection);
