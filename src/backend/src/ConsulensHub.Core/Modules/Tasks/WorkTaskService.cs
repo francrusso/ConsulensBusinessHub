@@ -18,7 +18,12 @@ public sealed record TaskSummary(long Id, string Title, WorkTaskStatus Status, D
     MicroTeamRefView? AssigneeMicroTeam, CustomerRefView? Customer, long? CaseId, string? CaseNumber, long? ConversationId, int ChecklistDone,
     int ChecklistTotal, bool Overdue, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt, int Version, long? OpportunityId = null, long? ProjectId = null,
     Guid? ProjectStatusId = null, TaskPriority Priority = TaskPriority.None, long? ParentTaskId = null, int SubtasksDone = 0, int SubtasksTotal = 0,
-    int Participants = 0, DateOnly? StartDate = null, int? EstimateMinutes = null, int TimeMinutes = 0);
+    int Participants = 0, DateOnly? StartDate = null, int? EstimateMinutes = null, int TimeMinutes = 0)
+{
+    /// <summary>The system that updates this item while it is aligned (REQ-SYN-005): ActiveCampaign, ClickUp, or null when the Hub edits it.</summary>
+    public string? ManagedBy { get; init; }
+    public bool ReadOnly => ManagedBy is not null;
+}
 
 /// <summary>A custom field of the task's project or space with its value (REQ-PRJ-105).</summary>
 public sealed record TaskFieldView(Guid FieldId, string Name, Projects.CustomFieldType Type, IReadOnlyList<Projects.FieldOption> Options, object? Value);
@@ -33,7 +38,12 @@ public sealed record TaskDetail(TaskSummary Task, string? Description, IReadOnly
     IReadOnlyList<TaskLinkView>? Blocking = null, IReadOnlyList<ShiftedTask>? Rescheduled = null, int MyTimeMinutes = 0);
 
 public sealed record TaskCommentView(Guid Id, string Body, TaskPerson? Author, IReadOnlyList<TaskPerson> Mentions, DateTimeOffset CreatedAt,
-    DateTimeOffset? EditedAt, int Version, string? ImportedAuthorName = null);
+    DateTimeOffset? EditedAt, int Version, string? ImportedAuthorName = null)
+{
+    /// <summary>The system that updates this item while it is aligned (REQ-SYN-005): ActiveCampaign, ClickUp, or null when the Hub edits it.</summary>
+    public string? ManagedBy { get; init; }
+    public bool ReadOnly => ManagedBy is not null;
+}
 
 public sealed record TaskPage(IReadOnlyList<TaskSummary> Items, string? NextCursor);
 
@@ -62,7 +72,7 @@ public sealed record TaskChange(string? Title, string? Description, bool ClearDe
 /// </summary>
 public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform, AuditTrail audit, NotificationService notifications, CaseService cases,
     SupportLinkReader supportLinks, SupportSettingsService calendarSource, IOptions<SupportOptions> supportOptions, TimeProvider clock, TaskPlanner scheduler,
-    RecurrenceService recurrences)
+    RecurrenceService recurrences, Sync.SourceGuard guard)
 {
     public const string EntityType = "WorkTask";
     public const int MaxSubtasks = 100;
@@ -159,6 +169,7 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
     public async Task<TaskDetail> UpdateAsync(Guid me, long id, int? expectedVersion, TaskChange change, CancellationToken ct)
     {
         var task = await LoadAsync(id, ct);
+        guard.EnsureEditable(false, task.ClickUpId != null);
         VersionCheck.Ensure(task, expectedVersion);
         var before = task.AuditView();
         var wasDone = task.Status == WorkTaskStatus.Done;
@@ -259,6 +270,7 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
     public async Task<TaskDetail> AddDependencyAsync(Guid me, long id, long dependsOnId, CancellationToken ct)
     {
         var task = await LoadAsync(id, ct);
+        guard.EnsureEditable(false, task.ClickUpId != null);
         var predecessor = await db.Set<WorkTask>().SingleOrDefaultAsync(t => t.Id == dependsOnId && t.DeletedAt == null, ct)
                           ?? throw HubException.Validation("L'attività da attendere non esiste.");
         if (predecessor.Id == task.Id) throw HubException.Validation("Un'attività non dipende da sé stessa.");
@@ -278,6 +290,7 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
     public async Task<TaskDetail> RemoveDependencyAsync(Guid me, long id, long dependsOnId, CancellationToken ct)
     {
         var task = await LoadAsync(id, ct);
+        guard.EnsureEditable(false, task.ClickUpId != null);
         var row = await db.Set<WorkTaskDependency>().SingleOrDefaultAsync(d => d.TaskId == id && d.DependsOnTaskId == dependsOnId, ct);
         if (row is null) return await DetailAsync(task, ct, me);
         db.Set<WorkTaskDependency>().Remove(row);
@@ -317,6 +330,7 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
     public async Task DeleteAsync(Guid me, long id, int? expectedVersion, CancellationToken ct)
     {
         var task = await LoadAsync(id, ct);
+        guard.EnsureEditable(false, task.ClickUpId != null);
         VersionCheck.Ensure(task, expectedVersion);
         if (task.CreatedByStaffUserId != me && task.AssigneeStaffUserId != me && !await IsSuperAdminAsync(me, ct))
             throw HubException.Forbidden("Solo chi ha creato l'attività, chi la deve fare o un Super Amministratore può cancellarla.");
@@ -390,6 +404,7 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
     public async Task<TaskDetail> SetParticipantsAsync(Guid me, long id, int? expectedVersion, IReadOnlyList<Guid> staffIds, CancellationToken ct)
     {
         var task = await LoadAsync(id, ct);
+        guard.EnsureEditable(false, task.ClickUpId != null);
         VersionCheck.Ensure(task, expectedVersion);
         var wanted = await ValidParticipantsAsync(staffIds, task.AssigneeStaffUserId, ct);
         var current = await db.Set<WorkTaskParticipant>().Where(p => p.TaskId == id).ToListAsync(ct);
@@ -516,6 +531,7 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
     {
         var task = await LoadAsync(id, ct);
         var comment = await LoadCommentAsync(id, commentId, ct);
+        guard.EnsureEditable(false, comment.ClickUpId != null);
         VersionCheck.Ensure(comment, expectedVersion);
         if (comment.AuthorStaffUserId != me && !await IsSuperAdminAsync(me, ct))
             throw HubException.Forbidden("Solo l'autore o un Super Amministratore può modificare il commento.");
@@ -531,6 +547,7 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
     public async Task DeleteCommentAsync(Guid me, long id, Guid commentId, int? expectedVersion, CancellationToken ct)
     {
         var comment = await LoadCommentAsync(id, commentId, ct);
+        guard.EnsureEditable(false, comment.ClickUpId != null);
         VersionCheck.Ensure(comment, expectedVersion);
         if (comment.AuthorStaffUserId != me && !await IsSuperAdminAsync(me, ct))
             throw HubException.Forbidden("Solo l'autore o un Super Amministratore può cancellare il commento.");
@@ -763,7 +780,7 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
                 t.CaseId is { } caseId ? $"{Case.NumberPrefix}{caseId}" : null, t.ConversationId, t.Checklist.Count(i => i.IsDone), t.Checklist.Count,
                 t.Status != WorkTaskStatus.Done && t.DueDate is { } due && due < today, t.CreatedAt, t.CompletedAt, t.Version, t.OpportunityId, t.ProjectId,
                 t.ProjectStatusId, t.Priority, t.ParentTaskId, subs.GetValueOrDefault(t.Id)?.Done ?? 0, subs.GetValueOrDefault(t.Id)?.Total ?? 0,
-                followers.GetValueOrDefault(t.Id), t.StartDate, t.EstimateMinutes, time.GetValueOrDefault(t.Id));
+                followers.GetValueOrDefault(t.Id), t.StartDate, t.EstimateMinutes, time.GetValueOrDefault(t.Id)) { ManagedBy = guard.ManagedBy(false, t.ClickUpId != null) };
         }).ToList();
     }
 
@@ -786,10 +803,10 @@ public sealed class WorkTaskService(HubDbContext db, PlatformDbContext platform,
         return await db.StaffUsers.AsNoTracking().Where(s => list.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => new TaskPerson(s.Id, s.DisplayName), ct);
     }
 
-    private static TaskCommentView CommentView(WorkTaskComment c, IReadOnlyDictionary<Guid, TaskPerson> people) =>
+    private TaskCommentView CommentView(WorkTaskComment c, IReadOnlyDictionary<Guid, TaskPerson> people) =>
         new(c.Id, c.Body, c.AuthorStaffUserId is { } author ? people.GetValueOrDefault(author) : null,
             c.Mentions.Select(m => people.GetValueOrDefault(m.StaffUserId)).Where(p => p is not null).Select(p => p!).OrderBy(p => p.Name).ToList(),
-            c.CreatedAt, c.EditedAt, c.Version, c.ImportedAuthorName);
+            c.CreatedAt, c.EditedAt, c.Version, c.ImportedAuthorName) { ManagedBy = guard.ManagedBy(false, c.ClickUpId != null) };
 
     private async Task<WorkTask> LoadAsync(long id, CancellationToken ct) =>
         await db.Set<WorkTask>().Include(t => t.Checklist).SingleOrDefaultAsync(t => t.Id == id && t.DeletedAt == null, ct) ?? throw HubException.NotFound("Attività");

@@ -1,3 +1,4 @@
+import type { Managed } from '@/components/common/ManagedNotice'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ApiError, apiGet, errorMessage } from '@/lib/api'
@@ -31,7 +32,7 @@ export type CaseSummary = {
   closedAt: string | null
   sla: CaseSla | null
   version: number
-}
+} & Managed
 
 export type CaseDetail = {
   case: CaseSummary
@@ -47,7 +48,7 @@ export type CaseDetail = {
 export type CaseBoard = { type: CaseType; columns: { stage: Stage; cases: CaseSummary[] }[] }
 export type CasePage = { items: CaseSummary[]; nextCursor: string | null }
 export type CaseEvent = { id: number; at: string; kind: string; fromValue: string | null; toValue: string | null; staff: Person | null; detail: string | null }
-export type CaseNote = { id: string; body: string; author: Person | null; source: string; mentions: Person[]; createdAt: string; editedAt: string | null; version: number }
+export type CaseNote = { id: string; body: string; author: Person | null; source: string; mentions: Person[]; createdAt: string; editedAt: string | null; version: number } & Managed
 export type CaseProduct = { id: string; wooProductId: number; wooVariationId: number | null; caseTypeId: string; serviceName: string; isActive: boolean; version: number }
 export type ProductCandidate = { wooProductId: number; wooVariationId: number | null; name: string; lines: number; lastSoldAt: string }
 

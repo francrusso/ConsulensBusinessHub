@@ -255,6 +255,10 @@ Notifiche nuove (D-072): `TaskAssigned`, `TaskDueToday` (alle 8:30 del giorno di
 - Nessuna tabella nuova: nuovo tipo in `CaseTypes` con `Code = Activation` e fasi in `CaseStages` creati dalla migrazione: Affidamento, Cambio commercialista, Apertura P.IVA, Deleghe, Operativo (`IsFinal`). Cambio commercialista e Apertura P.IVA sono fasi alternative: si salta quella che non serve (lo spostamento di fase è libero, REQ-PRA-009).
 - `Cases.Source` + `Opportunity`; `Cases.SourceKey = opportunity:{Id}` (una attivazione per opportunità vinta); import AC con `SourceKey = ac-deal:{id}`.
 - Stato in scheda cliente: l'ultima pratica di attivazione del cliente (fase attuale, oppure "Operativo").
+- *Tre tipi per regime (D-162, migrazione `AddActivationTypes`)*: `Activation` (rinominato "Attivazione forfettario", stesso id di prima),
+  `ActivationSemplificato` e `ActivationOrdinario`, ciascuno con le cinque fasi copiate. La migrazione sposta le attivazioni esistenti nel
+  tipo del regime della loro opportunità (`Opportunities.ActivationCaseId`, `TaxRegime`), nella fase con lo stesso ordine; le altre restano
+  nel forfettario. Il nome del servizio diventa il nome del tipo. Un'attivazione già aperta resta nel suo tipo anche se il regime cambia dopo.
 - *Come realizzato*: le fasi "Cambio commercialista" e "Deleghe" sono segnate "in attesa del cliente" (non contano come ferme). Un'opportunità vinta il cui contatto non è ancora cliente apre l'attivazione quando il Worker collega l'email al cliente (REQ-CRM-007); l'id della pratica è in `Opportunities.ActivationCaseId`. Migrazione `AddActivation`.
 
 ### B.15 Progetti (base Fase 5, REQ-PRJ-001…004) · APPROVATO (D-123)
@@ -429,6 +433,33 @@ Regole:
 - Obiettivi: il valore dei traguardi lo aggiorna il responsabile dell'obiettivo o un **Super Amministratore**, non chi ha `projects.manage` (che è nel ruolo Personale).
 - Eventi di scadenza delle automazioni (task.due_soon, task.overdue): una volta sola per attività e per scadenza; il Worker li controlla ogni 15 minuti insieme alle copie a calendario delle ricorrenze.
 - Accesso eccezionale: l'API c'è, la pagina no. Chi ha `chat.audit` apre una conversazione conoscendone l'identificativo; la pagina si farà quando OI-37 sarà chiuso.
+
+### B.21 Allineamento con ActiveCampaign e ClickUp (REQ-SYN-001…009) · APPROVATO (D-161)
+
+**Come funziona.** Il Worker fa due tipi di giro per sistema, uno alla volta (lucchetto per sistema):
+- **incrementale ogni 15 minuti**: chiede solo ciò che è cambiato dall'ultimo giro riuscito, con 5 minuti di sovrapposizione
+  (i filtri delle API includono il limite). AC: `deals?filters[updated_after]`, `contacts?filters[updated_after]`, note nuove da
+  `notes?orders[cdate]=DESC` fino a quelle già viste, note delle offerte cambiate da `deals/{id}/notes`. ClickUp:
+  `team/{id}/task?date_updated_gt=…&include_closed=true&subtasks=true`, commenti delle attività cambiate;
+- **completo ogni notte (02:30)**: rilegge tutti gli identificativi e le note/commenti. Serve per ciò che le API non segnalano
+  come modifica: elementi cancellati, attività archiviate, note di AC modificate (le API non filtrano le note per data di modifica),
+  commenti di ClickUp modificati. Costo stimato: circa 2.000 richieste ad AC e 600 a ClickUp, in pochi minuti.
+
+Ogni elemento si aggiorna sulle righe che il primo import ha già creato, riconosciute dagli identificativi esistenti (`AcContactId`,
+`AcDealId`, `AcNoteId`, `ExternalId`, `ClickUpId`, `SourceKey 'ac-deal:…'`): niente doppioni. Le regole di corrispondenza sono quelle
+del primo import (pipeline escluse, fasi → fasi della pratica, persone per email).
+
+| Tabella / colonna | Contenuto |
+|---|---|
+| `SyncStates` (nuova) | Una riga per sistema (`ActiveCampaign`, `ClickUp`): `Watermark` (inizio dell'ultimo giro incrementale riuscito), `LastIncrementalAt`, `LastFullAt`, `LastSuccessAt`, `ConsecutiveFailures`, `LastError` (testo tecnico, mai dati personali, max 1.000), `RequestedKind` (giro chiesto dalla pagina di stato, eseguito dal Worker entro un minuto), `StaleNotifiedAt`, `Version` |
+| `IntegrationRuns` (esistente) | Registro dei giri, senza una tabella nuova: `Job` = `sync.activecampaign.incremental`, `sync.clickup.full` e così via; `Read`, `Written` (nuovi + aggiornati + rimossi), `Detail` (conteggi per voce e richieste fatte), `Error` (solo tipo e messaggio tecnico). Conservati 90 giorni |
+| `SourceUpdatedAt` (nuova, facoltativa) | Su `CrmContacts`, `Opportunities`, `WorkTasks`: data di modifica nel sistema di origine; un elemento con la stessa data non si riscrive |
+| `SourceRemovedAt` (nuova, facoltativa) | Su `CrmContacts`, `Opportunities`, `CrmNotes`, `CaseNotes`, `CustomerNotes`, `Cases`, `Spaces`, `ProjectFolders`, `Projects`, `WorkTaskComments`: l'elemento è stato cancellato nel sistema di origine. Nel Hub non si cancella: sparisce dagli elenchi e resta consultabile con la dicitura "eliminato in ActiveCampaign/ClickUp". Le **attività** cancellate in ClickUp vanno invece nel cestino (`WorkTasks.DeletedAt`, REQ-SYN-004) |
+
+**Quali dati sono "di AC" o "di ClickUp"** (sola lettura nel Hub mentre l'allineamento del sistema è attivo, REQ-SYN-005): contatti con
+`AcContactId`, opportunità con `AcDealId`, note con `AcNoteId`/`ExternalId` di AC, pratiche con `SourceKey 'ac-deal:…'` (la fase; note e
+attività del Hub restano libere), spazi/cartelle/progetti/attività/commenti con `ClickUpId`, disdette con `ClickUpId`. Non serve una
+colonna: lo decide l'identificativo di origine più l'impostazione del sistema.
 
 ## Punti decisi
 - Stato e metodo di pagamento degli ordini: estensione della sincronizzazione nella Piattaforma (D-081).

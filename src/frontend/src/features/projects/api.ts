@@ -1,3 +1,4 @@
+import type { Managed } from '@/components/common/ManagedNotice'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ApiError, apiGet, apiPost, errorMessage } from '@/lib/api'
@@ -10,16 +11,16 @@ export type ProjectState = 'Active' | 'OnHold' | 'Completed' | 'Archived'
 export type Space = {
   id: string; name: string; teamId: string | null; teamName: string | null; color: string | null; isArchived: boolean
   members: Person[]; activeProjects: number; version: number
-}
+} & Managed
 
 export type ProjectSummary = {
   id: number; number: string; name: string; spaceId: string; spaceName: string; owner: Person | null; startDate: string | null
   dueDate: string | null; status: ProjectState; tasksDone: number; tasksTotal: number; overdue: boolean; version: number
   folderId?: string | null; folderName?: string | null
-}
+} & Managed
 
 /** First release of the full projects (API §Progetti completi, REQ-PRJ-101, 105…107). */
-export type Folder = { id: string; spaceId: string; name: string; microTeamId: string | null; sortOrder: number; isArchived: boolean; projects: number; version: number }
+export type Folder = { id: string; spaceId: string; name: string; microTeamId: string | null; sortOrder: number; isArchived: boolean; projects: number; version: number } & Managed
 export type CustomField = {
   id: string; spaceId: string | null; projectId: number | null; name: string; type: CustomFieldType; options: FieldOption[]; sortOrder: number
   isArchived: boolean; values: number; version: number

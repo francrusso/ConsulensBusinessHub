@@ -136,8 +136,8 @@ Obiettivo: ogni area del Hub funziona in una forma minima, così il personale la
 
 | ID | Requisito | Fonte |
 |---|---|---|
-| REQ-ATV-001 | L'attivazione è un **tipo di pratica** "Attivazione cliente" (stesso motore della Fase 3) con fasi **Affidamento → Cambio commercialista o Apertura P.IVA → Deleghe → Operativo** (finale); assegnata al micro team del cliente | D-053 · uso del motore pratiche: PROPOSTA AI |
-| REQ-ATV-002 | Nasce quando un'opportunità diventa **vinta** con cliente collegato, oppure a mano | D-053 |
+| REQ-ATV-001 | L'attivazione è un **tipo di pratica per regime**: "Attivazione forfettario", "Attivazione semplificato", "Attivazione ordinario" (stesso motore della Fase 3), ognuno con la sua bacheca e le sue fasi, all'inizio uguali: **Affidamento → Cambio commercialista o Apertura P.IVA → Deleghe → Operativo** (finale); assegnata al micro team del cliente | D-053, D-162 · uso del motore pratiche: PROPOSTA AI |
+| REQ-ATV-002 | Nasce quando un'opportunità diventa **vinta** con cliente collegato, oppure a mano, nel tipo del regime dell'opportunità. Per segnare vinta una vendita nel Hub il regime è obbligatorio (forfettario, semplificato o ordinario); se è vinta da un acquisto senza regime, l'attivazione si apre quando il regime viene indicato | D-053, D-162 |
 | REQ-ATV-003 | La scheda cliente mostra lo **stato di attivazione** (fase attuale o "Operativo") | D-053 |
 | REQ-ATV-004 | Migrazione: i clienti oggi nelle fasi di attivazione delle pipeline per regime (non ancora operativi) diventano pratiche di attivazione nella fase corrispondente | D-053 · PROPOSTA AI |
 
@@ -219,6 +219,23 @@ Esclusi: dashboard componibili; chiamate audio e video nella chat; chat con i cl
 | REQ-EML-003 | **Consensi**: le offerte ai lead partono solo a chi ha il consenso marketing e contengono il link di disiscrizione; gli avvisi di servizio ai clienti no | D-056 |
 | REQ-EML-004 | Esiti da Brevo (webhook): consegnata, aperta, click, rimbalzo, reclamo, disiscrizione; disiscritti e rimbalzi permanenti esclusi dagli invii successivi | D-058 |
 | REQ-EML-005 | Fino alla Fase 6 completa le **email automatiche** restano in ActiveCampaign (D-057); editor a blocchi e automazioni email: fase completa | D-057, D-073 |
+
+## SYN — Allineamento con ActiveCampaign e ClickUp · APPROVATI (D-160)
+
+Fino allo spegnimento di ActiveCampaign e ClickUp il Hub si tiene aggiornato da solo leggendo le loro API (D-159). L'import dai file
+esportati (REQ-CRM-008, REQ-PRJ-109) resta per il primo caricamento.
+
+| ID | Requisito | Fonte |
+|---|---|---|
+| REQ-SYN-001 | Il Worker legge le API di ActiveCampaign e di ClickUp **ogni 15 minuti** (valore configurabile) e salva nel database del Hub gli elementi **nuovi e modificati** dall'ultima lettura. Ogni sistema ha il suo segno di "ultima lettura riuscita": un giro fallito si riprende al giro dopo, senza perdere modifiche | D-159 |
+| REQ-SYN-002 | **ActiveCampaign:** contatti (nome, email, telefono, disiscrizioni), offerte (pipeline, fase, stato, valore, responsabile, date), note di contatti e offerte, pipeline e fasi. Valgono le stesse regole del primo import (D-124): pipeline escluse, abbinamento ai clienti per email, nessun documento d'identità, ID Stripe, IP | D-124, D-159 |
+| REQ-SYN-003 | **Pratiche nate da un'offerta AC** (attivazione, servizio plus, dichiarazione) **seguono AC**: se l'offerta cambia fase, cambia anche la fase della pratica; una nuova offerta vinta apre la sua pratica come nel primo import. Attività e note aggiunte nel Hub alla pratica restano | D-159 |
+| REQ-SYN-004 | **ClickUp:** spazi, cartelle, liste (progetti), stati, attività e sotto-attività (titolo, descrizione, stato, priorità, date, responsabile, partecipanti, campi), commenti, dipendenze; le **disdette** seguono lo stato della loro attività. Attività cancellate in ClickUp: nel Hub vanno nel cestino. Gli allegati restano esclusi (D-134) | D-134, D-159 |
+| REQ-SYN-005 | Finché l'allineamento di un sistema è attivo, nel Hub i dati che arrivano da quel sistema **si consultano ma non si modificano** (campi e pulsanti disattivati, con la nota "aggiornato da ActiveCampaign / ClickUp"); il backend rifiuta le modifiche. Nel Hub si possono aggiungere note e attività proprie, che l'allineamento non tocca | D-159 |
+| REQ-SYN-006 | **Persone:** responsabili e assegnatari si riconoscono per email tra il personale del Hub, come nel primo import; se un collega viene aggiunto dopo, gli elementi modificati da quel momento gli vengono assegnati | D-159 · PROPOSTA AI |
+| REQ-SYN-007 | **Stato dell'allineamento** visibile al Super Amministratore: ultimo giro riuscito per sistema, elementi aggiornati, errori; avviso se un sistema non si aggiorna da più di 2 ore | PROPOSTA AI |
+| REQ-SYN-008 | **Spegnimento per sistema** (passaggio definitivo al Hub): si spegne con una impostazione; prima dell'ultimo giro si fa un allineamento completo; da quel momento i dati diventano modificabili nel Hub e la fonte è il Hub | PROPOSTA AI |
+| REQ-SYN-009 | **Sicurezza:** chiavi API solo sul server (variabili d'ambiente), sola lettura verso AC e ClickUp, richieste distanziate entro i limiti delle API, registro delle letture (quante richieste, quanti elementi) senza dati personali nei log | SECURITY · PROPOSTA AI |
 
 ## AUT — Automazioni (Fase 4 completa) · APPROVATI (D-130)
 

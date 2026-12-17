@@ -20,6 +20,8 @@ public enum NotificationKind
     TaskRescheduled, TimerAutoStopped,
     // Projects, third release (B.20): chat, recurring tasks, goals.
     ChatMessage, RecurringTaskCreated, GoalDue,
+    // Alignment with ActiveCampaign and ClickUp (B.21): not updated for a while.
+    SyncStale,
 }
 
 /// <summary>A notification to one staff member (D-072). Email delivery comes later (EmailSentAt).</summary>

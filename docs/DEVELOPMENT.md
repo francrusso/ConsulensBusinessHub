@@ -262,6 +262,7 @@ coda (`PlatformSyncOutbox`) il messaggio per la Piattaforma, inviato dal Worker 
   - `BaseUrl` e `ApiToken` (segreto): senza, la coda non parte e l'editor non mostra tag, liste, campi e automazioni AC;
   - `WebhookSecret` (segreto lungo e casuale): in AC il webhook "Disiscrizione" e "Rimbalzo" va su `https://<hub pubblico>/api/public/v1/activecampaign/webhook/<segreto>`;
   - `RenewalDateFieldId`, `SubscriptionStatusFieldId`: id dei campi AC con la data del prossimo rinnovo e lo stato dell'abbonamento (REQ-AUT-014); vuoti = non aggiornati;
+  - `SendCommands` (false): solo acceso il Worker invia ad AC la coda dei comandi (tag, campi, liste); spento il Hub legge soltanto;
   - `SyncLeads` (true): i lead nuovi del Hub vanno anche in AC (solo dati di contatto);
   - `MaxRequestsPerSecond` (4).
 - **Calendly** (D-128), sezione `Modules:Calendly`:
@@ -271,6 +272,16 @@ coda (`PlatformSyncOutbox`) il messaggio per la Piattaforma, inviato dal Worker 
 - **Da esporre su Internet**: i tre webhook sopra. Il resto del Hub resta interno.
 - Il Worker invia la coda AC ogni 2 secondi e riaggiorna gli elenchi di AC e Calendly ogni 6 ore (anche a mano dall'editor, "Aggiorna elenchi").
 - Il permesso `automations.manage` non è nel ruolo "Personale": va dato con un ruolo dedicato.
+
+### Allineamento con ActiveCampaign e ClickUp (D-159, D-161)
+- **Codice:** `Modules/Sync`. `AcSyncService` e `ClickUpSyncService` leggono le API (solo GET: `IAcReader`, `IClickUpReader`) con le regole
+  dell'import; `SyncRunner` decide cosa è dovuto, tiene `SyncStates` e il registro `IntegrationRuns` (job `sync.<sistema>.<tipo>`) e avvisa i
+  Super Amministratori (`SyncStale`); `SyncWorker` lo chiama ogni minuto. Migrazione `AddSourceSync`.
+- **Configurazione** `Modules:Sync`: `ActiveCampaign:Enabled`, `ClickUp:Enabled` (false), `IntervalMinutes` (15), `FullAt` ("02:30"),
+  `OverlapMinutes` (5), `StaleHours` (2). `Modules:ClickUp`: `ApiToken` (segreto), `TeamId`, `MaxRequestsPerMinute` (80).
+- **Sola lettura:** `SourceGuard` rifiuta con 409 `source_managed` le modifiche ai dati del sistema acceso; le viste hanno `managedBy` e
+  `readOnly`, l'interfaccia mostra `ManagedNotice`. Note, attività, allegati e commenti del Hub restano liberi.
+- **API:** `GET /api/v1/admin/sync`, `POST /api/v1/admin/sync/{system}/run`; pagina Amministrazione › Allineamento.
 
 ## Regole di lavoro
 - Prima di scrivere codice di un modulo: requisiti approvati in `docs/DECISIONS.md` (Fase 1: D-080).

@@ -278,13 +278,17 @@ public sealed class CrmApiTests : IDisposable
         await _factory.WithHubAsync(db => db.Database.EnsureCreatedAsync());
         await _factory.SeedPlatformAsync(p => p.Add(new PlatformCustomer { CustomerId = 601, WordPressId = 9601, FirstName = "Anna", LastName = "Verdi", Email = "anna@esempio.it" }));
         var (client, _) = await StaffAsync("vendite@consulens.test");
-        var o = (await CreateLeadAsync(client, "anna@esempio.it")).GetProperty("opportunity");
+        var o = (await CreateLeadAsync(client, "anna@esempio.it", new { taxRegime = (string?)null })).GetProperty("opportunity");
         var id = o.GetProperty("id").GetInt64();
-        var won = await Json(await client.SendAsync(Patch($"/api/v1/opportunities/{id}", new { stage = "Won" }, o.GetProperty("version").GetInt32())));
+        // D-162: the activation goes to the board of the regime, so without one the sale is not won.
+        var refused = await client.SendAsync(Patch($"/api/v1/opportunities/{id}", new { stage = "Won" }, o.GetProperty("version").GetInt32()));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, refused.StatusCode);
+        var withRegime = await Json(await client.SendAsync(Patch($"/api/v1/opportunities/{id}", new { taxRegime = "Semplificato" }, o.GetProperty("version").GetInt32())));
+        var won = await Json(await client.SendAsync(Patch($"/api/v1/opportunities/{id}", new { stage = "Won" }, withRegime.GetProperty("opportunity").GetProperty("version").GetInt32())));
         var caseId = won.GetProperty("opportunity").GetProperty("activationCaseId").GetInt64();
 
         var activation = await Json(await client.GetAsync($"/api/v1/cases/{caseId}"));
-        Assert.Equal("Attivazione cliente", activation.GetProperty("case").GetProperty("typeName").GetString());
+        Assert.Equal("Attivazione semplificato", activation.GetProperty("case").GetProperty("typeName").GetString());
         Assert.Equal("Affidamento", activation.GetProperty("case").GetProperty("stageName").GetString());
         Assert.Equal(601, activation.GetProperty("case").GetProperty("customer").GetProperty("customerId").GetInt32());
         Assert.Equal("Opportunity", activation.GetProperty("case").GetProperty("source").GetString());
@@ -293,7 +297,7 @@ public sealed class CrmApiTests : IDisposable
         var reopened = await Json(await client.SendAsync(Patch($"/api/v1/opportunities/{id}", new { stage = "InContact" }, won.GetProperty("opportunity").GetProperty("version").GetInt32())));
         var again = await Json(await client.SendAsync(Patch($"/api/v1/opportunities/{id}", new { stage = "Won" }, reopened.GetProperty("opportunity").GetProperty("version").GetInt32())));
         Assert.Equal(caseId, again.GetProperty("opportunity").GetProperty("activationCaseId").GetInt64());
-        Assert.Equal(1, await Db(db => db.Set<Core.Modules.Cases.Case>().CountAsync(c => c.CaseTypeId == Core.Modules.Cases.CaseType.ActivationId)));
+        Assert.Equal(1, await Db(db => db.Set<Core.Modules.Cases.Case>().CountAsync(c => c.CaseTypeId == Core.Modules.Cases.CaseType.ActivationSemplificatoId)));
     }
 
     [Fact]

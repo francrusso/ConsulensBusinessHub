@@ -4,7 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   RiArrowDownSLine, RiArrowUpSLine, RiBarChartBoxLine, RiChat3Line, RiChatSettingsLine, RiDashboardLine, RiFilter3Line, RiFlowChart,
   RiFolderLine, RiFolderSettingsLine, RiKanbanView, RiLayoutGridLine, RiGroupLine, RiLogoutBoxRLine, RiMailLine, RiMenuLine, RiMore2Fill, RiSearchLine, RiTaskLine, RiTimeLine, RiTimerLine, RiFlagLine,
-  RiHistoryLine, RiShieldUserLine, RiTeamLine, RiUserSettingsLine, RiUserStarLine, type RemixiconComponentType,
+  RiHistoryLine, RiShieldUserLine, RiTeamLine, RiUserSettingsLine, RiUserStarLine, RiRefreshLine, type RemixiconComponentType,
 } from '@remixicon/react'
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -159,6 +159,7 @@ function Sidebar({ user, onNavigate, onLogout, loggingOut, onSearch }: {
           {user.isSuperAdmin && <NavItem to="/amministrazione/pratiche" icon={RiFolderSettingsLine} onNavigate={onNavigate}>Pratiche</NavItem>}
           {user.isSuperAdmin && <NavItem to="/amministrazione/commerciali" icon={RiUserStarLine} onNavigate={onNavigate}>Commerciali</NavItem>}
           {user.isSuperAdmin && <NavItem to="/amministrazione/spazi" icon={RiLayoutGridLine} onNavigate={onNavigate}>Spazi</NavItem>}
+          {user.isSuperAdmin && <NavItem to="/amministrazione/allineamento" icon={RiRefreshLine} onNavigate={onNavigate}>Allineamento</NavItem>}
           {canReadAudit && <NavItem to="/amministrazione/registro" icon={RiHistoryLine} onNavigate={onNavigate}>Registro modifiche</NavItem>}
         </Section>
       </nav>

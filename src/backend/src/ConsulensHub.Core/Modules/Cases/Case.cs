@@ -38,7 +38,11 @@ public sealed class Case : IVersioned
     public long? CommerceSubscriptionId { get; private set; }
     /// <summary>Task of ClickUp it was imported from (REQ-PRJ-110): a new import run skips it.</summary>
     public string? ClickUpId { get; private set; }
+    /// <summary>Deleted in the system it comes from (ActiveCampaign, ClickUp): kept in the Hub, out of the lists (B.21).</summary>
+    public DateTimeOffset? SourceRemovedAt { get; private set; }
     public int Version { get; private set; } = 1;
+    internal void MarkSourceRemoved(DateTimeOffset now) => SourceRemovedAt ??= now;
+    internal void MarkSourcePresent() => SourceRemovedAt = null;
 
     public string Number => $"{NumberPrefix}{Id}";
     public bool IsOpen => ClosedAt is null;
@@ -170,7 +174,11 @@ public sealed class CaseNote : IVersioned
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? EditedAt { get; private set; }
     public DateTimeOffset? DeletedAt { get; private set; }
+    /// <summary>Deleted in the system it comes from (ActiveCampaign, ClickUp): kept in the Hub, out of the lists (B.21).</summary>
+    public DateTimeOffset? SourceRemovedAt { get; private set; }
     public int Version { get; private set; } = 1;
+    internal void MarkSourceRemoved(DateTimeOffset now) => SourceRemovedAt ??= now;
+    internal void MarkSourcePresent() => SourceRemovedAt = null;
     public IReadOnlyCollection<CaseNoteMention> Mentions => _mentions;
 
     private CaseNote() { }

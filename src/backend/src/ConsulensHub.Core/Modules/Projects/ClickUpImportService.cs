@@ -11,6 +11,10 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ConsulensHub.Core.Modules.Projects;
 
+/// <summary>What is read from ClickUp, from the export files or from the API, in the shape of tools/clickup_export.py.</summary>
+internal sealed record ClickUpData(List<JsonElement> Spaces, List<JsonElement> Folders, List<JsonElement> Lists, List<JsonElement> Tasks,
+    List<JsonElement> Comments, List<JsonElement> Fields, int Attachments, bool Complete);
+
 public sealed class ClickUpImportReport
 {
     public bool DryRun { get; init; }
@@ -45,14 +49,27 @@ public sealed partial class ClickUpImportService(HubDbContext db, PlatformDbCont
     public async Task<ClickUpImportReport> ImportAsync(string folder, bool dryRun, CancellationToken ct)
     {
         if (!Directory.Exists(folder)) throw HubException.Validation($"La cartella {folder} non esiste.");
+        var data = new ClickUpData(Read(folder, "spaces").ToList(), Read(folder, "folders").ToList(), Read(folder, "lists").ToList(),
+            Read(folder, "tasks").ToList(), Read(folder, "comments").ToList(), Read(folder, "fields").ToList(),
+            File.Exists(Path.Combine(folder, "attachments.jsonl")) ? Read(folder, "attachments").Count() : 0, Complete: false);
+        return await ApplyAsync(data, dryRun, follow: false, ct);
+    }
+
+    /// <summary>
+    /// Brings ClickUp's data into the Hub. The first import (<paramref name="follow"/> false) only adds; the alignment (D-159) also brings the
+    /// changes of what is already here, and when <see cref="ClickUpData.Complete"/> puts what ClickUp no longer has in the trash. Comments are
+    /// complete for every task in the data: a comment missing there was deleted in ClickUp.
+    /// </summary>
+    internal async Task<ClickUpImportReport> ApplyAsync(ClickUpData data, bool dryRun, bool follow, CancellationToken ct)
+    {
         var report = new ClickUpImportReport { DryRun = dryRun };
-        var spaces = Read(folder, "spaces").Where(s => !Bool(s, "archived")).ToList();
-        var folders = Read(folder, "folders").ToList();
-        var lists = Read(folder, "lists").ToList();
-        var tasks = Read(folder, "tasks").ToList();
-        var comments = Read(folder, "comments").ToList();
-        var fields = Read(folder, "fields").ToList();
-        var attachments = File.Exists(Path.Combine(folder, "attachments.jsonl")) ? Read(folder, "attachments").Count() : 0;
+        var spaces = data.Spaces.Where(s => !Bool(s, "archived")).ToList();
+        var folders = data.Folders;
+        var lists = data.Lists;
+        var tasks = data.Tasks;
+        var comments = data.Comments;
+        var fields = data.Fields;
+        var attachments = data.Attachments;
 
         // People: ClickUp members to Hub staff by email; the creator of a task nobody knows becomes the oldest active Super Admin.
         var staff = await db.StaffUsers.AsNoTracking().Where(s => s.IsActive).Select(s => new { s.Id, s.Email, s.IsSuperAdmin }).ToListAsync(ct);
@@ -224,10 +241,15 @@ public sealed partial class ClickUpImportService(HubDbContext db, PlatformDbCont
 
             if (cancellationLists.Contains(listId))
             {
-                await ImportCancellationAsync(t, id, customerId, created, commentsByTask.GetValueOrDefault(id, []), Person, report, dryRun, ct);
+                await ImportCancellationAsync(t, id, customerId, created, commentsByTask.GetValueOrDefault(id, []), Person, report, dryRun, follow, ct);
                 continue;
             }
-            if (taskMap.TryGetValue(id, out var existingId))
+            if (taskMap.TryGetValue(id, out var existingId) && follow)
+            {
+                if (!dryRun && existingId != 0) await FollowTaskAsync(existingId, t, projectMap, taskMap, customerId, commentsByTask.GetValueOrDefault(id, []), Person, report, ct);
+                continue;
+            }
+            if (taskMap.TryGetValue(id, out existingId))
             {
                 report.Add("Attività già importate");
                 // A new run brings the start date (second release) only where the Hub has none (B.19).
@@ -314,10 +336,11 @@ public sealed partial class ClickUpImportService(HubDbContext db, PlatformDbCont
                 report.Add("Dipendenze");
             }
         if (attachments > 0) report.Skip($"Allegati (restano in ClickUp e nell'esportazione: si decide a parte se portarli)", attachments);
+        if (follow && data.Complete && !dryRun) await RemoveMissingAsync(data, now, report, ct);
 
-        if (!dryRun)
+        if (!dryRun && (!follow || report.Counts.Count > 0))
         {
-            audit.Record(null, "clickup.imported", "ClickUpImport", now.ToString("O", CultureInfo.InvariantCulture), after: report.Counts);
+            audit.Record(null, follow ? "clickup.synced" : "clickup.imported", "ClickUpImport", now.ToString("O", CultureInfo.InvariantCulture), after: report.Counts);
             await db.SaveChangesAsync(ct);
             await features.SyncMicroTeamFoldersAsync(ct);
         }
@@ -326,24 +349,33 @@ public sealed partial class ClickUpImportService(HubDbContext db, PlatformDbCont
 
     /// <summary>A task of the Disdette list becomes a cancellation case (D-135), with its comments as notes; without a customer it is reported.</summary>
     private async Task ImportCancellationAsync(JsonElement t, string id, int? customerId, DateTimeOffset created, List<JsonElement> comments,
-        Func<JsonElement?, Guid?> person, ClickUpImportReport report, bool dryRun, CancellationToken ct)
+        Func<JsonElement?, Guid?> person, ClickUpImportReport report, bool dryRun, bool follow, CancellationToken ct)
     {
-        if (await db.Set<Case>().AnyAsync(c => c.ClickUpId == id, ct)) { report.Add("Disdette già importate"); return; }
+        if (await db.Set<Case>().Where(c => c.ClickUpId == id).Select(c => new { c.Id, c.SourceRemovedAt }).SingleOrDefaultAsync(ct) is { } known)
+        {
+            if (!follow) { report.Add("Disdette già importate"); return; }
+            if (dryRun) return;
+            // The cancellation follows the status of its task (REQ-SYN-004).
+            if (known.SourceRemovedAt is not null)
+            {
+                (await db.Set<Case>().SingleAsync(c => c.Id == known.Id, ct)).MarkSourcePresent();
+                await db.SaveChangesAsync(ct);
+            }
+            var at = DateFromMs(Str(t, "date_closed")) ?? DateFromMs(Str(t, "date_updated")) ?? clock.GetUtcNow();
+            if (await cases.FollowSourceStageAsync(known.Id, CancellationStage(t), "ClickUp", at, ct))
+            {
+                report.Add("Disdette aggiornate");
+                await db.SaveChangesAsync(ct);
+            }
+            return;
+        }
         if (customerId is not { } cid)
         {
             report.Skip("Disdette senza un'email di un cliente della Piattaforma");
             report.Problem($"Disdetta non importata (nessun cliente trovato): \"{Str(t, "name")}\" (ClickUp {id}).");
             return;
         }
-        var statusName = (Str(Obj(t, "status"), "status") ?? "").Trim().ToLowerInvariant();
-        var stageId = statusName switch
-        {
-            "da elaborare" => CaseType.CancellationStageToProcess,
-            "in elaborazione" => CaseType.CancellationStageInProgress,
-            "abbonamento concluso" => CaseType.CancellationStageEnded,
-            "disdetta rifiutata" => CaseType.CancellationStageRefused,
-            _ => Str(Obj(t, "status"), "type") is "closed" or "done" ? CaseType.CancellationStageEnded : CaseType.CancellationStageToProcess,
-        };
+        var stageId = CancellationStage(t);
         report.Add("Pratiche Disdetta create");
         report.Add("Note delle disdette", comments.Count);
         if (dryRun) return;
@@ -367,6 +399,101 @@ public sealed partial class ClickUpImportService(HubDbContext db, PlatformDbCont
                     DateFromMs(Str(cm, "date")) ?? created));
             }
         }
+        await db.SaveChangesAsync(ct);
+    }
+
+    private static Guid CancellationStage(JsonElement t) => (Str(Obj(t, "status"), "status") ?? "").Trim().ToLowerInvariant() switch
+    {
+        "da elaborare" => CaseType.CancellationStageToProcess,
+        "in elaborazione" => CaseType.CancellationStageInProgress,
+        "abbonamento concluso" => CaseType.CancellationStageEnded,
+        "disdetta rifiutata" => CaseType.CancellationStageRefused,
+        _ => Str(Obj(t, "status"), "type") is "closed" or "done" ? CaseType.CancellationStageEnded : CaseType.CancellationStageToProcess,
+    };
+
+    // ---------------------------------------------------------------- alignment (D-159)
+
+    /// <summary>A task already in the Hub takes what it has now in ClickUp, with its new participants and comments.</summary>
+    private async Task FollowTaskAsync(long taskId, JsonElement t,
+        Dictionary<string, (long ProjectId, Dictionary<string, (Guid Id, WorkTaskStatus Category)> Statuses)> projectMap, Dictionary<string, long> taskMap,
+        int? customerId, List<JsonElement> taskComments, Func<JsonElement?, Guid?> person, ClickUpImportReport report, CancellationToken ct)
+    {
+        var listId = Str(Obj(t, "list"), "id") ?? "";
+        if (!projectMap.TryGetValue(listId, out var project)) { report.Skip("Attività di liste non importate"); return; }
+        var task = await db.Set<WorkTask>().SingleAsync(x => x.Id == taskId, ct);
+        var statusName = (Str(Obj(t, "status"), "status") ?? "").ToLowerInvariant();
+        if (!project.Statuses.TryGetValue(statusName, out var hubStatus)) hubStatus = project.Statuses.Values.First();
+        var archived = Bool(t, "archived");
+        var category = hubStatus.Category;
+        if (archived && category != WorkTaskStatus.Done)
+        {
+            var done = project.Statuses.Values.FirstOrDefault(s => s.Category == WorkTaskStatus.Done);
+            if (done != default) hubStatus = done;
+            category = WorkTaskStatus.Done;
+        }
+        var assignees = Arr(t, "assignees").Select(a => (JsonElement?)a).Select(person).OfType<Guid>().Distinct().ToList();
+        Guid? responsible = assignees.Count > 0 ? assignees[0] : null;
+        var description = Str(t, "markdown_description") is { Length: > 0 } md ? md : Str(t, "text_content");
+        var due = DateFromMs(Str(t, "due_date"));
+        var start = DateFromMs(Str(t, "start_date"));
+        // Used only when the task is done: without a closing date, the last change in ClickUp.
+        var completed = DateFromMs(Str(t, "date_done")) ?? DateFromMs(Str(t, "date_closed")) ?? DateFromMs(Str(t, "date_updated"));
+        var changed = task.FollowClickUp(Str(t, "name") ?? "", description, project.ProjectId, hubStatus.Id, category,
+            PriorityOf(Str(Obj(t, "priority"), "priority")) ?? TaskPriority.None, start is { } s ? DateOnly.FromDateTime(s.UtcDateTime) : null,
+            due is { } d ? DateOnly.FromDateTime(d.UtcDateTime) : null, responsible ?? task.AssigneeStaffUserId, completed);
+        long? parentId = Str(t, "parent") is { } parentCu && taskMap.TryGetValue(parentCu, out var p) && p != 0 ? p : null;
+        if (parentId != task.ParentTaskId && (parentId is not null || Str(t, "parent") is null)) { task.SetParent(parentId); changed = true; }
+        if (customerId is not null && task.CustomerId is null) { task.SetCustomer(customerId); changed = true; }
+        if (DateFromMs(Str(t, "date_updated")) is { } updated) task.MarkSourceUpdated(updated);
+
+        var participants = await db.Set<WorkTaskParticipant>().Where(x => x.TaskId == taskId).Select(x => x.StaffUserId).ToListAsync(ct);
+        foreach (var extra in assignees.Skip(1).Where(a => !participants.Contains(a)))
+        {
+            db.Set<WorkTaskParticipant>().Add(WorkTaskParticipant.Create(taskId, extra, null, clock.GetUtcNow()));
+            changed = true;
+        }
+        if (changed) report.Add("Attività aggiornate");
+
+        var known = await db.Set<WorkTaskComment>().Where(c => c.TaskId == taskId && c.ClickUpId != null).ToDictionaryAsync(c => c.ClickUpId!, ct);
+        foreach (var c in taskComments)
+        {
+            var body = (Str(c, "comment_text") ?? "").Trim();
+            var cid = Str(c, "id");
+            if (cid is null || body.Length == 0) continue;
+            if (known.TryGetValue(cid, out var existing))
+            {
+                var text = body.Length > WorkTaskComment.MaxBodyLength ? body[..WorkTaskComment.MaxBodyLength] : body;
+                if (existing.SourceRemovedAt is not null) existing.MarkSourcePresent();
+                if (existing.Body != text) { existing.Edit(text, clock.GetUtcNow()); report.Add("Commenti aggiornati"); }
+                continue;
+            }
+            var user = Obj(c, "user");
+            var author = person(user);
+            db.Set<WorkTaskComment>().Add(WorkTaskComment.Imported(taskId, author, author is null ? Str(user, "username") : null, body,
+                DateFromMs(Str(c, "date")) ?? clock.GetUtcNow(), cid));
+            report.Add("Commenti importati");
+        }
+        // The comments read are all those of the task: one missing was deleted in ClickUp.
+        var read = taskComments.Select(c => Str(c, "id")).OfType<string>().ToHashSet();
+        foreach (var gone in known.Values.Where(c => !read.Contains(c.ClickUpId!) && c.SourceRemovedAt is null))
+        {
+            gone.MarkSourceRemoved(clock.GetUtcNow());
+            report.Add("Commenti rimossi in ClickUp");
+        }
+        await db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>A complete read (the nightly run): tasks no longer in ClickUp go to the trash, cancellations and projects are marked removed.</summary>
+    private async Task RemoveMissingAsync(ClickUpData data, DateTimeOffset now, ClickUpImportReport report, CancellationToken ct)
+    {
+        var taskIds = data.Tasks.Select(t => Str(t, "id")).OfType<string>().ToHashSet();
+        foreach (var task in await db.Set<WorkTask>().Where(t => t.ClickUpId != null && t.DeletedAt == null).ToListAsync(ct))
+            if (!taskIds.Contains(task.ClickUpId!)) { task.Delete(now); report.Add("Attività nel cestino (cancellate in ClickUp)"); }
+        foreach (var c in await db.Set<Case>().Where(c => c.ClickUpId != null && c.SourceRemovedAt == null).ToListAsync(ct))
+            if (!taskIds.Contains(c.ClickUpId!)) { c.MarkSourceRemoved(now); report.Add("Disdette rimosse in ClickUp"); }
+        var listIds = data.Lists.Select(l => Str(l, "id")).OfType<string>().ToHashSet();
+        foreach (var p in await db.Set<Project>().Where(p => p.ClickUpId != null && p.SourceRemovedAt == null).ToListAsync(ct))
+            if (!listIds.Contains(p.ClickUpId!)) { p.MarkSourceRemoved(now); report.Add("Progetti rimossi in ClickUp"); }
         await db.SaveChangesAsync(ct);
     }
 

@@ -14,9 +14,26 @@ public sealed class CaseType : IVersioned
     public const string TaxReturnCode = "TaxReturn";
     public static readonly Guid ServicePlusId = new("0193a7c0-0000-7000-8000-000000000101");
     public static readonly Guid TaxReturnId = new("0193a7c0-0000-7000-8000-000000000102");
-    /// <summary>Client activation (REQ-ATV-001, B.14): from the won sale to the operative customer.</summary>
+    /// <summary>
+    /// Client activation (REQ-ATV-001, B.14): from the won sale to the operative customer. One type per tax regime (D-162), each with its own
+    /// board and stages; the first one keeps the id it had when there was a single type, so the activations of the forfettario stay where they are.
+    /// </summary>
     public const string ActivationCode = "Activation";
     public static readonly Guid ActivationId = new("0193a7c0-0000-7000-8000-000000000103");
+    public const string ActivationSemplificatoCode = "ActivationSemplificato";
+    public static readonly Guid ActivationSemplificatoId = new("0193a7c0-0000-7000-8000-000000000105");
+    public const string ActivationOrdinarioCode = "ActivationOrdinario";
+    public static readonly Guid ActivationOrdinarioId = new("0193a7c0-0000-7000-8000-000000000106");
+    public static readonly IReadOnlyList<Guid> ActivationIds = [ActivationId, ActivationSemplificatoId, ActivationOrdinarioId];
+
+    /// <summary>The activation type of a regime; null without a known regime (D-162: the activation waits for it).</summary>
+    public static Guid? ActivationFor(Crm.TaxRegime? regime) => regime switch
+    {
+        Crm.TaxRegime.Forfettario => ActivationId,
+        Crm.TaxRegime.Semplificato => ActivationSemplificatoId,
+        Crm.TaxRegime.Ordinario => ActivationOrdinarioId,
+        _ => null,
+    };
     /// <summary>Cancellation of a subscription (D-135, REQ-PRJ-108): it ends in one of two final stages.</summary>
     public const string CancellationCode = "Cancellation";
     public static readonly Guid CancellationId = new("0193a7c0-0000-7000-8000-000000000104");
@@ -153,7 +170,9 @@ internal sealed class CaseConfigurationModel : IEntityTypeConfiguration<CaseType
         builder.HasData(
             new { Id = CaseType.ServicePlusId, Code = CaseType.ServicePlusCode, Name = "Servizio plus", IsActive = true, Version = 1 },
             new { Id = CaseType.TaxReturnId, Code = CaseType.TaxReturnCode, Name = "Dichiarazione dei redditi", IsActive = true, Version = 1 },
-            new { Id = CaseType.ActivationId, Code = CaseType.ActivationCode, Name = "Attivazione cliente", IsActive = true, Version = 1 },
+            new { Id = CaseType.ActivationId, Code = CaseType.ActivationCode, Name = "Attivazione forfettario", IsActive = true, Version = 1 },
+            new { Id = CaseType.ActivationSemplificatoId, Code = CaseType.ActivationSemplificatoCode, Name = "Attivazione semplificato", IsActive = true, Version = 1 },
+            new { Id = CaseType.ActivationOrdinarioId, Code = CaseType.ActivationOrdinarioCode, Name = "Attivazione ordinario", IsActive = true, Version = 1 },
             new { Id = CaseType.CancellationId, Code = CaseType.CancellationCode, Name = "Disdetta", IsActive = true, Version = 1 });
     }
 
@@ -207,6 +226,17 @@ internal sealed class CaseConfigurationModel : IEntityTypeConfiguration<CaseType
             Stage(223, activation, "Apertura P.IVA", 3),
             Stage(224, activation, "Deleghe", 4, waiting: true),
             Stage(225, activation, "Operativo", 5, isFinal: true),
+            // D-162: the semplificato and the ordinario start with the same stages; they can then change apart.
+            Stage(241, CaseType.ActivationSemplificatoId, "Affidamento", 1),
+            Stage(242, CaseType.ActivationSemplificatoId, "Cambio commercialista", 2, waiting: true),
+            Stage(243, CaseType.ActivationSemplificatoId, "Apertura P.IVA", 3),
+            Stage(244, CaseType.ActivationSemplificatoId, "Deleghe", 4, waiting: true),
+            Stage(245, CaseType.ActivationSemplificatoId, "Operativo", 5, isFinal: true),
+            Stage(251, CaseType.ActivationOrdinarioId, "Affidamento", 1),
+            Stage(252, CaseType.ActivationOrdinarioId, "Cambio commercialista", 2, waiting: true),
+            Stage(253, CaseType.ActivationOrdinarioId, "Apertura P.IVA", 3),
+            Stage(254, CaseType.ActivationOrdinarioId, "Deleghe", 4, waiting: true),
+            Stage(255, CaseType.ActivationOrdinarioId, "Operativo", 5, isFinal: true),
             // D-135: the cancellation ends either way.
             Stage(231, CaseType.CancellationId, "Da elaborare", 1),
             Stage(232, CaseType.CancellationId, "In elaborazione", 2),

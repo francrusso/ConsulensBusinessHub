@@ -8,10 +8,20 @@ using Microsoft.EntityFrameworkCore;
 namespace ConsulensHub.Core.Modules.Projects;
 
 public sealed record SpaceView(Guid Id, string Name, Guid? TeamId, string? TeamName, string? Color, bool IsArchived, IReadOnlyList<TaskPerson> Members,
-    int ActiveProjects, int Version);
+    int ActiveProjects, int Version)
+{
+    /// <summary>The system that updates this item while it is aligned (REQ-SYN-005): ActiveCampaign, ClickUp, or null when the Hub edits it.</summary>
+    public string? ManagedBy { get; init; }
+    public bool ReadOnly => ManagedBy is not null;
+}
 
 public sealed record ProjectSummary(long Id, string Number, string Name, Guid SpaceId, string SpaceName, TaskPerson? Owner, DateOnly? StartDate,
-    DateOnly? DueDate, ProjectState Status, int TasksDone, int TasksTotal, bool Overdue, int Version, Guid? FolderId = null, string? FolderName = null);
+    DateOnly? DueDate, ProjectState Status, int TasksDone, int TasksTotal, bool Overdue, int Version, Guid? FolderId = null, string? FolderName = null)
+{
+    /// <summary>The system that updates this item while it is aligned (REQ-SYN-005): ActiveCampaign, ClickUp, or null when the Hub edits it.</summary>
+    public string? ManagedBy { get; init; }
+    public bool ReadOnly => ManagedBy is not null;
+}
 
 public sealed record ProjectStatusView(Guid Id, string Name, string? Color, int SortOrder, WorkTaskStatus Category, int Tasks);
 
@@ -29,7 +39,7 @@ public sealed record ProjectStatusInput(Guid? Id, string Name, string? Color, Wo
 /// Spaces and projects (base of phase 5, REQ-PRJ-001…004, B.15). The tasks of a project are the operational tasks (WorkTaskService);
 /// here live the containers, the custom statuses and the progress. Spaces are configured by a Super Administrator.
 /// </summary>
-public sealed class ProjectService(HubDbContext db, AuditTrail audit, TimeProvider clock)
+public sealed class ProjectService(HubDbContext db, AuditTrail audit, TimeProvider clock, Sync.SourceGuard guard)
 {
     public const string EntityType = "Project";
     public const int MaxStatuses = 20;
@@ -59,6 +69,7 @@ public sealed class ProjectService(HubDbContext db, AuditTrail audit, TimeProvid
     {
         await RequireSuperAdminAsync(me, ct);
         var space = await db.Set<Space>().Include(s => s.Members).SingleOrDefaultAsync(s => s.Id == id, ct) ?? throw HubException.NotFound("Spazio");
+        guard.EnsureEditable(false, space.ClickUpId != null);
         VersionCheck.Ensure(space, expectedVersion);
         var before = space.AuditView();
         if (name is not null || color is not null) space.Set(name ?? space.Name, color ?? space.Color);
@@ -103,6 +114,7 @@ public sealed class ProjectService(HubDbContext db, AuditTrail audit, TimeProvid
     {
         var project = await db.Set<Project>().SingleOrDefaultAsync(p => p.Id == id, ct) ?? throw HubException.NotFound("Progetto");
         VersionCheck.Ensure(project, expectedVersion);
+        guard.EnsureEditable(false, project.ClickUpId != null);
         var before = project.AuditView();
         if (change.ChangeOwner && change.OwnerStaffUserId is { } owner) await RequireStaffAsync(owner, ct);
         if (change.Name is not null || change.Description is not null || change.ClearDescription || change.ChangeOwner || change.ChangeDates)
@@ -133,6 +145,7 @@ public sealed class ProjectService(HubDbContext db, AuditTrail audit, TimeProvid
     {
         var project = await db.Set<Project>().SingleOrDefaultAsync(p => p.Id == id, ct) ?? throw HubException.NotFound("Progetto");
         VersionCheck.Ensure(project, expectedVersion);
+        guard.EnsureEditable(false, project.ClickUpId != null);
         if (input.Count is 0 or > MaxStatuses) throw HubException.Validation($"Da 1 a {MaxStatuses} stati.");
         if (!input.Any(s => s.Category == WorkTaskStatus.Todo) || !input.Any(s => s.Category == WorkTaskStatus.Done))
             throw HubException.Validation("Serve almeno uno stato «da fare» e uno «fatto».");
@@ -218,7 +231,7 @@ public sealed class ProjectService(HubDbContext db, AuditTrail audit, TimeProvid
             return new ProjectSummary(p.Id, p.Number, p.Name, p.SpaceId, spaces.GetValueOrDefault(p.SpaceId, "—"),
                 p.OwnerStaffUserId is { } o ? people.GetValueOrDefault(o) : null, p.StartDate, p.DueDate, p.Status, pr?.Done ?? 0, pr?.Total ?? 0,
                 p.Status is ProjectState.Active or ProjectState.OnHold && p.DueDate is { } due && due < today, p.Version, p.FolderId,
-                p.FolderId is { } f ? folders.GetValueOrDefault(f) : null);
+                p.FolderId is { } f ? folders.GetValueOrDefault(f) : null) { ManagedBy = guard.ManagedBy(false, p.ClickUpId != null) };
         }).ToList();
     }
 
@@ -232,7 +245,7 @@ public sealed class ProjectService(HubDbContext db, AuditTrail audit, TimeProvid
         var people = await PeopleAsync(spaces.SelectMany(s => s.Members.Select(m => m.StaffUserId)), ct);
         return spaces.Select(s => new SpaceView(s.Id, s.Name, s.TeamId, s.TeamId is { } t ? teams.GetValueOrDefault(t) : null, s.Color, s.IsArchived,
             s.Members.Select(m => people.GetValueOrDefault(m.StaffUserId)).OfType<TaskPerson>().OrderBy(p => p.Name).ToList(),
-            active.GetValueOrDefault(s.Id), s.Version)).ToList();
+            active.GetValueOrDefault(s.Id), s.Version) { ManagedBy = guard.ManagedBy(false, s.ClickUpId != null) }).ToList();
     }
 
     private async Task<Dictionary<Guid, TaskPerson>> PeopleAsync(IEnumerable<Guid> ids, CancellationToken ct)

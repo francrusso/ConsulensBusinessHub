@@ -67,7 +67,7 @@ e sul pool `ConsulensHub` e nel valore `Environment` del servizio si aggiunge
 `ConnectionStrings__Platform=Server=localhost;Database=Consulens;Integrated Security=True;Encrypt=True;TrustServerCertificate=True`.
 
 ### 2.2 Migrazioni del Hub
-Lo script `migrations.sql` contiene tutte le migrazioni (dalla prima, `InitialOrganization`, all'ultima, `AddProjectsRelease3`).
+Lo script `migrations.sql` contiene tutte le migrazioni (dalla prima, `InitialOrganization`, all'ultima, `AddActivationTypes`).
 È **idempotente**: applica solo quelle che mancano, quindi si può rieseguire.
 
 Sul Mac, dalla cartella del repository:
@@ -84,7 +84,7 @@ sqlcmd -S <istanza> -d ConsulensBusinessHub -U hub_migrations -i migrations.sql 
 `-b` ferma lo script al primo errore. **È il primo controllo vero su SQL Server**: finora le migrazioni sono state provate
 solo con il database in memoria dei test. Se qualcosa fallisce, mandare a sviluppo il messaggio d'errore (non i dati).
 
-Controllo: `SELECT COUNT(*) FROM dbo.__EFMigrationsHistory;` deve dare **23**.
+Controllo: `SELECT COUNT(*) FROM dbo.__EFMigrationsHistory;` deve dare **26**.
 
 ### 2.3 Tabelle del motore delle automazioni (Elsa)
 Elsa crea le sue tabelle da solo **al primo avvio del Worker**, quindi in quel momento l'utente del Worker deve poter creare
@@ -143,7 +143,11 @@ Senza le loro chiavi queste parti restano spente e il resto del Hub funziona:
 | Assistenza | `Modules__Support__Enabled=true` | quando si vuole provare il widget e le caselle (DEVELOPMENT.md, "Assistenza") |
 | Invii massivi Brevo | `Modules__Email__BrevoApiKey` e le altre chiavi `Modules__Email__*` | dopo il DPA con Brevo |
 | WooCommerce | `Modules__Commerce__Woo*` (chiave **in sola lettura**) | per vedere abbonamenti e ordini |
-| ActiveCampaign | `Modules__ActiveCampaign__*` | attenzione: con la chiave vera il Hub **scrive** in ActiveCampaign (tag, campi, liste). Nel collaudo usare un account AC di prova, oppure lasciarlo spento |
+| ActiveCampaign (lettura) | `Modules__ActiveCampaign__BaseUrl`, `Modules__ActiveCampaign__ApiToken` | servono all'allineamento (righe sotto). Con la sola chiave il Hub **legge** e basta |
+| ActiveCampaign (scrittura) | `Modules__ActiveCampaign__SendCommands=true` | **resta `false` (o assente) sul .21**: acceso, il Hub scrive in ActiveCampaign (tag, campi, liste) |
+| Allineamento con ActiveCampaign | `Modules__Sync__ActiveCampaign__Enabled=true` | dopo l'import (passo 7). Acceso, opportunità, contatti e note di AC diventano di sola lettura nel Hub (D-159) |
+| ClickUp (lettura) | `Modules__ClickUp__ApiToken`, `Modules__ClickUp__TeamId` | token personale di ClickUp, solo nei segreti del servizio Worker e del pool |
+| Allineamento con ClickUp | `Modules__Sync__ClickUp__Enabled=true` | dopo l'import (passo 7). Acceso, spazi, progetti e attività di ClickUp diventano di sola lettura nel Hub |
 | Calendly | `Modules__Calendly__*` | per le call prenotate |
 | Consegna alla Piattaforma | `PlatformApi__BaseUrl`, `PlatformApi__ApiKey` | solo verso la Piattaforma di **test** |
 | Rapporto del tempo per persona | `Modules__Projects__TimeReportEnabled` | **resta `false`** finché OI-37 non è chiuso |
@@ -233,6 +237,15 @@ importato riceve offerte.
 3. Eseguire `migrations.sql` con `hub_migrations` (applica solo le nuove).
 4. Sostituire i file in `api` e `worker` (la configurazione resta: è nelle variabili d'ambiente).
 5. Avviare pool e servizio, e rifare i controlli 1, 2 e 7 del passo 6.
+
+### 8.1 Allineamento con ActiveCampaign e ClickUp (D-159)
+- Le variabili `Modules__Sync__*`, `Modules__ActiveCampaign__BaseUrl/ApiToken` e `Modules__ClickUp__*` vanno **sia** nel pool `ConsulensHub`
+  (la pagina di stato e la sola lettura) **sia** nel servizio Worker (che fa i giri). `SendCommands` resta spento.
+- Il Worker controlla ogni minuto: il primo giro rilegge tutto, poi uno ogni 15 minuti (`Modules__Sync__IntervalMinutes`) e la rilettura
+  completa ogni notte alle 02:30 (`Modules__Sync__FullAt`, ora italiana). Un giro non riuscito si ripete dopo 15 minuti.
+- Controllo: Amministrazione › Allineamento (solo Super Amministratore) mostra l'ultimo giro riuscito, gli errori e i giri recenti; "Aggiorna
+  ora" e "Rileggi tutto" partono entro un minuto. Senza un giro riuscito da più di 2 ore i Super Amministratori ricevono una notifica.
+- Per spegnere un sistema: `Modules__Sync__<Sistema>__Enabled=false` e riavvio; i dati restano nel Hub e tornano modificabili.
 
 ---
 

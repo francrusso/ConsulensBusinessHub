@@ -32,7 +32,8 @@ public sealed class NotesServiceTests
         _platform.Add(new PlatformCustomer { CustomerId = Customer, FirstName = "Giulia", LastName = "Bianchi", Email = "giulia@esempio.it" });
         _platform.SeedAsync().GetAwaiter().GetResult();
         _notifications = new NotificationService(_db, _clock);
-        _notes = new NotesService(_db, _platform, new AuditTrail(_db, _clock), _notifications, _clock);
+        _notes = new NotesService(_db, _platform, new AuditTrail(_db, _clock), _notifications, _clock,
+            new ConsulensHub.Core.Modules.Sync.SourceGuard(new StaticOptions<ConsulensHub.Core.Modules.Sync.SyncOptions>(new())));
     }
 
     private static async Task<HubErrorKind> Refused(Func<Task> action) => (await Assert.ThrowsAsync<HubException>(action)).Kind;

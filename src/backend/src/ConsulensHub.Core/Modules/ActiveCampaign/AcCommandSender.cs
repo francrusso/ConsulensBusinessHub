@@ -15,15 +15,16 @@ public sealed record AcSendResult(int Sent, int Retrying, int GaveUp);
 /// Sends the queued calls (B.17, REQ-AUT-006): in order for each email (the contact first), with retries. Marketing commands are checked again
 /// against the consent at the moment of sending (SECURITY §14.4): a consent withdrawn meanwhile stops them.
 /// </summary>
-public sealed class AcCommandSender(HubDbContext db, IActiveCampaignClient client, TimeProvider clock, ILogger<AcCommandSender> log)
+public sealed class AcCommandSender(HubDbContext db, IActiveCampaignClient client, Microsoft.Extensions.Options.IOptions<ActiveCampaignOptions> options,
+    TimeProvider clock, ILogger<AcCommandSender> log)
 {
     public const int Batch = 40;
 
-    public bool IsConfigured => client.IsConfigured;
+    public bool IsConfigured => client.IsConfigured && options.Value.SendCommands;
 
     public async Task<AcSendResult> SendDueAsync(CancellationToken ct)
     {
-        if (!client.IsConfigured) return new(0, 0, 0);
+        if (!IsConfigured) return new(0, 0, 0);
         var now = clock.GetUtcNow();
         var due = await db.Set<AcCommand>().Where(c => c.DoneAt == null && c.NextAttemptAt <= now).OrderBy(c => c.Id).Take(Batch).ToListAsync(ct);
         if (due.Count == 0) return new(0, 0, 0);

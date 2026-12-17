@@ -1,3 +1,4 @@
+import type { Managed } from '@/components/common/ManagedNotice'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ApiError, apiGet, errorMessage } from '@/lib/api'
@@ -29,18 +30,18 @@ export type Opportunity = {
   wonCustomerId: number | null
   activationCaseId: number | null
   version: number
-}
+} & Managed
 export type Contact = {
   id: number; email: string; firstName: string | null; lastName: string | null; phone: string | null; customerId: number | null; customerName: string | null
   marketingConsent: boolean; marketingConsentAt: string | null; marketingConsentSource: string | null; unsubscribedAt: string | null; createdAt: string; version: number
-}
+} & Managed
 export type OpportunityDetail = { opportunity: Opportunity; contact: Contact; otherOpportunities: Opportunity[]; createdBy: Person | null }
 export type Board = { columns: { stage: Stage; items: Opportunity[]; total: number }[] }
 export type OpportunityEvent = { id: number; at: string; kind: string; fromValue: string | null; toValue: string | null; staff: Person | null; detail: string | null }
 export type CrmNote = {
   id: string; contactId: number; opportunityId: number | null; body: string; author: Person | null; source: 'Hub' | 'ActiveCampaign' | 'WebsiteForm'
   mentions: Person[]; createdAt: string; editedAt: string | null; version: number
-}
+} & Managed
 export type SalesRep = { staffUserId: string; name: string; isActive: boolean; awayFrom: string | null; awayTo: string | null; sortOrder: number; availableToday: boolean }
 export type CountBy = { key: string; label: string; count: number }
 export type Stats = {

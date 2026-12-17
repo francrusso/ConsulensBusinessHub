@@ -9,10 +9,20 @@ public sealed record LeadSourceView(LeadChannel Channel, string? Campaign, strin
 /// <summary>An opportunity in lists and on the board. <see cref="InactiveDays"/> counts from the last activity (D-066).</summary>
 public sealed record OpportunitySummary(long Id, string Number, CrmContactRef Contact, OpportunityStage Stage, LostReason? LostReason, string? LostNote,
     TaxRegime? TaxRegime, LeadSourceView Source, PersonView? Owner, decimal? Value, DateTimeOffset OpenedAt, DateTimeOffset StageEnteredAt,
-    DateTimeOffset LastActivityAt, int InactiveDays, DateTimeOffset? ClosedAt, int? WonCustomerId, long? ActivationCaseId, int Version);
+    DateTimeOffset LastActivityAt, int InactiveDays, DateTimeOffset? ClosedAt, int? WonCustomerId, long? ActivationCaseId, int Version)
+{
+    /// <summary>The system that updates this item while it is aligned (REQ-SYN-005): ActiveCampaign, ClickUp, or null when the Hub edits it.</summary>
+    public string? ManagedBy { get; init; }
+    public bool ReadOnly => ManagedBy is not null;
+}
 
 public sealed record CrmContactView(long Id, string Email, string? FirstName, string? LastName, string? Phone, int? CustomerId, string? CustomerName,
-    bool MarketingConsent, DateTimeOffset? MarketingConsentAt, string? MarketingConsentSource, DateTimeOffset? UnsubscribedAt, DateTimeOffset CreatedAt, int Version);
+    bool MarketingConsent, DateTimeOffset? MarketingConsentAt, string? MarketingConsentSource, DateTimeOffset? UnsubscribedAt, DateTimeOffset CreatedAt, int Version)
+{
+    /// <summary>The system that updates this item while it is aligned (REQ-SYN-005): ActiveCampaign, ClickUp, or null when the Hub edits it.</summary>
+    public string? ManagedBy { get; init; }
+    public bool ReadOnly => ManagedBy is not null;
+}
 
 public sealed record OpportunityDetail(OpportunitySummary Opportunity, CrmContactView Contact, IReadOnlyList<OpportunitySummary> OtherOpportunities,
     PersonView? CreatedBy);
@@ -28,7 +38,12 @@ public sealed record OpportunityEventView(long Id, DateTimeOffset At, Opportunit
 public sealed record OpportunityEventPage(IReadOnlyList<OpportunityEventView> Items, string? NextCursor);
 
 public sealed record CrmNoteView(Guid Id, long ContactId, long? OpportunityId, string Body, PersonView? Author, CrmNoteSource Source,
-    IReadOnlyList<PersonView> Mentions, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt, int Version);
+    IReadOnlyList<PersonView> Mentions, DateTimeOffset CreatedAt, DateTimeOffset? EditedAt, int Version)
+{
+    /// <summary>The system that updates this item while it is aligned (REQ-SYN-005): ActiveCampaign, ClickUp, or null when the Hub edits it.</summary>
+    public string? ManagedBy { get; init; }
+    public bool ReadOnly => ManagedBy is not null;
+}
 
 public sealed record SalesRepView(Guid StaffUserId, string Name, bool IsActive, DateOnly? AwayFrom, DateOnly? AwayTo, int SortOrder, bool AvailableToday);
 

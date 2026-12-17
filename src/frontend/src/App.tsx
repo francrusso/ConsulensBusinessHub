@@ -26,6 +26,7 @@ import { CasesPage } from '@/features/cases/CasesPage'
 import { OpportunitiesPage } from '@/features/crm/OpportunitiesPage'
 import { OpportunityPage } from '@/features/crm/OpportunityPage'
 import { SalesRepsPage } from '@/features/crm/SalesRepsPage'
+import { SyncPage } from '@/features/sync/SyncPage'
 import { CampaignPage } from '@/features/email/CampaignPage'
 import { EmailPage } from '@/features/email/EmailPage'
 import { ProjectPage } from '@/features/projects/ProjectPage'
@@ -86,6 +87,7 @@ export default function App() {
             <Route path="pratiche" element={<CaseSettingsPage />} />
             <Route path="commerciali" element={<SalesRepsPage />} />
             <Route path="spazi" element={<SpacesPage />} />
+            <Route path="allineamento" element={<SyncPage />} />
             {me.data.modules.support && <Route path="assistenza" element={<SupportSettingsPage />} />}
           </Route>
           <Route path="*" element={<ComingSoon title="Pagina non trovata" text="L'indirizzo non corrisponde a nessuna pagina del Business Hub." />} />

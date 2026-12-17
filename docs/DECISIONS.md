@@ -1296,3 +1296,48 @@ Vedi `OPEN_ISSUES.md` (OI-01 … OI-16).
   locale di D-157 (che resta nel codice, ferma). Le scritture verso la Piattaforma (commercialista, micro team, D-090) restano in coda.
 - Da decidere prima della produzione: fonte dei clienti reali (viste sul database di produzione, come D-079, o API).
 
+### D-159 — ActiveCampaign e ClickUp: allineamento periodico nel Hub tramite API
+- Stato: **CONFERMATO** (decisione dell'utente, 17/12/2026) · modifica D-124 e D-134 (import una tantum dai file esportati).
+- Decisione: fino allo spegnimento di ActiveCampaign e ClickUp, il Worker legge periodicamente le loro API e aggiorna i dati nel
+  database del Hub (contatti, offerte, note, pratiche nate dalle offerte; spazi, progetti, attività, commenti, disdette): nuovi elementi
+  e modifiche, in modo progressivo. ActiveCampaign e ClickUp restano la fonte: finché l'allineamento è attivo, nel Hub quei dati si
+  consultano ma non si modificano.
+- Conseguenze: l'import dai file esportati resta solo per il primo caricamento; le chiavi API stanno solo sul server (variabili
+  d'ambiente); le letture sono incrementali (solo ciò che è cambiato dall'ultima lettura), nel rispetto dei limiti delle API.
+- Pratiche nate da un'offerta AC (attivazione, servizio plus, dichiarazione): **seguono ActiveCampaign** (decisione dell'utente,
+  17/12/2026). Quando l'offerta cambia fase, l'allineamento aggiorna anche la fase della pratica; finché l'allineamento è attivo la fase
+  di queste pratiche non si cambia nel Hub (attività e note del Hub restano). Alternativa scartata: pratica indipendente da AC dopo la
+  creazione.
+- Disdette di ClickUp: seguono lo stato della loro attività in ClickUp, con la stessa regola delle pratiche nate da AC.
+- Frequenza: **ogni 15 minuti** (decisione dell'utente, 17/12/2026, dopo la stima del carico: 10–50 richieste per giro, circa l'1%
+  dei limiti di AC e ClickUp), configurabile; ogni lettura prende solo ciò che è cambiato.
+- Da decidere: come si spegne (per sistema) al passaggio definitivo al Hub.
+
+### D-160 — Approvazione dei requisiti dell'allineamento con ActiveCampaign e ClickUp
+- Stato: **CONFERMATO** (approvazione dell'utente, 17/12/2026).
+- Decisione: approvati i requisiti REQ-SYN-001…009 (`REQUIREMENTS.md`, sezione SYN), comprese le proposte su persone, stato
+  dell'allineamento, spegnimento per sistema e sicurezza. Prossimo passo: modello dati, API e sicurezza da approvare prima del codice.
+
+### D-161 — Approvazione di modello dati, API e sicurezza dell'allineamento con ActiveCampaign e ClickUp
+- Stato: **CONFERMATO** (approvazione dell'utente, 17/12/2026).
+- Decisione: approvati `DATABASE_SCHEMA.md` B.21, la sezione "Allineamento" di `API_SPECIFICATION.md` e `SECURITY.md` §18: giro
+  incrementale ogni 15 minuti più giro completo notturno; tabelle `SyncStates` e `SyncRuns`; elementi cancellati all'origine marcati e
+  non cancellati (attività nel cestino); sola lettura nel Hub con 409 `source_managed`; invio di comandi ad AC separato dalla lettura
+  (`Modules:ActiveCampaign:SendCommands`, spento per default). Sviluppo sbloccato.
+- Nota di sviluppo (17/12/2026): i giri sono registrati nella tabella esistente `IntegrationRuns` invece di una nuova `SyncRuns`; nei DTO il
+  campo si chiama `managedBy` (pieno solo se l'allineamento del sistema è acceso) invece di `source`. L'invio dei comandi ad ActiveCampaign è
+  separato dalla lettura (`Modules:ActiveCampaign:SendCommands`, spento in mancanza di indicazione) e resta spento sul .21.
+
+### D-162 — Attivazioni separate per regime: tre tipi di pratica
+- Stato: **CONFERMATO** (decisione dell'utente, 17/12/2026) · modifica REQ-ATV e DATABASE_SCHEMA B.14
+- Decisione: al posto del solo tipo "Attivazione cliente" ci sono tre tipi di pratica: **Attivazione forfettario**, **Attivazione
+  semplificato**, **Attivazione ordinario**. Ognuno ha la sua bacheca e le sue fasi: all'inizio le stesse di oggi (Affidamento, Cambio
+  commercialista, Apertura P.IVA, Deleghe, Operativo), poi modificabili separatamente.
+- Il tipo si sceglie dal **regime dell'opportunità vinta** (import, allineamento con ActiveCampaign, vendita vinta nel Hub). Le attivazioni
+  già importate sul .21 vengono spostate nel tipo del regime della loro opportunità.
+- Motivo: un'unica bacheca con tutti i regimi diventa confusionaria.
+- Vendita senza regime (decisione dell'utente, 17/12/2026): **il regime è obbligatorio per vincere**. Nel Hub una vendita si segna vinta
+  solo con forfettario, semplificato o ordinario ("Altro" non basta). Se è vinta in automatico da un acquisto (REQ-CRM-006) senza regime,
+  l'attivazione si apre appena il commerciale lo indica. Le attivazioni da ActiveCampaign hanno sempre il regime (dalla pipeline).
+  Alternative scartate: attivazione nel forfettario per difetto; quarta bacheca "da smistare".
+

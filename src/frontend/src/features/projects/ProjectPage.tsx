@@ -1,3 +1,4 @@
+import { ManagedNotice } from '@/components/common/ManagedNotice'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { RiAddLine, RiArrowLeftLine, RiArrowDownLine, RiArrowUpLine, RiCalendarLine, RiDeleteBinLine, RiFileCopyLine, RiInputField, RiLayoutColumnLine, RiListUnordered, RiSettings3Line, RiTableLine, RiBarChartHorizontalLine, RiChat3Line, RiDashboardLine } from '@remixicon/react'
@@ -41,15 +42,18 @@ export function ProjectPage() {
   const items = (tasks.data?.items ?? []).filter((t) => !t.parentTaskId)
   const pct = p.tasksTotal === 0 ? 0 : Math.round((p.tasksDone / p.tasksTotal) * 100)
   const archived = p.status === 'Archived'
+  // A project from ClickUp keeps its name, state, statuses and folder there while aligned (REQ-SYN-005).
+  const editProject = canWrite && !p.readOnly
 
   return (
     <>
       <header className="border-b px-5 pt-4 pb-4">
+        {p.managedBy && <ManagedNotice managedBy={p.managedBy} what="Il progetto" />}
         <Link to="/progetti" className="inline-flex items-center gap-1 text-[13px] text-muted-foreground hover:text-primary"><RiArrowLeftLine className="size-4" aria-hidden /> Progetti</Link>
         <div className="mt-1 flex flex-wrap items-center gap-3">
           <h1 className="text-[22px] font-medium text-title">{p.name}</h1>
           <span className="text-sm text-muted-foreground">{p.number}</span>
-          {canWrite ? (
+          {editProject ? (
             <Select value={p.status} onValueChange={(v) => setState.mutate(v as ProjectState)}>
               <SelectTrigger aria-label="Stato del progetto" className="h-8 w-36"><SelectValue /></SelectTrigger>
               <SelectContent>{(Object.keys(projectStateLabels) as ProjectState[]).map((s) => <SelectItem key={s} value={s}>{projectStateLabels[s]}</SelectItem>)}</SelectContent>
@@ -58,7 +62,7 @@ export function ProjectPage() {
           <div className="flex-1" />
           <Button variant="outline" asChild><Link to={`/chat?project=${p.id}`}><RiChat3Line aria-hidden /> Chat</Link></Button>
           <Button variant="outline" asChild><Link to={`/progetti/${p.id}/dashboard`}><RiDashboardLine aria-hidden /> Dashboard</Link></Button>
-          {canWrite && <Button variant="outline" onClick={() => setEditing(true)}><RiSettings3Line aria-hidden /> Stati</Button>}
+          {editProject && <Button variant="outline" onClick={() => setEditing(true)}><RiSettings3Line aria-hidden /> Stati</Button>}
           {canWrite && <Button variant="outline" onClick={() => setDialog('fields')}><RiInputField aria-hidden /> Campi</Button>}
           {canWrite && <Button variant="outline" onClick={() => setDialog('templates')}><RiFileCopyLine aria-hidden /> Modelli</Button>}
           {canWriteTasks && !archived && <Button variant="outline" onClick={() => setDialog('fromTemplate')}>Da modello</Button>}
@@ -67,7 +71,7 @@ export function ProjectPage() {
         <dl className="mt-2 flex flex-wrap gap-x-6 gap-y-1 text-sm">
           <div className="flex gap-1.5"><dt className="text-muted-foreground">Spazio</dt><dd className="text-title">{p.spaceName}</dd></div>
           <div className="flex items-center gap-1.5"><dt className="text-muted-foreground">Cartella</dt>
-            <dd>{canWrite ? (
+            <dd>{editProject ? (
               <Select value={p.folderId ?? 'none'} onValueChange={(v) => moveFolder.mutate(v === 'none' ? null : v)}>
                 <SelectTrigger aria-label="Cartella" className="h-7 w-48"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -127,7 +131,7 @@ function ProjectBoard({ statuses, items, onAdd }: { statuses: ProjectStatus[]; i
             onDragOver={(e) => canWrite && e.preventDefault()}
             onDrop={(e) => {
               const task = items.find((t) => String(t.id) === e.dataTransfer.getData('text/plain'))
-              if (task && task.projectStatusId !== s.id) move.mutate({ task, statusId: s.id })
+              if (task && !task.readOnly && task.projectStatusId !== s.id) move.mutate({ task, statusId: s.id })
             }}>
             <header className="flex items-center gap-2 px-3 pt-3 pb-2">
               <span className="size-2.5 rounded-full" style={{ background: s.color ?? '#8496ab' }} aria-hidden />
@@ -138,7 +142,7 @@ function ProjectBoard({ statuses, items, onAdd }: { statuses: ProjectStatus[]; i
             </header>
             <div className="flex flex-col gap-2 px-2 pb-3">
               {cards.map((t) => (
-                <Link key={t.id} to={`/attivita/${t.id}`} draggable={canWrite} onDragStart={(e) => e.dataTransfer.setData('text/plain', String(t.id))}
+                <Link key={t.id} to={`/attivita/${t.id}`} draggable={canWrite && !t.readOnly} onDragStart={(e) => e.dataTransfer.setData('text/plain', String(t.id))}
                   className="block rounded-[10px] border bg-card p-3 no-underline hover:border-primary/40">
                   <div className={`text-[14px] font-medium ${t.status === 'Done' ? 'text-muted-foreground line-through' : 'text-title'}`}>{t.title}</div>
                   {t.customer && <div className="text-[13px] text-foreground">{t.customer.name}</div>}

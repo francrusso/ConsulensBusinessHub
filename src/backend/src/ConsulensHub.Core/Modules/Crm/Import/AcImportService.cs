@@ -63,7 +63,14 @@ public sealed class AcImportService(HubDbContext db, PlatformDbContext platform,
 
     private sealed record ContactInfo(long HubId, int? CustomerId);
 
-    private sealed record Activation(long OpportunityId, int CustomerId, string Stage, DateTimeOffset OpenedAt, DateTimeOffset StageAt);
+    internal static string ActivationService(TaxRegime? regime) => regime switch
+    {
+        TaxRegime.Semplificato => "Attivazione semplificato",
+        TaxRegime.Ordinario => "Attivazione ordinario",
+        _ => "Attivazione forfettario",
+    };
+
+    private sealed record Activation(long OpportunityId, int CustomerId, string Stage, DateTimeOffset OpenedAt, DateTimeOffset StageAt, TaxRegime? Regime);
 
     private sealed record CaseToOpen(long DealId, Guid TypeId, Guid StageId, string Service, int CustomerId, int? TaxYear, DateTimeOffset OpenedAt,
         DateTimeOffset StageAt);
@@ -218,7 +225,6 @@ public sealed class AcImportService(HubDbContext db, PlatformDbContext platform,
         var activations = new List<Activation>();
         var casesToOpen = new List<CaseToOpen>();
         var newOpps = new List<(long DealId, Opportunity Opp, Activation? Activation)>();
-        var stale = now.AddDays(-options.Value.StaleDays);
 
         foreach (var d in deals)
         {
@@ -238,38 +244,14 @@ public sealed class AcImportService(HubDbContext db, PlatformDbContext platform,
                     report.Add("Opportunità già importate");
                     // A customer matched since the last run: its activation can start now.
                     if (known.ActivationCaseId is null && d.Status != "2" && stage.ActivationStage is { } st && contact.CustomerId is { } cid)
-                        activations.Add(new Activation(known.Id, cid, st, d.StageEntered, d.StageEntered));
+                        activations.Add(new Activation(known.Id, cid, st, d.StageEntered, d.StageEntered, d.Regime));
                     continue;
                 }
 
-                OpportunityStage target;
-                LostReason? reason = null;
-                string? lostNote = null;
-                DateTimeOffset? closedAt = null;
-                string? activationStage = null;
-                if (stage.OpenStage is { } open)
-                {
-                    if (d.Status == "1") { target = OpportunityStage.Won; closedAt = d.Updated; }
-                    else if (d.Status == "2")
-                    {
-                        (target, reason, lostNote, closedAt) = (OpportunityStage.Lost, LostReason.Other, "Chiusa come persa in ActiveCampaign.", d.Updated);
-                    }
-                    else if (d.Updated < stale)
-                    {
-                        (target, reason, lostNote, closedAt) = (OpportunityStage.Lost, LostReason.NoAnswer,
-                            $"Chiusa all'import: nessun movimento in ActiveCampaign da oltre {options.Value.StaleDays} giorni (D-066).", now);
-                        report.Add("Opportunità chiuse all'import perché ferme");
-                    }
-                    else target = open;
-                }
-                else
-                {
-                    // After the purchase it is a sale even when AC marked it lost: paid, the activation did not go on (D-124).
-                    target = OpportunityStage.Won;
-                    closedAt = d.Updated;
-                    if (d.Status == "2") report.Add("Vendite pagate senza attivazione proseguita");
-                    else activationStage = stage.ActivationStage;
-                }
+                var outcome = AcImportMap.RegimeOutcome(stage, d.Status, d.Updated, now, options.Value.StaleDays);
+                var (target, reason, lostNote, closedAt, activationStage) = (outcome.Stage, outcome.Reason, outcome.LostNote, outcome.ClosedAt, outcome.ActivationStage);
+                if (outcome.ClosedAsStale) report.Add("Opportunità chiuse all'import perché ferme");
+                if (outcome.PaidNotContinued) report.Add("Vendite pagate senza attivazione proseguita");
                 report.Add(target switch
                 {
                     OpportunityStage.Won => "Opportunità vinte", OpportunityStage.Lost => "Opportunità perse", _ => "Opportunità aperte",
@@ -287,7 +269,7 @@ public sealed class AcImportService(HubDbContext db, PlatformDbContext platform,
                 db.Set<OpportunityEvent>().Add(OpportunityEvent.For(o, OpportunityEventKind.Created, null, CrmService.StageLabel(target), null,
                     $"Importata da ActiveCampaign: {d.Pipeline} › {d.Stage}", d.Created));
                 newOpps.Add((d.Id, o, activationStage is not null && contact.CustomerId is { } c2
-                    ? new Activation(0, c2, activationStage, d.StageEntered, d.StageEntered) : null));
+                    ? new Activation(0, c2, activationStage, d.StageEntered, d.StageEntered, d.Regime) : null));
                 if (newOpps.Count >= Batch) await SaveOpportunitiesAsync(newOpps, activations, targets, ct);
                 continue;
             }
@@ -316,12 +298,13 @@ public sealed class AcImportService(HubDbContext db, PlatformDbContext platform,
         await SaveOpportunitiesAsync(newOpps, activations, targets, ct);
         db.ChangeTracker.Clear();
 
-        var activationStages = caseStages.Where(s => s.CaseTypeId == CaseType.ActivationId).ToList();
         var done = 0;
         foreach (var a in activations)
         {
-            var stage = activationStages.First(s => AcImportMap.SameStage(a.Stage, s.Name));
-            var (caseId, createdNow) = await cases.ImportAsync(CaseType.ActivationId, stage.Id, "Attivazione cliente", a.CustomerId, null,
+            // One activation type per regime (D-162); the pipelines of AC always carry it.
+            var typeId = CaseType.ActivationFor(a.Regime) ?? CaseType.ActivationId;
+            var stage = caseStages.First(s => s.CaseTypeId == typeId && AcImportMap.SameStage(a.Stage, s.Name));
+            var (caseId, createdNow) = await cases.ImportAsync(typeId, stage.Id, ActivationService(a.Regime), a.CustomerId, null,
                 CaseSource.Opportunity, $"opportunity:{a.OpportunityId}", a.OpenedAt, a.StageAt, ct);
             var o = await db.Set<Opportunity>().SingleAsync(x => x.Id == a.OpportunityId, ct);
             if (o.WonCustomerId is null) o.SetWonCustomer(a.CustomerId);

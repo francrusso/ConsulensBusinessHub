@@ -29,6 +29,7 @@ public sealed class HubExceptionHandler(IProblemDetailsService problems) : IExce
             ProblemDetails = { Status = status, Title = title, Detail = hub.Message },
         };
         if (hub.Details is { } details) problem.ProblemDetails.Extensions["problems"] = details;
+        if (hub.Code is { } code) problem.ProblemDetails.Extensions["code"] = code;
         return await problems.TryWriteAsync(problem);
     }
 }

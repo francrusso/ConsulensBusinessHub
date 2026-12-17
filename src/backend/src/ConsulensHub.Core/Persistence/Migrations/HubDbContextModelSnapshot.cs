@@ -820,6 +820,9 @@ namespace ConsulensHub.Core.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<DateTimeOffset?>("SourceRemovedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<DateTimeOffset>("StageEnteredAt")
                         .HasColumnType("datetimeoffset");
 
@@ -943,6 +946,9 @@ namespace ConsulensHub.Core.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTimeOffset?>("SourceRemovedAt")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
@@ -1194,6 +1200,106 @@ namespace ConsulensHub.Core.Persistence.Migrations
                         },
                         new
                         {
+                            Id = new Guid("0193a7c0-0000-7000-8000-000000000241"),
+                            CaseTypeId = new Guid("0193a7c0-0000-7000-8000-000000000105"),
+                            IsActive = true,
+                            IsFinal = false,
+                            Name = "Affidamento",
+                            SortOrder = 1,
+                            WaitingOnCustomer = false
+                        },
+                        new
+                        {
+                            Id = new Guid("0193a7c0-0000-7000-8000-000000000242"),
+                            CaseTypeId = new Guid("0193a7c0-0000-7000-8000-000000000105"),
+                            IsActive = true,
+                            IsFinal = false,
+                            Name = "Cambio commercialista",
+                            SortOrder = 2,
+                            WaitingOnCustomer = true
+                        },
+                        new
+                        {
+                            Id = new Guid("0193a7c0-0000-7000-8000-000000000243"),
+                            CaseTypeId = new Guid("0193a7c0-0000-7000-8000-000000000105"),
+                            IsActive = true,
+                            IsFinal = false,
+                            Name = "Apertura P.IVA",
+                            SortOrder = 3,
+                            WaitingOnCustomer = false
+                        },
+                        new
+                        {
+                            Id = new Guid("0193a7c0-0000-7000-8000-000000000244"),
+                            CaseTypeId = new Guid("0193a7c0-0000-7000-8000-000000000105"),
+                            IsActive = true,
+                            IsFinal = false,
+                            Name = "Deleghe",
+                            SortOrder = 4,
+                            WaitingOnCustomer = true
+                        },
+                        new
+                        {
+                            Id = new Guid("0193a7c0-0000-7000-8000-000000000245"),
+                            CaseTypeId = new Guid("0193a7c0-0000-7000-8000-000000000105"),
+                            IsActive = true,
+                            IsFinal = true,
+                            Name = "Operativo",
+                            SortOrder = 5,
+                            WaitingOnCustomer = false
+                        },
+                        new
+                        {
+                            Id = new Guid("0193a7c0-0000-7000-8000-000000000251"),
+                            CaseTypeId = new Guid("0193a7c0-0000-7000-8000-000000000106"),
+                            IsActive = true,
+                            IsFinal = false,
+                            Name = "Affidamento",
+                            SortOrder = 1,
+                            WaitingOnCustomer = false
+                        },
+                        new
+                        {
+                            Id = new Guid("0193a7c0-0000-7000-8000-000000000252"),
+                            CaseTypeId = new Guid("0193a7c0-0000-7000-8000-000000000106"),
+                            IsActive = true,
+                            IsFinal = false,
+                            Name = "Cambio commercialista",
+                            SortOrder = 2,
+                            WaitingOnCustomer = true
+                        },
+                        new
+                        {
+                            Id = new Guid("0193a7c0-0000-7000-8000-000000000253"),
+                            CaseTypeId = new Guid("0193a7c0-0000-7000-8000-000000000106"),
+                            IsActive = true,
+                            IsFinal = false,
+                            Name = "Apertura P.IVA",
+                            SortOrder = 3,
+                            WaitingOnCustomer = false
+                        },
+                        new
+                        {
+                            Id = new Guid("0193a7c0-0000-7000-8000-000000000254"),
+                            CaseTypeId = new Guid("0193a7c0-0000-7000-8000-000000000106"),
+                            IsActive = true,
+                            IsFinal = false,
+                            Name = "Deleghe",
+                            SortOrder = 4,
+                            WaitingOnCustomer = true
+                        },
+                        new
+                        {
+                            Id = new Guid("0193a7c0-0000-7000-8000-000000000255"),
+                            CaseTypeId = new Guid("0193a7c0-0000-7000-8000-000000000106"),
+                            IsActive = true,
+                            IsFinal = true,
+                            Name = "Operativo",
+                            SortOrder = 5,
+                            WaitingOnCustomer = false
+                        },
+                        new
+                        {
                             Id = new Guid("0193a7c0-0000-7000-8000-000000000231"),
                             CaseTypeId = new Guid("0193a7c0-0000-7000-8000-000000000104"),
                             IsActive = true,
@@ -1285,7 +1391,23 @@ namespace ConsulensHub.Core.Persistence.Migrations
                             Id = new Guid("0193a7c0-0000-7000-8000-000000000103"),
                             Code = "Activation",
                             IsActive = true,
-                            Name = "Attivazione cliente",
+                            Name = "Attivazione forfettario",
+                            Version = 1
+                        },
+                        new
+                        {
+                            Id = new Guid("0193a7c0-0000-7000-8000-000000000105"),
+                            Code = "ActivationSemplificato",
+                            IsActive = true,
+                            Name = "Attivazione semplificato",
+                            Version = 1
+                        },
+                        new
+                        {
+                            Id = new Guid("0193a7c0-0000-7000-8000-000000000106"),
+                            Code = "ActivationOrdinario",
+                            IsActive = true,
+                            Name = "Attivazione ordinario",
                             Version = 1
                         },
                         new
@@ -1786,6 +1908,12 @@ namespace ConsulensHub.Core.Persistence.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("nvarchar(40)");
 
+                    b.Property<DateTimeOffset?>("SourceRemovedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("SourceUpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<DateTimeOffset?>("UnsubscribedAt")
                         .HasColumnType("datetimeoffset");
 
@@ -1887,6 +2015,9 @@ namespace ConsulensHub.Core.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTimeOffset?>("SourceRemovedAt")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
@@ -2007,6 +2138,12 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.Property<string>("SourceForm")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset?>("SourceRemovedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("SourceUpdatedAt")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<string>("Stage")
                         .IsRequired()
@@ -2806,6 +2943,9 @@ namespace ConsulensHub.Core.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<DateTimeOffset?>("SourceRemovedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("int");
@@ -3407,6 +3547,9 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.Property<Guid?>("OwnerStaffUserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTimeOffset?>("SourceRemovedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<Guid>("SpaceId")
                         .HasColumnType("uniqueidentifier");
 
@@ -3463,6 +3606,9 @@ namespace ConsulensHub.Core.Persistence.Migrations
 
                     b.Property<int>("SortOrder")
                         .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("SourceRemovedAt")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<Guid>("SpaceId")
                         .HasColumnType("uniqueidentifier");
@@ -3547,6 +3693,9 @@ namespace ConsulensHub.Core.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTimeOffset?>("SourceRemovedAt")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<Guid?>("TeamId")
                         .HasColumnType("uniqueidentifier");
@@ -4604,6 +4753,47 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.ToTable("SupportWidgetSessions", (string)null);
                 });
 
+            modelBuilder.Entity("ConsulensHub.Core.Modules.Sync.SyncState", b =>
+                {
+                    b.Property<string>("System")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<int>("ConsecutiveFailures")
+                        .HasColumnType("int");
+
+                    b.Property<string>("LastError")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTimeOffset?>("LastFullAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("LastIncrementalAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("LastSuccessAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("RequestedKind")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<DateTimeOffset?>("StaleNotifiedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("Watermark")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("System");
+
+                    b.ToTable("SyncStates", (string)null);
+                });
+
             modelBuilder.Entity("ConsulensHub.Core.Modules.Tasks.RunningTimer", b =>
                 {
                     b.Property<Guid>("StaffUserId")
@@ -4865,6 +5055,9 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.Property<long?>("RecurrenceSourceTaskId")
                         .HasColumnType("bigint");
 
+                    b.Property<DateTimeOffset?>("SourceUpdatedAt")
+                        .HasColumnType("datetimeoffset");
+
                     b.Property<DateOnly?>("StartDate")
                         .HasColumnType("date");
 
@@ -4981,6 +5174,9 @@ namespace ConsulensHub.Core.Persistence.Migrations
                     b.Property<string>("ImportedAuthorName")
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTimeOffset?>("SourceRemovedAt")
+                        .HasColumnType("datetimeoffset");
 
                     b.Property<long>("TaskId")
                         .HasColumnType("bigint");

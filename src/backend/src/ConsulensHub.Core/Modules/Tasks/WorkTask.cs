@@ -53,7 +53,10 @@ public sealed class WorkTask : IVersioned
     public DateTimeOffset? CompletedAt { get; private set; }
     public Guid? CompletedByStaffUserId { get; private set; }
     public DateTimeOffset? DeletedAt { get; private set; }
+    /// <summary>Last change in the system it comes from: an unchanged item is not written again (B.21).</summary>
+    public DateTimeOffset? SourceUpdatedAt { get; private set; }
     public int Version { get; private set; } = 1;
+    internal void MarkSourceUpdated(DateTimeOffset at) => SourceUpdatedAt = at;
     public IReadOnlyCollection<WorkTaskChecklistItem> Checklist => _checklist;
 
     private WorkTask() { }
@@ -212,6 +215,32 @@ public sealed class WorkTask : IVersioned
     }
 
     internal void Touch() => Version++;
+
+    /// <summary>
+    /// The task as it is now in ClickUp (D-159, REQ-SYN-004): text, project and status, priority, dates, responsible. Values the Hub would refuse
+    /// are cut or left out rather than failing the alignment. A task that comes back in ClickUp leaves the trash. Returns whether it changed.
+    /// </summary>
+    internal bool FollowClickUp(string title, string? description, long projectId, Guid statusId, WorkTaskStatus category, TaskPriority priority,
+        DateOnly? start, DateOnly? due, Guid? responsible, DateTimeOffset? completedAt)
+    {
+        var t = title.Trim() is { Length: > 0 } x ? (x.Length > MaxTitleLength ? x[..MaxTitleLength] : x) : "(senza titolo)";
+        var d = string.IsNullOrWhiteSpace(description) ? null : description.Trim() is var y && y.Length > MaxDescriptionLength ? y[..MaxDescriptionLength] : description.Trim();
+        if (start is { } s0 && due is { } d0 && s0 > d0) start = null;
+        var done = category == WorkTaskStatus.Done;
+        var completed = done ? completedAt ?? CompletedAt : null;
+        var changed = Title != t || Description != d || ProjectId != projectId || ProjectStatusId != statusId || Status != category || Priority != priority
+                      || StartDate != start || DueDate != due || AssigneeStaffUserId != responsible || CompletedAt != completed || DeletedAt is not null;
+        if (!changed) return false;
+        (Title, Description, ProjectId, ProjectStatusId, Status, Priority) = (t, d, projectId, statusId, category, priority);
+        (StartDate, DueDate) = (start, due);
+        if (due is null) DueTime = null;
+        if (AssigneeStaffUserId != responsible) (AssigneeStaffUserId, AssigneeMicroTeamId) = (responsible, null);
+        CompletedAt = completed;
+        if (!done) CompletedByStaffUserId = null;
+        DeletedAt = null;
+        Version++;
+        return true;
+    }
 }
 
 /// <summary>A person who follows a task without being its assignee (D-138, REQ-PRJ-103): notified of comments and status changes.</summary>
@@ -296,7 +325,11 @@ public sealed class WorkTaskComment : IVersioned
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? EditedAt { get; private set; }
     public DateTimeOffset? DeletedAt { get; private set; }
+    /// <summary>Deleted in the system it comes from (ActiveCampaign, ClickUp): kept in the Hub, out of the lists (B.21).</summary>
+    public DateTimeOffset? SourceRemovedAt { get; private set; }
     public int Version { get; private set; } = 1;
+    internal void MarkSourceRemoved(DateTimeOffset now) => SourceRemovedAt ??= now;
+    internal void MarkSourcePresent() => SourceRemovedAt = null;
     public IReadOnlyCollection<WorkTaskCommentMention> Mentions => _mentions;
 
     private WorkTaskComment() { }

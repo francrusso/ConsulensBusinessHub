@@ -125,6 +125,11 @@ public static class ServiceCollectionExtensions
         AddWithPlatform<Modules.Crm.CrmService>(services);
         AddWithPlatform<Modules.Crm.LeadFormService>(services);
         AddWithPlatform<Modules.Crm.Import.AcImportService>(services);
+        services.AddOptions<Modules.Sync.SyncOptions>().Bind(configuration.GetSection(Modules.Sync.SyncOptions.SectionName));
+        services.TryAddSingleton<Modules.Sync.SourceGuard>();
+        AddWithPlatform<Modules.Sync.AcSyncService>(services);
+        AddWithPlatform<Modules.Sync.ClickUpSyncService>(services);
+        AddWithDatabase<Modules.Sync.SyncRunner>(services);
         AddWithPlatform<Modules.Projects.ClickUpImportService>(services);
         AddWithPlatform<Modules.Email.DirectEmailService>(services);
         AddWithPlatform<Modules.Email.CampaignService>(services);
@@ -137,6 +142,10 @@ public static class ServiceCollectionExtensions
         services.TryAddSingleton<Modules.ActiveCampaign.IActiveCampaignClient>(sp => new Modules.ActiveCampaign.ActiveCampaignClient(
             new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, sp.GetRequiredService<IOptions<Modules.ActiveCampaign.ActiveCampaignOptions>>(),
             sp.GetRequiredService<TimeProvider>()));
+        services.TryAddSingleton<Modules.ActiveCampaign.IAcReader>(sp => (Modules.ActiveCampaign.IAcReader)sp.GetRequiredService<Modules.ActiveCampaign.IActiveCampaignClient>());
+        services.AddOptions<Modules.Sync.ClickUpOptions>().Bind(configuration.GetSection(Modules.Sync.ClickUpOptions.SectionName));
+        services.TryAddSingleton<Modules.Sync.IClickUpReader>(sp => new Modules.Sync.ClickUpReader(
+            new HttpClient { Timeout = TimeSpan.FromSeconds(60) }, sp.GetRequiredService<IOptions<Modules.Sync.ClickUpOptions>>(), sp.GetRequiredService<TimeProvider>()));
         services.AddOptions<Modules.Calendly.CalendlyOptions>().Bind(configuration.GetSection(Modules.Calendly.CalendlyOptions.SectionName));
         services.TryAddSingleton<Modules.Calendly.ICalendlyClient>(sp => new Modules.Calendly.CalendlyClient(
             new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, sp.GetRequiredService<IOptions<Modules.Calendly.CalendlyOptions>>()));

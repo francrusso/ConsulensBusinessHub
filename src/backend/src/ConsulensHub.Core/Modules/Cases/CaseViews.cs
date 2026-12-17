@@ -19,7 +19,12 @@ public sealed record CaseSlaView(CaseSlaKind Kind, int ElapsedDays, int TargetDa
 
 public sealed record CaseSummary(long Id, string Number, Guid CaseTypeId, string TypeName, Guid StageId, string StageName, string ServiceName,
     CustomerRefView Customer, MicroTeamRefView? MicroTeam, PersonView? Responsible, int? TaxYear, CaseSource Source, DateTimeOffset OpenedAt,
-    DateTimeOffset StageEnteredAt, DateTimeOffset? StartedAt, DateTimeOffset? ClosedAt, CaseSlaView? Sla, int Version);
+    DateTimeOffset StageEnteredAt, DateTimeOffset? StartedAt, DateTimeOffset? ClosedAt, CaseSlaView? Sla, int Version)
+{
+    /// <summary>The system that updates this item while it is aligned (REQ-SYN-005): ActiveCampaign, ClickUp, or null when the Hub edits it.</summary>
+    public string? ManagedBy { get; init; }
+    public bool ReadOnly => ManagedBy is not null;
+}
 
 public sealed record CaseLinkView(Guid Id, long ConversationId, string Label);
 
@@ -41,7 +46,12 @@ public sealed record CaseEventView(long Id, DateTimeOffset At, CaseEventKind Kin
 public sealed record CaseEventPage(IReadOnlyList<CaseEventView> Items, string? NextCursor);
 
 public sealed record CaseNoteView(Guid Id, string Body, PersonView? Author, CaseNoteSource Source, IReadOnlyList<PersonView> Mentions,
-    DateTimeOffset CreatedAt, DateTimeOffset? EditedAt, int Version);
+    DateTimeOffset CreatedAt, DateTimeOffset? EditedAt, int Version)
+{
+    /// <summary>The system that updates this item while it is aligned (REQ-SYN-005): ActiveCampaign, ClickUp, or null when the Hub edits it.</summary>
+    public string? ManagedBy { get; init; }
+    public bool ReadOnly => ManagedBy is not null;
+}
 
 public sealed record CaseProductView(Guid Id, int WooProductId, int? WooVariationId, Guid CaseTypeId, string ServiceName, bool IsActive, int Version);
 

@@ -492,3 +492,16 @@ La Piattaforma comunica al Hub ciò che il cliente fa nel nuovo processo della d
 
 I `kind` e le fasi corrispondenti si fissano con il disegno del nuovo processo in Piattaforma; aggiungere un `kind` non cambia l'API.
 
+## Allineamento con ActiveCampaign e ClickUp (REQ-SYN-001…009) · APPROVATO (D-161)
+
+| Endpoint | Chi | Cosa |
+|---|---|---|
+| `GET /api/v1/admin/sync` | Super Amministratore | Per sistema: `system`, `enabled`, `configured`, `lastSuccessAt`, `lastIncrementalAt`, `lastFullAt`, `consecutiveFailures`, `lastError`, `stale` (nessun giro riuscito da più di 2 ore), `requestedKind`, `nextFullAt`, `runs` (ultimi 20: `kind`, `startedAt`, `endedAt`, `read`, `created`, `updated`, `removed`, `detail`, `error`) |
+| `POST /api/v1/admin/sync/{system}/run` | Super Amministratore | `{ "kind": "incremental" \| "full" }` → 202; il Worker lo esegue al prossimo controllo (entro 1 minuto). 409 se un giro di quel sistema è già in attesa; 422 se l'allineamento del sistema è spento o non configurato |
+
+**Dati di origine esterna.** I DTO di contatti, opportunità, note, pratiche, spazi, cartelle, progetti, attività e commenti hanno due campi
+in più: `managedBy` (`"ActiveCampaign"` o `"ClickUp"` se il dato viene da quel sistema **e** il suo allineamento è acceso, altrimenti `null`)
+e `readOnly` (vero quando `managedBy` non è nullo). L'interfaccia
+disattiva campi e pulsanti e mostra "Aggiornato da ActiveCampaign/ClickUp". Il server rifiuta comunque la modifica con
+**409 `source_managed`** ("Questo dato arriva da ActiveCampaign: si modifica lì"). Restano permessi: aggiungere note, attività e allegati
+del Hub a opportunità e pratiche; commentare un'attività di ClickUp (il commento resta nel Hub, marcato "solo nel Hub").

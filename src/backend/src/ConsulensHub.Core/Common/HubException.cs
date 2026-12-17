@@ -22,6 +22,8 @@ public sealed class HubException(HubErrorKind kind, string message) : Exception(
     public HubErrorKind Kind { get; } = kind;
     /// <summary>Extra detail for the client (the problems of an automation drawing, by block).</summary>
     public object? Details { get; init; }
+    /// <summary>A stable code the client can test ("source_managed").</summary>
+    public string? Code { get; init; }
 
     public static HubException NotFound(string what) => new(HubErrorKind.NotFound, $"{what} non trovato.");
     public static HubException Validation(string message) => new(HubErrorKind.Validation, message);
@@ -29,6 +31,9 @@ public sealed class HubException(HubErrorKind kind, string message) : Exception(
     public static HubException Forbidden(string message) => new(HubErrorKind.Forbidden, message);
     public static HubException Unavailable(string message) => new(HubErrorKind.Unavailable, message);
     public static HubException Gone(string message) => new(HubErrorKind.Gone, message);
+    /// <summary>The item comes from a system still aligned (REQ-SYN-005): it changes there, not in the Hub.</summary>
+    public static HubException SourceManaged(string system) =>
+        new(HubErrorKind.Conflict, $"Questo dato arriva da {system}: si modifica lì.") { Code = "source_managed" };
     public static HubException Stale() => new(HubErrorKind.PreconditionFailed,
         "Il dato è stato modificato da un'altra persona. Ricarica e riprova.");
 }

@@ -15,6 +15,11 @@ public sealed class ActiveCampaignOptions
     public string? ApiToken { get; set; }
     /// <summary>Secret in the webhook path (AC does not sign its webhooks). Empty: the webhook answers 404.</summary>
     public string? WebhookSecret { get; set; }
+    /// <summary>
+    /// Sends the queued commands to AC (tags, lists, fields, contacts: REQ-AUT-006). Off by default: the key alone only lets the Hub read
+    /// (sync, catalogs), so reading real AC data never writes to it by mistake (SECURITY §18.2, D-161).
+    /// </summary>
+    public bool SendCommands { get; set; }
     /// <summary>At most this many requests a second (AC allows 5).</summary>
     public int MaxRequestsPerSecond { get; set; } = 4;
     /// <summary>AC field with the next renewal date (REQ-AUT-014). Empty: not updated.</summary>
@@ -48,8 +53,18 @@ public interface IActiveCampaignClient
     Task<IReadOnlyList<AcNamedItem>> ListAsync(string resource, CancellationToken ct);
 }
 
+/// <summary>
+/// Read-only access to ActiveCampaign for the alignment (D-159, SECURITY §18.1): GET only, paged, sharing the request rate with the commands.
+/// </summary>
+public interface IAcReader
+{
+    bool IsConfigured { get; }
+    /// <summary>GET /api/3/{pathAndQuery}. Null on 404. Waits and tries again on 429 and on server errors (at most 4 tries).</summary>
+    Task<JsonNode?> GetAsync(string pathAndQuery, CancellationToken ct);
+}
+
 /// <summary>ActiveCampaign API v3 (D-125): only the calls listed in the API document, with at most N requests a second.</summary>
-public sealed class ActiveCampaignClient(HttpClient http, IOptions<ActiveCampaignOptions> options, TimeProvider clock) : IActiveCampaignClient
+public sealed class ActiveCampaignClient(HttpClient http, IOptions<ActiveCampaignOptions> options, TimeProvider clock) : IActiveCampaignClient, IAcReader
 {
     private readonly ActiveCampaignOptions _o = options.Value;
     private static readonly SemaphoreSlim Gate = new(1, 1);
@@ -125,6 +140,31 @@ public sealed class ActiveCampaignClient(HttpClient http, IOptions<ActiveCampaig
         return json?["contactTags"] is JsonArray list
             ? list.Where(x => x is not null).Select(x => (x!["id"]?.ToString() ?? "", x["tag"]?.ToString() ?? "")).ToList()
             : [];
+    }
+
+    public async Task<JsonNode?> GetAsync(string pathAndQuery, CancellationToken ct)
+    {
+        if (!IsConfigured) throw new AcApiException("ActiveCampaign non è configurato", false);
+        for (var attempt = 1; ; attempt++)
+        {
+            await ThrottleAsync(ct);
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"{_o.BaseUrl!.TrimEnd('/')}/api/3/{pathAndQuery}");
+            request.Headers.Add("Api-Token", _o.ApiToken);
+            using var response = await http.SendAsync(request, ct);
+            var code = (int)response.StatusCode;
+            if (code == 404) return null;
+            if (response.IsSuccessStatusCode)
+            {
+                var text = await response.Content.ReadAsStringAsync(ct);
+                try { return string.IsNullOrWhiteSpace(text) ? null : JsonNode.Parse(text); }
+                catch (JsonException) { throw new AcApiException($"ActiveCampaign: risposta non leggibile su GET {pathAndQuery.Split('?')[0]}", false); }
+            }
+            var retry = code == 429 || code >= 500;
+            // The body is left out of the message: it can hold contacts' data, and the message ends up in the sync state (SECURITY §18.5).
+            if (!retry || attempt >= 4) throw new AcApiException($"ActiveCampaign {code} su GET {pathAndQuery.Split('?')[0]}", code is 400 or 401 or 403 or 422);
+            var wait = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(5 * attempt);
+            await Task.Delay(wait > TimeSpan.FromMinutes(2) ? TimeSpan.FromMinutes(2) : wait, ct);
+        }
     }
 
     private async Task<JsonNode?> SendAsync(HttpMethod method, string path, JsonObject? body, CancellationToken ct)

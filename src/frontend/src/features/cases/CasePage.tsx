@@ -1,3 +1,4 @@
+import { ManagedNotice } from '@/components/common/ManagedNotice'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { RiAddLine, RiAlarmWarningLine, RiCheckLine, RiChat3Line } from '@remixicon/react'
@@ -48,7 +49,9 @@ function CaseView({ detail }: { detail: CaseDetail }) {
           )}
         </div>
       </div>
-      <StageStepper c={c} stages={detail.stages} canWrite={canWrite} />
+      {c.managedBy && <div className="px-5 pt-4"><ManagedNotice managedBy={c.managedBy} what="La fase della pratica" /></div>}
+      {/* Assignment, notes and tasks stay the Hub's; only the stage follows the source (REQ-SYN-003). */}
+      <StageStepper c={c} stages={detail.stages} canWrite={canWrite && !c.readOnly} />
       <div className="grid gap-0 xl:grid-cols-[1fr_340px]">
         <div className="min-w-0 xl:border-r">
           <TasksSection c={c} canWrite={canWrite} />

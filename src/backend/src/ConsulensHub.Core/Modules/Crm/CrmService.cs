@@ -19,7 +19,7 @@ namespace ConsulensHub.Core.Modules.Crm;
 /// audited in the same transaction.
 /// </summary>
 public sealed class CrmService(HubDbContext db, PlatformDbContext platform, AuditTrail audit, NotificationService notifications, CaseService cases,
-    TimeProvider clock, AcOutbox acOutbox)
+    TimeProvider clock, AcOutbox acOutbox, Sync.SourceGuard guard)
 {
     public const string EntityType = "Opportunity";
     internal const string RoundRobinKey = "Crm:RoundRobin:LastStaffUserId";
@@ -166,6 +166,7 @@ public sealed class CrmService(HubDbContext db, PlatformDbContext platform, Audi
     {
         var o = await db.Set<Opportunity>().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw HubException.NotFound("Opportunità");
         VersionCheck.Ensure(o, expectedVersion);
+        guard.EnsureEditable(o.AcDealId != null, false);
         var before = o.AuditView();
         var now = clock.GetUtcNow();
         if (change.TaxRegime is not null || change.ClearTaxRegime || change.Value is not null || change.ClearValue || change.Source is not null)
@@ -183,6 +184,9 @@ public sealed class CrmService(HubDbContext db, PlatformDbContext platform, Audi
         {
             if (change.WonCustomerId is { } customerId && !await platform.Customers.AnyAsync(c => c.CustomerId == customerId, ct))
                 throw HubException.Validation("Cliente non trovato.");
+            // D-162: the activation goes to the board of the regime, so a sale is won only with one.
+            if (stage == OpportunityStage.Won && CaseType.ActivationFor(o.TaxRegime) is null)
+                throw HubException.Validation("Indica il regime (forfettario, semplificato o ordinario) prima di segnare la vendita come vinta.");
             var fromStage = o.Stage;
             var wonCustomer = stage == OpportunityStage.Won
                 ? change.WonCustomerId ?? (await db.Set<CrmContact>().Where(c => c.Id == o.ContactId).Select(c => c.CustomerId).SingleAsync(ct))
@@ -210,6 +214,10 @@ public sealed class CrmService(HubDbContext db, PlatformDbContext platform, Audi
     {
         var c = await db.Set<CrmContact>().SingleOrDefaultAsync(x => x.Id == id, ct) ?? throw HubException.NotFound("Contatto");
         VersionCheck.Ensure(c, expectedVersion);
+        // Name and phone come from AC while it is aligned; the consent to the Hub's marketing stays the Hub's.
+        if (CrmContact.Clean(firstName ?? c.FirstName, 100) != c.FirstName || CrmContact.Clean(lastName ?? c.LastName, 100) != c.LastName
+            || CrmContact.Clean(phone ?? c.Phone, 40) != c.Phone)
+            guard.EnsureEditable(c.AcContactId != null, false);
         var before = c.AuditView();
         var now = clock.GetUtcNow();
         c.Update(firstName ?? c.FirstName, lastName ?? c.LastName, phone ?? c.Phone, now);
@@ -253,6 +261,7 @@ public sealed class CrmService(HubDbContext db, PlatformDbContext platform, Audi
     {
         var note = await LoadNoteAsync(noteId, ct);
         VersionCheck.Ensure(note, expectedVersion);
+        guard.EnsureEditable(note.AcNoteId != null, false);
         await RequireAuthorOrSuperAdminAsync(me, note, ct);
         var before = note.AuditView();
         note.Edit(body, clock.GetUtcNow());
@@ -267,6 +276,7 @@ public sealed class CrmService(HubDbContext db, PlatformDbContext platform, Audi
     {
         var note = await LoadNoteAsync(noteId, ct);
         VersionCheck.Ensure(note, expectedVersion);
+        guard.EnsureEditable(note.AcNoteId != null, false);
         await RequireAuthorOrSuperAdminAsync(me, note, ct);
         var before = note.AuditView();
         note.Delete(clock.GetUtcNow());
@@ -334,11 +344,14 @@ public sealed class CrmService(HubDbContext db, PlatformDbContext platform, Audi
     public async Task<(int Warned, int Closed)> ApplyInactivityAsync(CancellationToken ct)
     {
         var (warnDays, closeDays) = await InactivityDaysAsync(ct);
+        var acAligned = guard.Manages(Sync.SyncSystems.ActiveCampaign);
         var now = clock.GetUtcNow();
         var closeBefore = now.AddDays(-closeDays);
         var warnBefore = now.AddDays(-warnDays);
         var stale = await db.Set<Opportunity>().Include(o => o.Contact)
             .Where(o => (o.Stage == OpportunityStage.ToContact || o.Stage == OpportunityStage.InContact) && o.LastActivityAt < warnBefore)
+            // Sales that follow ActiveCampaign close there (D-159).
+            .Where(o => o.AcDealId == null || !acAligned)
             .OrderBy(o => o.LastActivityAt).Take(500).ToListAsync(ct);
         int warned = 0, closed = 0;
         foreach (var o in stale)
@@ -393,6 +406,7 @@ public sealed class CrmService(HubDbContext db, PlatformDbContext platform, Audi
                              join c in db.Set<CrmContact>() on o.ContactId equals c.Id
                              // Imported sales get their activation from the import itself, at the stage they had in AC (D-124).
                              where o.Stage == OpportunityStage.Won && o.ActivationCaseId == null && c.CustomerId != null && o.AcDealId == null
+                                   && (o.TaxRegime == TaxRegime.Forfettario || o.TaxRegime == TaxRegime.Semplificato || o.TaxRegime == TaxRegime.Ordinario)
                              select o).Take(200).ToListAsync(ct);
         foreach (var o in waiting) await OpenActivationAsync(null, o, ct);
         return changed;
@@ -405,9 +419,11 @@ public sealed class CrmService(HubDbContext db, PlatformDbContext platform, Audi
     internal async Task<long?> WinFromPurchaseAsync(string email, int? customerId, long? orderId, CancellationToken ct)
     {
         if (string.IsNullOrWhiteSpace(email)) return null;
+        var acAligned = guard.Manages(Sync.SyncSystems.ActiveCampaign);
         var o = await (from x in db.Set<Opportunity>()
                        join c in db.Set<CrmContact>() on x.ContactId equals c.Id
                        where c.Email == email && (x.Stage == OpportunityStage.ToContact || x.Stage == OpportunityStage.InContact)
+                             && (x.AcDealId == null || !acAligned)
                        orderby x.OpenedAt descending
                        select x).FirstOrDefaultAsync(ct);
         if (o is null) return null;
@@ -442,9 +458,11 @@ public sealed class CrmService(HubDbContext db, PlatformDbContext platform, Audi
     private async Task OpenActivationAsync(Guid? me, Opportunity o, CancellationToken ct)
     {
         if (o.Stage != OpportunityStage.Won || o.ActivationCaseId is not null) return;
+        // Won by a purchase without a regime (D-162): the activation opens when the regime is set.
+        if (CaseType.ActivationFor(o.TaxRegime) is not { } typeId) return;
         var customerId = o.WonCustomerId ?? await db.Set<CrmContact>().Where(c => c.Id == o.ContactId).Select(c => c.CustomerId).SingleAsync(ct);
         if (customerId is not { } id) return;
-        var caseId = await cases.OpenActivationAsync(id, o.Id, me, ct);
+        var caseId = await cases.OpenActivationAsync(id, o.Id, typeId, me, ct);
         if (o.WonCustomerId is null) o.SetWonCustomer(id);
         o.LinkActivation(caseId);
         audit.Record(me, "opportunity.activation_opened", EntityType, o.Id, after: new { CaseId = caseId, CustomerId = id });
@@ -490,7 +508,8 @@ public sealed class CrmService(HubDbContext db, PlatformDbContext platform, Audi
             return new OpportunitySummary(o.Id, o.Number, new CrmContactRef(c.Id, c.DisplayName, c.Email, c.Phone, c.CustomerId), o.Stage, o.LostReason, o.LostNote,
                 o.TaxRegime, new LeadSourceView(o.SourceChannel, o.SourceCampaign, o.SourceAdSet, o.SourceAd, o.SourceForm),
                 o.OwnerStaffUserId is { } a ? people.GetValueOrDefault(a) : null, o.Value, o.OpenedAt, o.StageEnteredAt, o.LastActivityAt,
-                o.IsOpen ? Math.Max(0, (int)(now - o.LastActivityAt).TotalDays) : 0, o.ClosedAt, o.WonCustomerId, o.ActivationCaseId, o.Version);
+                o.IsOpen ? Math.Max(0, (int)(now - o.LastActivityAt).TotalDays) : 0, o.ClosedAt, o.WonCustomerId, o.ActivationCaseId, o.Version)
+            { ManagedBy = guard.ManagedBy(o.AcDealId != null, false) };
         }).ToList();
     }
 
@@ -509,7 +528,7 @@ public sealed class CrmService(HubDbContext db, PlatformDbContext platform, Audi
         if (c.CustomerId is { } id && await platform.Customers.AsNoTracking().SingleOrDefaultAsync(x => x.CustomerId == id, ct) is { } customer)
             customerName = !string.IsNullOrWhiteSpace(customer.BusinessName) ? customer.BusinessName : $"{customer.FirstName} {customer.LastName}".Trim();
         return new CrmContactView(c.Id, c.Email, c.FirstName, c.LastName, c.Phone, c.CustomerId, customerName, c.MarketingConsent, c.MarketingConsentAt,
-            c.MarketingConsentSource, c.UnsubscribedAt, c.CreatedAt, c.Version);
+            c.MarketingConsentSource, c.UnsubscribedAt, c.CreatedAt, c.Version) { ManagedBy = guard.ManagedBy(c.AcContactId != null, false) };
     }
 
     private async Task<int?> CustomerOfEmailAsync(string email, CancellationToken ct) =>
@@ -584,10 +603,10 @@ public sealed class CrmService(HubDbContext db, PlatformDbContext platform, Audi
         return ids;
     }
 
-    private static CrmNoteView NoteView(CrmNote n, IReadOnlyDictionary<Guid, PersonView> people) =>
+    private CrmNoteView NoteView(CrmNote n, IReadOnlyDictionary<Guid, PersonView> people) =>
         new(n.Id, n.ContactId, n.OpportunityId, n.Body, n.AuthorStaffUserId is { } a ? people.GetValueOrDefault(a) : null, n.Source,
             n.Mentions.Select(m => people.GetValueOrDefault(m.StaffUserId)).Where(p => p is not null).Select(p => p!).OrderBy(p => p.Name).ToList(),
-            n.CreatedAt, n.EditedAt, n.Version);
+            n.CreatedAt, n.EditedAt, n.Version) { ManagedBy = guard.ManagedBy(n.AcNoteId != null, false) };
 
     private DateOnly Today() => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), Office).DateTime);
 

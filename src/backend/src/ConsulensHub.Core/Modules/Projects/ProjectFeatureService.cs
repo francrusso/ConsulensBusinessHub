@@ -10,7 +10,12 @@ using Microsoft.EntityFrameworkCore;
 
 namespace ConsulensHub.Core.Modules.Projects;
 
-public sealed record FolderView(Guid Id, Guid SpaceId, string Name, Guid? MicroTeamId, int SortOrder, bool IsArchived, int Projects, int Version);
+public sealed record FolderView(Guid Id, Guid SpaceId, string Name, Guid? MicroTeamId, int SortOrder, bool IsArchived, int Projects, int Version)
+{
+    /// <summary>The system that updates this item while it is aligned (REQ-SYN-005): ActiveCampaign, ClickUp, or null when the Hub edits it.</summary>
+    public string? ManagedBy { get; init; }
+    public bool ReadOnly => ManagedBy is not null;
+}
 
 public sealed record CustomFieldView(Guid Id, Guid? SpaceId, long? ProjectId, string Name, CustomFieldType Type, IReadOnlyList<FieldOption> Options,
     int SortOrder, bool IsArchived, int Values, int Version);
@@ -33,7 +38,7 @@ public sealed record TableQuery(string? Sort = null, bool Descending = false, IR
 /// Folders, custom fields and the table view of the projects (first release of phase 5, REQ-PRJ-101, 105, 106; B.18). The folders of the micro
 /// teams are kept here too (D-046): the Worker calls <see cref="SyncMicroTeamFoldersAsync"/>.
 /// </summary>
-public sealed class ProjectFeatureService(HubDbContext db, AuditTrail audit, TimeProvider clock)
+public sealed class ProjectFeatureService(HubDbContext db, AuditTrail audit, TimeProvider clock, Sync.SourceGuard guard)
 {
     public const int MaxFoldersPerSpace = 100;
     public const int MaxFieldsPerOwner = 50;
@@ -68,6 +73,7 @@ public sealed class ProjectFeatureService(HubDbContext db, AuditTrail audit, Tim
     {
         var folder = await db.Set<ProjectFolder>().SingleOrDefaultAsync(f => f.Id == id, ct) ?? throw HubException.NotFound("Cartella");
         VersionCheck.Ensure(folder, expectedVersion);
+        guard.EnsureEditable(false, folder.ClickUpId != null);
         if (folder.MicroTeamId is not null && (name is not null || isArchived is not null))
             throw HubException.Validation("La cartella di un micro team segue il micro team: si rinomina e si archivia da sola.");
         var before = folder.AuditView();
@@ -89,6 +95,7 @@ public sealed class ProjectFeatureService(HubDbContext db, AuditTrail audit, Tim
     {
         var project = await db.Set<Project>().SingleOrDefaultAsync(p => p.Id == projectId, ct) ?? throw HubException.NotFound("Progetto");
         VersionCheck.Ensure(project, expectedVersion);
+        guard.EnsureEditable(false, project.ClickUpId != null);
         if (folderId is { } fid)
         {
             var folder = await db.Set<ProjectFolder>().AsNoTracking().SingleOrDefaultAsync(f => f.Id == fid, ct) ?? throw HubException.Validation("La cartella non esiste.");
@@ -350,7 +357,7 @@ public sealed class ProjectFeatureService(HubDbContext db, AuditTrail audit, Tim
         var ids = folders.Select(f => f.Id).ToList();
         var counts = await db.Set<Project>().AsNoTracking().Where(p => p.FolderId != null && ids.Contains(p.FolderId.Value) && p.Status != ProjectState.Archived)
             .GroupBy(p => p.FolderId!.Value).Select(g => new { g.Key, Count = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.Count, ct);
-        return folders.Select(f => new FolderView(f.Id, f.SpaceId, f.Name, f.MicroTeamId, f.SortOrder, f.IsArchived, counts.GetValueOrDefault(f.Id), f.Version)).ToList();
+        return folders.Select(f => new FolderView(f.Id, f.SpaceId, f.Name, f.MicroTeamId, f.SortOrder, f.IsArchived, counts.GetValueOrDefault(f.Id), f.Version) { ManagedBy = guard.ManagedBy(false, f.ClickUpId != null) }).ToList();
     }
 
     private async Task<List<CustomFieldView>> FieldViewsAsync(IReadOnlyList<CustomField> fields, CancellationToken ct)

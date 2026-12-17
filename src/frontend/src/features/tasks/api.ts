@@ -1,3 +1,4 @@
+import type { Managed } from '@/components/common/ManagedNotice'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { ApiError, apiGet, errorMessage } from '@/lib/api'
@@ -35,7 +36,7 @@ export type TaskSummary = {
   startDate?: string | null
   estimateMinutes?: number | null
   timeMinutes?: number
-}
+} & Managed
 
 /** A task at the other end of a dependency (REQ-PRJ-204). */
 export type TaskLink = { id: number; title: string; status: TaskStatus; projectId: number | null; projectName: string | null; startDate: string | null; dueDate: string | null }
@@ -60,7 +61,7 @@ export type TaskDetail = {
 }
 export type TaskComment = {
   id: string; body: string; author: Person | null; mentions: Person[]; createdAt: string; editedAt: string | null; version: number; importedAuthorName?: string | null
-}
+} & Managed
 export type TaskPage = { items: TaskSummary[]; nextCursor: string | null }
 export type WorkToday = { tasks: TaskSummary[]; lateCases: CaseSummary[]; assignedConversations: number | null }
 

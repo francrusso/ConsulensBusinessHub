@@ -236,3 +236,22 @@ Mitigazioni minime per la Fase 1:
 8. **Automazioni sui progetti**: solo con `automations.manage` (D-151); valgono le protezioni della §14; le azioni sui progetti non escono dal Hub.
 9. **Conservazione**: messaggi, reazioni, allegati della chat e storico dei traguardi seguono la politica di conservazione (D-069); in attesa del testo, nessuna cancellazione automatica. La chat entra nell'esportazione dei dati di un dipendente solo per i messaggi scritti da lui.
 
+## 18. Allineamento con ActiveCampaign e ClickUp · APPROVATO (D-161)
+1. **Chiavi**: AC usa `Modules:ActiveCampaign:BaseUrl/ApiToken` (già previste, §14); ClickUp `Modules:ClickUp:ApiToken` e `TeamId`. Solo
+   variabili d'ambiente del Worker sul server, mai nel repository né in chat. Le chiavi di AC e ClickUp danno accesso completo (non
+   esistono chiavi di sola lettura): il codice dell'allineamento usa **solo richieste GET**, verificato dai test.
+2. **Lettura e scrittura separate**: configurare la chiave di AC per leggere **non** deve accendere l'invio di comandi ad AC (tag, liste,
+   campi delle automazioni, §14). Nuova impostazione `Modules:ActiveCampaign:SendCommands`, spenta per default e spenta sul .21: oggi
+   l'invio parte appena la chiave c'è.
+3. **Accensione**: `Modules:Sync:ActiveCampaign:Enabled` e `Modules:Sync:ClickUp:Enabled` (spente per default), `Modules:Sync:IntervalMinutes`
+   (15), `Modules:Sync:FullAt` (02:30). Lo spegnimento (REQ-SYN-008) è un'impostazione: prima si lancia un giro completo dalla pagina di stato.
+4. **Limiti delle API**: AC al massimo 4 richieste al secondo (limite 5), ClickUp al massimo 80 al minuto (limite 100 sul piano base);
+   sulle risposte 429 si aspetta il tempo indicato (`Retry-After`, `X-RateLimit-Reset`). Un giro che fallisce non avanza il `Watermark`.
+5. **Dati**: valgono le esclusioni del primo import (documento d'identità, ID Stripe/PayPal, IP, user agent; pipeline escluse); i
+   consensi marketing restano fuori finché il titolare non decide. Nei log e in `SyncRuns` solo conteggi e messaggi tecnici, mai email,
+   nomi o testi di note.
+6. **Sola lettura nel Hub** (REQ-SYN-005): il controllo è nel server (409 `source_managed`), non solo nell'interfaccia; il registro delle
+   modifiche (audit) registra gli aggiornamenti dell'allineamento come attore "Allineamento ActiveCampaign/ClickUp".
+7. **Stato e avvisi**: solo il Super Amministratore vede lo stato e lancia un giro; se un sistema non ha giri riusciti da più di 2 ore,
+   i Super Amministratori ricevono una notifica nel Hub (una per episodio).
+8. **Hub di test (.21)**: i dati che arrivano sono reali (come il primo import, D-159); valgono le stesse cautele del database di test.

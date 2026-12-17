@@ -22,10 +22,13 @@ namespace ConsulensHub.Tests.Api;
 /// The API with an in-memory database, a controllable clock and a test-only sign-in endpoint
 /// (Google cannot be reached from tests: the session cookie is issued exactly as after a Google sign-in).
 /// </summary>
-public sealed class HubApiFactory(bool supportEnabled = false, bool automationEngine = false, bool timeReport = false, bool chatAudit = false) : WebApplicationFactory<Program>
+public sealed class HubApiFactory(bool supportEnabled = false, bool automationEngine = false, bool timeReport = false, bool chatAudit = false,
+    bool syncEnabled = false) : WebApplicationFactory<Program>
 {
     // Starts at a fixed date before every date the tests set, so a test written today still runs tomorrow (a fake clock cannot go back);
     // tests may move it forward anywhere (cookies are made session cookies, see below).
+    public FakeAcReader AcReader { get; } = new();
+    public FakeClickUpReader ClickUpReader { get; } = new();
     public FakeTimeProvider Clock { get; } = new(new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero));
     private readonly string _databaseName = Guid.NewGuid().ToString();
 
@@ -70,12 +73,15 @@ public sealed class HubApiFactory(bool supportEnabled = false, bool automationEn
         builder.UseSetting("Modules:Commerce:WooWebhookSecret", "segreto-woo-di-prova");
         builder.UseSetting("Modules:ActiveCampaign:BaseUrl", "https://prova.api-us1.com");
         builder.UseSetting("Modules:ActiveCampaign:ApiToken", "chiave-ac-di-prova");
+        builder.UseSetting("Modules:ActiveCampaign:SendCommands", "true");
         builder.UseSetting("Modules:ActiveCampaign:WebhookSecret", "segreto-ac-di-prova");
         builder.UseSetting("Modules:ActiveCampaign:RenewalDateFieldId", "41");
         builder.UseSetting("Modules:ActiveCampaign:SubscriptionStatusFieldId", "42");
         builder.UseSetting("Modules:Calendly:WebhookSigningKey", "chiave-calendly-di-prova");
         builder.UseSetting("Modules:Projects:TimeReportEnabled", timeReport ? "true" : "false");
         builder.UseSetting("Modules:Chat:AuditEnabled", chatAudit ? "true" : "false");
+        builder.UseSetting("Modules:Sync:ActiveCampaign:Enabled", syncEnabled ? "true" : "false");
+        builder.UseSetting("Modules:Sync:ClickUp:Enabled", syncEnabled ? "true" : "false");
         builder.ConfigureServices(services =>
         {
             services.AddDbContext<HubDbContext>(o => o.UseInMemoryDatabase(_databaseName));
@@ -87,6 +93,8 @@ public sealed class HubApiFactory(bool supportEnabled = false, bool automationEn
             services.AddSingleton<ConsulensHub.Core.Modules.Commerce.ICommerceFeed>(Commerce);
             services.AddSingleton<ITidioFileSource>(TidioFiles);
             services.AddSingleton<ConsulensHub.Core.Modules.ActiveCampaign.IActiveCampaignClient>(ActiveCampaign);
+            services.AddSingleton<ConsulensHub.Core.Modules.ActiveCampaign.IAcReader>(AcReader);
+            services.AddSingleton<ConsulensHub.Core.Modules.Sync.IClickUpReader>(ClickUpReader);
             services.AddSingleton<ConsulensHub.Core.Modules.Calendly.ICalendlyClient>(Calendly);
             services.AddSingleton<IStartupFilter, TestSignInStartupFilter>();
             // Elsa runs only in the Worker; tests that need it add it here, in memory.
@@ -128,6 +136,64 @@ public sealed class HubApiFactory(bool supportEnabled = false, bool automationEn
         public Task<long?> FindContactAsync(string email, CancellationToken ct) => Task.FromResult(Contacts.TryGetValue(email, out var id) ? id : (long?)null);
         public Task<IReadOnlyList<ConsulensHub.Core.Modules.ActiveCampaign.AcNamedItem>> ListAsync(string resource, CancellationToken ct) =>
             Task.FromResult<IReadOnlyList<ConsulensHub.Core.Modules.ActiveCampaign.AcNamedItem>>(Lists.TryGetValue(resource, out var l) ? l : []);
+    }
+
+    /// <summary>
+    /// ActiveCampaign read through its API, in memory: items by resource. Paging and the status of deals are honoured, the "updated after"
+    /// filters are not (the alignment must be idempotent anyway); notes asked newest first come newest first.
+    /// </summary>
+    public sealed class FakeAcReader : ConsulensHub.Core.Modules.ActiveCampaign.IAcReader
+    {
+        public Dictionary<string, List<System.Text.Json.Nodes.JsonObject>> Data { get; } = [];
+        public List<string> Calls { get; } = [];
+        public bool IsConfigured => true;
+
+        public void Set(string resource, params object[] items) =>
+            Data[resource] = items.Select(i => (System.Text.Json.Nodes.JsonObject)System.Text.Json.JsonSerializer.SerializeToNode(i)!).ToList();
+
+        public Task<System.Text.Json.Nodes.JsonNode?> GetAsync(string pathAndQuery, CancellationToken ct)
+        {
+            Calls.Add(pathAndQuery);
+            var parts = pathAndQuery.Split('?', 2);
+            var query = (parts.Length > 1 ? parts[1] : "").Split('&', StringSplitOptions.RemoveEmptyEntries)
+                .Select(q => q.Split('=', 2)).ToDictionary(q => Uri.UnescapeDataString(q[0]), q => q.Length > 1 ? Uri.UnescapeDataString(q[1]) : "");
+            var path = parts[0].Split('/');
+            var items = Data.GetValueOrDefault(path[0]) ?? [];
+            if (path.Length > 1)
+            {
+                var one = items.FirstOrDefault(i => i["id"]?.ToString() == path[1]);
+                return Task.FromResult<System.Text.Json.Nodes.JsonNode?>(one is null ? null : new System.Text.Json.Nodes.JsonObject { [path[0].TrimEnd('s')] = one.DeepClone() });
+            }
+            IEnumerable<System.Text.Json.Nodes.JsonObject> list = items;
+            if (query.TryGetValue("filters[status]", out var status)) list = list.Where(i => i["status"]?.ToString() == status);
+            if (query.GetValueOrDefault("orders[cdate]") == "DESC") list = list.OrderByDescending(i => DateTimeOffset.Parse(i["cdate"]!.ToString()));
+            var offset = int.Parse(query.GetValueOrDefault("offset", "0"));
+            var limit = int.Parse(query.GetValueOrDefault("limit", "100"));
+            var page = new System.Text.Json.Nodes.JsonArray(list.Skip(offset).Take(limit).Select(i => (System.Text.Json.Nodes.JsonNode)i.DeepClone()).ToArray());
+            return Task.FromResult<System.Text.Json.Nodes.JsonNode?>(new System.Text.Json.Nodes.JsonObject { [path[0]] = page });
+        }
+    }
+
+    /// <summary>ClickUp read through its API, in memory: the answer of each path (without the query), and the calls made.</summary>
+    public sealed class FakeClickUpReader : ConsulensHub.Core.Modules.Sync.IClickUpReader
+    {
+        public Dictionary<string, Func<IReadOnlyDictionary<string, string>, object?>> Routes { get; } = [];
+        public List<string> Calls { get; } = [];
+        public bool IsConfigured => true;
+        public string TeamId => "900";
+        /// <summary>Set to make every call fail, as when ClickUp is down.</summary>
+        public Exception? FailWith { get; set; }
+
+        public Task<System.Text.Json.Nodes.JsonNode?> GetAsync(string pathAndQuery, CancellationToken ct)
+        {
+            Calls.Add(pathAndQuery);
+            if (FailWith is not null) throw FailWith;
+            var parts = pathAndQuery.Split('?', 2);
+            var query = (parts.Length > 1 ? parts[1] : "").Split('&', StringSplitOptions.RemoveEmptyEntries)
+                .Select(q => q.Split('=', 2)).GroupBy(q => Uri.UnescapeDataString(q[0])).ToDictionary(g => g.Key, g => g.Last().Length > 1 ? Uri.UnescapeDataString(g.Last()[1]) : "");
+            var answer = Routes.TryGetValue(parts[0], out var route) ? route(query) : null;
+            return Task.FromResult(answer is null ? null : System.Text.Json.JsonSerializer.SerializeToNode(answer));
+        }
     }
 
     public sealed class FakeCalendly : ConsulensHub.Core.Modules.Calendly.ICalendlyClient

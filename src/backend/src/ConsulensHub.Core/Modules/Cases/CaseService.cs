@@ -20,7 +20,7 @@ namespace ConsulensHub.Core.Modules.Cases;
 /// changes advisor (D-017). Every change is audited in the same transaction.
 /// </summary>
 public sealed class CaseService(HubDbContext db, PlatformDbContext platform, AuditTrail audit, NotificationService notifications,
-    SupportSettingsService calendarSource, SupportLinkReader links, TimeProvider clock)
+    SupportSettingsService calendarSource, SupportLinkReader links, TimeProvider clock, Sync.SourceGuard guard)
 {
     public const string EntityType = "Case";
     internal const string StartDaysKey = "Cases:Sla:StartDays";
@@ -203,12 +203,13 @@ public sealed class CaseService(HubDbContext db, PlatformDbContext platform, Aud
     /// The activation of a customer whose sale was won (REQ-ATV-002): one per opportunity whatever the number of calls (SourceKey).
     /// Returns the case id, existing or new.
     /// </summary>
-    public async Task<long> OpenActivationAsync(int customerId, long opportunityId, Guid? me, CancellationToken ct)
+    public async Task<long> OpenActivationAsync(int customerId, long opportunityId, Guid activationTypeId, Guid? me, CancellationToken ct)
     {
+        if (!CaseType.ActivationIds.Contains(activationTypeId)) throw new ArgumentException("Not an activation type.", nameof(activationTypeId));
         var key = $"opportunity:{opportunityId}";
         if (await db.Set<Case>().Where(c => c.SourceKey == key).Select(c => (long?)c.Id).SingleOrDefaultAsync(ct) is { } existing) return existing;
         await RequireCustomerAsync(customerId, ct);
-        var type = await RequireTypeAsync(CaseType.ActivationId, ct);
+        var type = await RequireTypeAsync(activationTypeId, ct);
         var c = await OpenAsync(type, type.Name, customerId, null, CaseSource.Opportunity, key, null, null, me, ct);
         if (!await SaveCreationAsync(() => db.Set<Case>().AnyAsync(x => x.SourceKey == key, ct), ct, null))
             return await db.Set<Case>().Where(x => x.SourceKey == key).Select(x => x.Id).SingleAsync(ct);
@@ -232,6 +233,38 @@ public sealed class CaseService(HubDbContext db, PlatformDbContext platform, Aud
         if (!await SaveCreationAsync(() => db.Set<Case>().AnyAsync(x => x.SourceKey == sourceKey, ct), ct, null))
             return (await db.Set<Case>().Where(x => x.SourceKey == sourceKey).Select(x => x.Id).SingleAsync(ct), false);
         return (c.Id, true);
+    }
+
+    /// <summary>
+    /// A case that follows ActiveCampaign or ClickUp (D-159, REQ-SYN-003) moves to the stage it has there. No staff member: the event says where
+    /// the change came from. Returns false when the case was already there.
+    /// </summary>
+    internal async Task<bool> FollowSourceStageAsync(long caseId, Guid stageId, string sourceName, DateTimeOffset at, CancellationToken ct)
+    {
+        var c = await LoadAsync(caseId, ct);
+        if (c.StageId == stageId) return false;
+        var type = await RequireTypeAsync(c.CaseTypeId, ct);
+        var stages = await db.Set<CaseStage>().Where(s => s.CaseTypeId == c.CaseTypeId).OrderBy(s => s.SortOrder).ToListAsync(ct);
+        if (stages.SingleOrDefault(s => s.Id == stageId) is not { } target) return false;
+        var current = stages.Single(s => s.Id == c.StageId);
+        var firstActive = stages.FirstOrDefault(s => s.IsActive) ?? current;
+        var before = c.AuditView();
+        c.MoveTo(target, leavingFirstStage: current.Id == firstActive.Id || current.SortOrder <= firstActive.SortOrder, at);
+        db.Set<CaseEvent>().Add(CaseEvent.Create(c.Id, CaseEventKind.StageChanged, current.Name, target.Name, null, $"Aggiornata da {sourceName}", at));
+        RaiseCaseStageChanged(c, current.Id, target, at);
+        audit.Record(null, "case.stage_followed", EntityType, c.Id, before, c.AuditView());
+        EnqueueStatus(type, c, target, stages.Where(s => s.IsActive).ToList());
+        return true;
+    }
+
+    /// <summary>A case born from an AC deal, or the activation of a sale imported from AC: its stage follows ActiveCampaign (REQ-SYN-003).</summary>
+    internal async Task<bool> FollowsActiveCampaignAsync(Case c, CancellationToken ct)
+    {
+        if (c.Source == CaseSource.ActiveCampaign) return true;
+        if (c.SourceKey is not { } key || !key.StartsWith("opportunity:", StringComparison.Ordinal)
+            || !long.TryParse(key["opportunity:".Length..], System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var oppId))
+            return false;
+        return await db.Set<Crm.Opportunity>().AnyAsync(o => o.Id == oppId && o.AcDealId != null, ct);
     }
 
     /// <summary>Automations can start from a change of stage (REQ-AUT-003).</summary>
@@ -521,6 +554,7 @@ public sealed class CaseService(HubDbContext db, PlatformDbContext platform, Aud
     {
         var c = await LoadAsync(id, ct);
         VersionCheck.Ensure(c, expectedVersion);
+        guard.EnsureEditable(await FollowsActiveCampaignAsync(c, ct), c.ClickUpId != null);
         var type = await RequireTypeAsync(c.CaseTypeId, ct);
         var stages = await db.Set<CaseStage>().Where(s => s.CaseTypeId == c.CaseTypeId).OrderBy(s => s.SortOrder).ToListAsync(ct);
         var target = stages.SingleOrDefault(s => s.Id == stageId) ?? throw HubException.Validation("La fase non appartiene al tipo di questa pratica.");
@@ -596,6 +630,7 @@ public sealed class CaseService(HubDbContext db, PlatformDbContext platform, Aud
     {
         var note = await LoadNoteAsync(caseId, noteId, ct);
         VersionCheck.Ensure(note, expectedVersion);
+        guard.EnsureEditable(note.AcNoteId != null, false);
         await RequireAuthorOrSuperAdminAsync(me, note, ct);
         var before = note.AuditView();
         note.Edit(body, clock.GetUtcNow());
@@ -610,6 +645,7 @@ public sealed class CaseService(HubDbContext db, PlatformDbContext platform, Aud
     {
         var note = await LoadNoteAsync(caseId, noteId, ct);
         VersionCheck.Ensure(note, expectedVersion);
+        guard.EnsureEditable(note.AcNoteId != null, false);
         await RequireAuthorOrSuperAdminAsync(me, note, ct);
         var before = note.AuditView();
         note.Delete(clock.GetUtcNow());
@@ -748,6 +784,11 @@ public sealed class CaseService(HubDbContext db, PlatformDbContext platform, Aud
         var typeIds = cases.Select(c => c.CaseTypeId).Distinct().ToList();
         var types = await db.Set<CaseType>().AsNoTracking().Where(t => typeIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, ct);
         var stages = await db.Set<CaseStage>().AsNoTracking().Where(s => typeIds.Contains(s.CaseTypeId)).ToDictionaryAsync(s => s.Id, ct);
+        // Activations of sales imported from AC follow AC too (REQ-SYN-003).
+        var oppKeys = cases.Where(c => c.SourceKey?.StartsWith("opportunity:", StringComparison.Ordinal) == true).Select(c => c.SourceKey!).ToList();
+        var oppIds = oppKeys.Select(k => long.TryParse(k["opportunity:".Length..], out var v) ? v : 0).ToList();
+        var acActivations = oppIds.Count == 0 ? [] : (await db.Set<Crm.Opportunity>().AsNoTracking().Where(o => oppIds.Contains(o.Id) && o.AcDealId != null)
+            .Select(o => o.Id).ToListAsync(ct)).Select(id => $"opportunity:{id}").ToHashSet();
         var customerIds = cases.Select(c => c.CustomerId).Distinct().ToList();
         var customers = await platform.Customers.Where(c => customerIds.Contains(c.CustomerId)).ToDictionaryAsync(c => c.CustomerId, ct);
         var teamIds = cases.Where(c => c.MicroTeamId is not null).Select(c => c.MicroTeamId!.Value).Distinct().ToList();
@@ -767,7 +808,8 @@ public sealed class CaseService(HubDbContext db, PlatformDbContext platform, Aud
                 c.ServiceName, new CustomerRefView(c.CustomerId, customerName, customer?.Email),
                 c.MicroTeamId is { } t ? new MicroTeamRefView(t, teams.GetValueOrDefault(t, "—")) : null,
                 c.ResponsibleStaffUserId is { } r ? people.GetValueOrDefault(r) : null, c.TaxYear, c.Source, c.OpenedAt, c.StageEnteredAt, c.StartedAt,
-                c.ClosedAt, calendar is null ? null : Evaluate(c, stage, targets, calendar, now), c.Version);
+                c.ClosedAt, calendar is null ? null : Evaluate(c, stage, targets, calendar, now), c.Version)
+            { ManagedBy = guard.ManagedBy(c.Source == CaseSource.ActiveCampaign || (c.SourceKey is { } k && acActivations.Contains(k)), c.ClickUpId != null) };
         }).ToList();
     }
 
@@ -858,10 +900,10 @@ public sealed class CaseService(HubDbContext db, PlatformDbContext platform, Aud
 
     private static CaseProductView ProductView(CaseProduct p) => new(p.Id, p.WooProductId, p.WooVariationId, p.CaseTypeId, p.ServiceName, p.IsActive, p.Version);
 
-    private static CaseNoteView NoteView(CaseNote n, IReadOnlyDictionary<Guid, PersonView> people) =>
+    private CaseNoteView NoteView(CaseNote n, IReadOnlyDictionary<Guid, PersonView> people) =>
         new(n.Id, n.Body, n.AuthorStaffUserId is { } a ? people.GetValueOrDefault(a) : null, n.Source,
             n.Mentions.Select(m => people.GetValueOrDefault(m.StaffUserId)).Where(p => p is not null).Select(p => p!).OrderBy(p => p.Name).ToList(),
-            n.CreatedAt, n.EditedAt, n.Version);
+            n.CreatedAt, n.EditedAt, n.Version) { ManagedBy = guard.ManagedBy(n.AcNoteId != null, false) };
 
     private static string SourceLabel(CaseSource s) => s switch
     {

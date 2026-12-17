@@ -37,6 +37,7 @@ builder.Services.AddHostedService<ForgottenTimerMonitor>();
 builder.Services.AddHostedService<EmailWorker>();
 builder.Services.AddHostedService<CommerceWorker>();
 builder.Services.AddHostedService<ActiveCampaignWorker>();
+builder.Services.AddHostedService<SyncWorker>();
 builder.Services.AddAutomationEngine(builder.Configuration);
 
 var host = builder.Build();

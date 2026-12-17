@@ -33,7 +33,14 @@ public sealed class CrmContact : IVersioned
     public long? AcContactId { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset UpdatedAt { get; private set; }
+    /// <summary>Deleted in the system it comes from (ActiveCampaign, ClickUp): kept in the Hub, out of the lists (B.21).</summary>
+    public DateTimeOffset? SourceRemovedAt { get; private set; }
+    /// <summary>Last change in the system it comes from: an unchanged item is not written again (B.21).</summary>
+    public DateTimeOffset? SourceUpdatedAt { get; private set; }
     public int Version { get; private set; } = 1;
+    internal void MarkSourceRemoved(DateTimeOffset now) => SourceRemovedAt ??= now;
+    internal void MarkSourcePresent() => SourceRemovedAt = null;
+    internal void MarkSourceUpdated(DateTimeOffset at) => SourceUpdatedAt = at;
 
     public string DisplayName => string.Join(' ', new[] { FirstName, LastName }.Where(x => !string.IsNullOrWhiteSpace(x))) is { Length: > 0 } n ? n : Email;
 
@@ -157,7 +164,14 @@ public sealed class Opportunity : IVersioned
     public long? ActivationCaseId { get; private set; }
     public long? AcDealId { get; private set; }
     public Guid? CreatedByStaffUserId { get; private set; }
+    /// <summary>Deleted in the system it comes from (ActiveCampaign, ClickUp): kept in the Hub, out of the lists (B.21).</summary>
+    public DateTimeOffset? SourceRemovedAt { get; private set; }
+    /// <summary>Last change in the system it comes from: an unchanged item is not written again (B.21).</summary>
+    public DateTimeOffset? SourceUpdatedAt { get; private set; }
     public int Version { get; private set; } = 1;
+    internal void MarkSourceRemoved(DateTimeOffset now) => SourceRemovedAt ??= now;
+    internal void MarkSourcePresent() => SourceRemovedAt = null;
+    internal void MarkSourceUpdated(DateTimeOffset at) => SourceUpdatedAt = at;
 
     public string Number => $"{NumberPrefix}{Id}";
     public bool IsOpen => Stage is OpportunityStage.ToContact or OpportunityStage.InContact;
@@ -315,7 +329,11 @@ public sealed class CrmNote : IVersioned
     public DateTimeOffset CreatedAt { get; private set; }
     public DateTimeOffset? EditedAt { get; private set; }
     public DateTimeOffset? DeletedAt { get; private set; }
+    /// <summary>Deleted in the system it comes from (ActiveCampaign, ClickUp): kept in the Hub, out of the lists (B.21).</summary>
+    public DateTimeOffset? SourceRemovedAt { get; private set; }
     public int Version { get; private set; } = 1;
+    internal void MarkSourceRemoved(DateTimeOffset now) => SourceRemovedAt ??= now;
+    internal void MarkSourcePresent() => SourceRemovedAt = null;
     public IReadOnlyCollection<CrmNoteMention> Mentions => _mentions;
 
     private CrmNote() { }

@@ -162,7 +162,7 @@ function NewCaseDialog({ types, defaultTypeId, onClose, customer: fixedCustomer 
   const [customer, setCustomer] = useState<PickedCustomer | null>(fixedCustomer ?? null)
   const type = types.find((t) => t.id === typeId)
   const isTaxReturn = type?.code === 'TaxReturn'
-  const namedByType = isTaxReturn || type?.code === 'Activation' // the service is the type itself
+  const namedByType = isTaxReturn || !!type?.code.startsWith('Activation') // the service is the type itself (D-162: one per regime)
   const [service, setService] = useState('')
   const [taxYear, setTaxYear] = useState(() => String(new Date().getFullYear() - 1))
   const [key] = useState(() => crypto.randomUUID())

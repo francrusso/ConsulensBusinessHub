@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { RiDeleteBinLine } from '@remixicon/react'
 import { ConfirmDialog } from '@/components/common/ConfirmDialog'
+import { ManagedNotice } from '@/components/common/ManagedNotice'
 import { ListMessage, PageHeader } from '@/components/common/PageHeader'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -30,6 +31,8 @@ function TaskView({ detail }: { detail: TaskDetail }) {
   const t = detail.task
   const navigate = useNavigate()
   const canWrite = useCan('tasks.write')
+  // From ClickUp while it is aligned: the task itself is read only, checklist, subtasks, time, files and comments of the Hub stay free.
+  const editable = canWrite && !t.readOnly
   const staff = useStaff()
   const teams = useMicroTeams()
   const [title, setTitle] = useState(t.title)
@@ -43,45 +46,46 @@ function TaskView({ detail }: { detail: TaskDetail }) {
 
   return (
     <>
-      <PageHeader title="Attività" actions={canWrite && (
+      <PageHeader title="Attività" actions={editable && (
         <Button variant="outline" onClick={() => setConfirmDelete(true)}><RiDeleteBinLine aria-hidden /> Elimina</Button>
       )} />
       <div className="grid xl:grid-cols-[1fr_320px]">
         <div className="min-w-0 px-5 py-5 xl:border-r">
+          <ManagedNotice managedBy={t.managedBy} what="L'attività" />
           {detail.parent && (
             <Link to={`/attivita/${detail.parent.id}`} className="mb-1 inline-block text-[13px] text-muted-foreground hover:text-primary">
               Sotto-attività di «{detail.parent.title}»
             </Link>
           )}
           <label htmlFor="task-title-edit" className="sr-only">Titolo</label>
-          <Input id="task-title-edit" value={title} disabled={!canWrite} onChange={(e) => setTitle(e.target.value)}
+          <Input id="task-title-edit" value={title} disabled={!editable} onChange={(e) => setTitle(e.target.value)}
             onBlur={() => title.trim() && title !== t.title && update.mutate({ title })}
             className="h-11 border-transparent text-[20px] font-medium md:text-[20px] text-title shadow-none hover:border-border" />
           <div className="mt-4">
             <label htmlFor="task-desc-edit" className="mb-1.5 block text-sm text-muted-foreground">Descrizione</label>
-            <textarea id="task-desc-edit" className={textareaClass} value={description} disabled={!canWrite} maxLength={10000}
+            <textarea id="task-desc-edit" className={textareaClass} value={description} disabled={!editable} maxLength={10000}
               onChange={(e) => setDescription(e.target.value)}
               onBlur={() => description !== (detail.description ?? '') && update.mutate(description.trim() ? { description } : { clearDescription: true })} />
           </div>
           <Subtasks detail={detail} canWrite={canWrite} />
           <Checklist detail={detail} canWrite={canWrite} />
-          <Dependencies detail={detail} canWrite={canWrite} />
+          <Dependencies detail={detail} canWrite={editable} />
           <TaskTimeSection taskId={t.id} canWrite={canWrite} />
           <WorkAttachments owner="tasks" ownerId={t.id} canWrite={canWrite} variant="section" />
-          <Comments taskId={t.id} canWrite={canWrite} />
+          <Comments taskId={t.id} canWrite={canWrite} fromClickUp={!!t.managedBy} />
         </div>
         <aside className="flex flex-col gap-4 px-5 py-5 text-sm">
           <Field label="Stato">
-            <Select value={t.status} disabled={!canWrite} onValueChange={(v) => status.send({ status: v as TaskStatus })}>
+            <Select value={t.status} disabled={!editable} onValueChange={(v) => status.send({ status: v as TaskStatus })}>
               <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>{(Object.keys(statusLabels) as TaskStatus[]).map((s) => <SelectItem key={s} value={s}>{statusLabels[s]}</SelectItem>)}</SelectContent>
             </Select>
           </Field>
           <Field label="Priorità">
-            <PrioritySelect value={t.priority ?? 'None'} disabled={!canWrite} onChange={(priority) => update.mutate({ priority })} />
+            <PrioritySelect value={t.priority ?? 'None'} disabled={!editable} onChange={(priority) => update.mutate({ priority })} />
           </Field>
           <Field label="Responsabile">
-            <Select value={assignee} disabled={!canWrite} onValueChange={(v) => update.mutate({
+            <Select value={assignee} disabled={!editable} onValueChange={(v) => update.mutate({
               changeAssignee: true,
               assigneeStaffUserId: v.startsWith('p:') ? v.slice(2) : null,
               assigneeMicroTeamId: v.startsWith('t:') ? v.slice(2) : null,
@@ -94,10 +98,10 @@ function TaskView({ detail }: { detail: TaskDetail }) {
             </Select>
           </Field>
           <Field label="Partecipanti">
-            <Participants detail={detail} canWrite={canWrite} meId={me?.id} />
+            <Participants detail={detail} canWrite={editable} meId={me?.id} />
           </Field>
-          <ScheduleFields key={`${t.id}:${t.version}`} detail={detail} canWrite={canWrite} />
-          <RecurrenceField detail={detail} canWrite={canWrite} />
+          <ScheduleFields key={`${t.id}:${t.version}`} detail={detail} canWrite={editable} />
+          <RecurrenceField detail={detail} canWrite={editable} />
           <Field label="Collegata a">
             <div className="flex flex-col gap-1">
               {t.customer ? <Link to={`/clienti/${t.customer.customerId}`} className="text-secondary">{t.customer.name}</Link> : <span className="text-muted-foreground">Nessun cliente</span>}
@@ -160,7 +164,7 @@ function Checklist({ detail, canWrite }: { detail: TaskDetail; canWrite: boolean
   )
 }
 
-function Comments({ taskId, canWrite }: { taskId: number; canWrite: boolean }) {
+function Comments({ taskId, canWrite, fromClickUp }: { taskId: number; canWrite: boolean; fromClickUp: boolean }) {
   const comments = useTaskComments(taskId)
   const [body, setBody] = useState('')
   const [key, setKey] = useState(() => crypto.randomUUID())
@@ -172,7 +176,7 @@ function Comments({ taskId, canWrite }: { taskId: number; canWrite: boolean }) {
       <ul className="flex flex-col gap-3">
         {comments.data?.map((c) => (
           <li key={c.id} className="rounded-[10px] border p-3">
-            <div className="text-[12px] text-muted-foreground">{c.author?.name ?? c.importedAuthorName ?? 'Sistema'} · {formatDateTime(c.createdAt)}{c.editedAt ? ' · modificato' : ''}</div>
+            <div className="text-[12px] text-muted-foreground">{c.author?.name ?? c.importedAuthorName ?? 'Sistema'} · {formatDateTime(c.createdAt)}{c.editedAt ? ' · modificato' : ''}{fromClickUp && !c.managedBy ? ' · solo nel Hub' : ''}</div>
             <p className="mt-1 text-sm whitespace-pre-wrap text-title">{c.body}</p>
           </li>
         ))}

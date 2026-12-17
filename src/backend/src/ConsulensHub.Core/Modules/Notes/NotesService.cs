@@ -25,7 +25,7 @@ public sealed record TimelinePage(IReadOnlyList<TimelineItem> Items, string? Nex
 /// Internal notes with mentions (D-034) and contact logs (REQ-CLI-008) on a customer, plus the timeline that shows them
 /// (REQ-CLI-004, composed when read: DATABASE_SCHEMA B.4). Every change is audited in the same transaction.
 /// </summary>
-public sealed class NotesService(HubDbContext db, PlatformDbContext platform, AuditTrail audit, NotificationService notifications, TimeProvider clock)
+public sealed class NotesService(HubDbContext db, PlatformDbContext platform, AuditTrail audit, NotificationService notifications, TimeProvider clock, Sync.SourceGuard guard)
 {
     public const string EntityType = "CustomerNote";
 
@@ -46,6 +46,7 @@ public sealed class NotesService(HubDbContext db, PlatformDbContext platform, Au
     {
         var note = await LoadNoteAsync(noteId, ct);
         VersionCheck.Ensure(note, expectedVersion);
+        guard.EnsureEditable(note.Source == NoteSource.ActiveCampaign, false);
         if (note.DeletedAt is not null) throw HubException.Conflict("La nota è stata cancellata.");
         await RequireAuthorOrSuperAdminAsync(actorId, note, ct);
         var before = note.AuditView();
@@ -61,6 +62,7 @@ public sealed class NotesService(HubDbContext db, PlatformDbContext platform, Au
     {
         var note = await LoadNoteAsync(noteId, ct);
         VersionCheck.Ensure(note, expectedVersion);
+        guard.EnsureEditable(note.Source == NoteSource.ActiveCampaign, false);
         if (note.DeletedAt is not null) return;
         await RequireAuthorOrSuperAdminAsync(actorId, note, ct);
         var before = note.AuditView();
@@ -75,6 +77,7 @@ public sealed class NotesService(HubDbContext db, PlatformDbContext platform, Au
         if (!await IsSuperAdminAsync(actorId, ct)) throw HubException.Forbidden("Solo un Super Amministratore può recuperare una nota cancellata.");
         var note = await LoadNoteAsync(noteId, ct);
         VersionCheck.Ensure(note, expectedVersion);
+        guard.EnsureEditable(note.Source == NoteSource.ActiveCampaign, false);
         if (note.DeletedAt is null) return note;
         var before = note.AuditView();
         note.Restore();

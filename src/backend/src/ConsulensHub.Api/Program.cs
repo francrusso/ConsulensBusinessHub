@@ -1,3 +1,4 @@
+using ConsulensHub.Api.Sync;
 using ConsulensHub.Api.Auth;
 using ConsulensHub.Api.Cases;
 using ConsulensHub.Api.Crm;
@@ -91,6 +92,7 @@ api.MapEmailEndpoints();
 api.MapCommerceEndpoints();
 api.MapAutomationEndpoints();
 api.MapIntegrationEndpoints();
+api.MapSyncEndpoints();
 app.MapLeadFormEndpoints();
 app.MapPublicEmailEndpoints();
 app.MapPublicCommerceEndpoints();

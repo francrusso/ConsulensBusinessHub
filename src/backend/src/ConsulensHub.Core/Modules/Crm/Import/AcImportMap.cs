@@ -14,8 +14,32 @@ public sealed record AcRegimeStage(OpportunityStage? OpenStage, string? Activati
 /// The rules of D-124 that turn ActiveCampaign pipelines and stages into opportunities, activations and cases. Names are compared
 /// after <see cref="Normalize"/>, so symbols, brackets and case in AC titles ("✔ PARTITA IVA [OPERATIVA]") do not matter.
 /// </summary>
+/// <summary>Where a deal of a regime pipeline lands in the Hub (D-124): the same for the first import and the alignment (D-159).</summary>
+public sealed record AcDealOutcome(OpportunityStage Stage, LostReason? Reason, string? LostNote, DateTimeOffset? ClosedAt, string? ActivationStage,
+    bool PaidNotContinued, bool ClosedAsStale);
+
 public static partial class AcImportMap
 {
+    /// <summary>
+    /// Won, lost, open or closed for no movement in AC for <paramref name="staleDays"/> days (D-066); after the purchase a sale is won even when
+    /// AC marked it lost (paid, activation not continued).
+    /// </summary>
+    public static AcDealOutcome RegimeOutcome(AcRegimeStage stage, string status, DateTimeOffset updated, DateTimeOffset now, int staleDays)
+    {
+        if (stage.OpenStage is { } open)
+        {
+            if (status == "1") return new(OpportunityStage.Won, null, null, updated, null, false, false);
+            if (status == "2") return new(OpportunityStage.Lost, LostReason.Other, "Chiusa come persa in ActiveCampaign.", updated, null, false, false);
+            if (updated < now.AddDays(-staleDays))
+                return new(OpportunityStage.Lost, LostReason.NoAnswer,
+                    $"Chiusa all'import: nessun movimento in ActiveCampaign da oltre {staleDays} giorni (D-066).", now, null, false, true);
+            return new(open, null, null, null, null, false, false);
+        }
+        return status == "2"
+            ? new(OpportunityStage.Won, null, null, updated, null, true, false)
+            : new(OpportunityStage.Won, null, null, updated, stage.ActivationStage, false, false);
+    }
+
     public static string Normalize(string? text)
     {
         var sb = new StringBuilder();

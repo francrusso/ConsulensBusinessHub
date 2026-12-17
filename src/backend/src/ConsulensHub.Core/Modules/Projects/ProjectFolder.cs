@@ -21,7 +21,11 @@ public sealed class ProjectFolder : IVersioned
     public bool IsArchived { get; private set; }
     public string? ClickUpId { get; private set; }
     public DateTimeOffset CreatedAt { get; private set; }
+    /// <summary>Deleted in the system it comes from (ActiveCampaign, ClickUp): kept in the Hub, out of the lists (B.21).</summary>
+    public DateTimeOffset? SourceRemovedAt { get; private set; }
     public int Version { get; private set; } = 1;
+    internal void MarkSourceRemoved(DateTimeOffset now) => SourceRemovedAt ??= now;
+    internal void MarkSourcePresent() => SourceRemovedAt = null;
 
     private ProjectFolder() { }
 

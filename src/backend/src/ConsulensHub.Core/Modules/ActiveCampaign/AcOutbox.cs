@@ -12,7 +12,8 @@ public sealed class AcOutbox(HubDbContext db, IOptions<ActiveCampaignOptions> op
 {
     private readonly ActiveCampaignOptions _o = options.Value;
 
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(_o.BaseUrl) && !string.IsNullOrWhiteSpace(_o.ApiToken);
+    /// <summary>Commands are queued only when they will be sent: key present and sending switched on (SECURITY §18.2).</summary>
+    public bool IsConfigured => _o.SendCommands && !string.IsNullOrWhiteSpace(_o.BaseUrl) && !string.IsNullOrWhiteSpace(_o.ApiToken);
     public ActiveCampaignOptions Options => _o;
 
     public void Upsert(string email, string? firstName, string? lastName, string? phone, bool marketing, long? runId) =>

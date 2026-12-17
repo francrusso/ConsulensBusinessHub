@@ -4,6 +4,7 @@ import { DirectEmails } from '@/features/email/DirectEmails'
 import { Link, useParams } from 'react-router'
 import { RiAddLine, RiCheckLine, RiCloseLine, RiTimeLine } from '@remixicon/react'
 import { ListMessage, PageHeader, StatusChip, TintedButton } from '@/components/common/PageHeader'
+import { ManagedNotice } from '@/components/common/ManagedNotice'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -32,6 +33,8 @@ function OpportunityView({ detail }: { detail: OpportunityDetail }) {
   const o = detail.opportunity
   const c = detail.contact
   const canWrite = useCan('crm.write')
+  // A sale from ActiveCampaign follows it while aligned: stage, owner, regime and value change there (REQ-SYN-005).
+  const editable = canWrite && !o.readOnly
   const open = o.stage === 'ToContact' || o.stage === 'InContact'
   return (
     <>
@@ -51,9 +54,13 @@ function OpportunityView({ detail }: { detail: OpportunityDetail }) {
           )}
           {c.customerId && <Link to={`/clienti/${c.customerId}`} className="font-medium text-secondary">È cliente: {c.customerName ?? `#${c.customerId}`}</Link>}
           {o.activationCaseId && <Link to={`/pratiche/${o.activationCaseId}`} className="font-medium text-secondary">Attivazione PR-{o.activationCaseId}</Link>}
+          {o.stage === 'Won' && !o.activationCaseId && (!o.taxRegime || o.taxRegime === 'Other') && (
+            <span className="text-[#8a5a00]">Attivazione in attesa del regime: indicalo nei dettagli</span>
+          )}
         </div>
       </div>
-      <StageBar o={o} canWrite={canWrite} />
+      {o.managedBy && <div className="px-5 pt-4"><ManagedNotice managedBy={o.managedBy} what="L'opportunità" /></div>}
+      <StageBar o={o} canWrite={editable} />
       <div className="grid gap-0 xl:grid-cols-[1fr_340px]">
         <div className="min-w-0 xl:border-r">
           <TasksSection o={o} canWrite={canWrite} />
@@ -62,7 +69,7 @@ function OpportunityView({ detail }: { detail: OpportunityDetail }) {
           <HistorySection id={o.id} />
         </div>
         <aside className="flex flex-col">
-          <DetailsSection o={o} canWrite={canWrite} />
+          <DetailsSection o={o} canWrite={editable} />
           <PersonCalls contactId={c.id} heading="h3" />
           <PersonAutomations person={{ opportunityId: o.id }} heading="h3" />
           <Panel title="Contatto">
