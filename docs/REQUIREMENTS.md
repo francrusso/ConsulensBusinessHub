@@ -238,6 +238,7 @@ esportati (REQ-CRM-008, REQ-PRJ-109) resta per il primo caricamento.
 | REQ-SYN-007 | **Stato dell'allineamento** visibile al Super Amministratore: ultimo giro riuscito per sistema, elementi aggiornati, errori; avviso se un sistema non si aggiorna da più di 2 ore | PROPOSTA AI |
 | REQ-SYN-008 | **Spegnimento per sistema** (passaggio definitivo al Hub): si spegne con una impostazione; prima dell'ultimo giro si fa un allineamento completo; da quel momento i dati diventano modificabili nel Hub e la fonte è il Hub | PROPOSTA AI |
 | REQ-SYN-009 | **Sicurezza:** chiavi API solo sul server (variabili d'ambiente), sola lettura verso AC e ClickUp, richieste distanziate entro i limiti delle API, registro delle letture (quante richieste, quanti elementi) senza dati personali nei log | SECURITY · PROPOSTA AI |
+| REQ-SYN-010 | **Aggiornamento immediato** tramite webhook di ActiveCampaign e ClickUp: a ogni modifica la notifica fa rileggere subito l'elemento cambiato; il giro ogni 15 minuti resta come rete di sicurezza | D-164 · **FUTURA**, da approvare |
 
 ## AUT — Automazioni (Fase 4 completa) · APPROVATI (D-130)
 

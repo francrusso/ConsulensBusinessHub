@@ -1355,3 +1355,18 @@ Vedi `OPEN_ISSUES.md` (OI-01 … OI-16).
 - Nomi nel menu: "Vendite" diventa **Pipeline contatti** (stesso indirizzo `/vendite`), "Assistenza" nel CRM diventa **Chat Assistenza**.
 - Alternative scartate: solo restyling con le funzioni nuove rinviate; nuove schermate solo lato frontend.
 
+### D-164 — Allineamento immediato con ActiveCampaign e ClickUp (webhook): prossima implementazione
+- Stato: **CONFERMATO come funzionalità futura** (richiesta dell'utente, 18/12/2026) · estende D-159. Requisiti, modello dati, API e
+  sicurezza da scrivere e approvare prima del codice (REQ-SYN-010, oggi FUTURA).
+- Decisione: oltre al giro ogni 15 minuti (D-159), il Hub deve aggiornarsi **subito** quando qualcosa cambia in ActiveCampaign o in
+  ClickUp, ricevendo le loro notifiche (webhook) invece di aspettare il giro successivo.
+- Proposta AI (da confermare con i requisiti):
+  - ActiveCampaign: webhook su contatto aggiunto/modificato, offerta aggiunta/modificata o cambio di fase, nota aggiunta; ClickUp: webhook
+    registrato via API sugli eventi delle attività (create, aggiornate, cambio stato, commenti), con verifica della firma (`X-Signature`).
+  - La notifica entra in coda e il Worker rilegge dall'API solo l'elemento indicato, con le stesse regole del giro periodico (sola lettura,
+    persone per email, pratiche e disdette che seguono la fonte). Nessun dato preso alla cieca dal corpo della notifica.
+  - Il giro ogni 15 minuti e quello notturno restano come rete di sicurezza per le notifiche perse.
+  - Endpoint pubblici con segreto nell'indirizzo o firma, come i webhook già previsti (Brevo, WooCommerce, AC disiscrizioni).
+- Dipende da: Hub raggiungibile da Internet per i webhook (D-061 reverse proxy, D-156 esposizione ancora da decidere) e chiavi API
+  configurate sul server.
+

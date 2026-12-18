@@ -232,11 +232,45 @@ importato riceve offerte.
 
 ## 8. Aggiornare il Hub di test
 
-1. Sul Mac: rigenerare `migrations.sql` e i pacchetti (passi 2.2 e 3).
-2. Sul server: fermare il pool `ConsulensHub` e il servizio `ConsulensHub Worker`.
-3. Eseguire `migrations.sql` con `hub_migrations` (applica solo le nuove).
-4. Sostituire i file in `api` e `worker` (la configurazione resta: è nelle variabili d'ambiente).
-5. Avviare pool e servizio, e rifare i controlli 1, 2 e 7 del passo 6.
+1. Sul Mac: rigenerare `migrations.sql` e i pacchetti (passi 2.2 e 3). **Lo script va eseguito a ogni aggiornamento**, anche
+   quando l'ultima modifica non tocca il database: il server può essere indietro di più commit, e senza le migrazioni mancanti
+   le pagine rispondono "An error occurred while processing your request." (colonne o tabelle che non esistono).
+2. Sul server: fermare **solo** l'Hub. Mai `iisreset`: ferma tutti i siti IIS del .21, compresi test e demo della Piattaforma.
+   Nel Prompt dei comandi come amministratore (in PowerShell scrivere il percorso per esteso,
+   `C:\Windows\System32\inetsrv\appcmd.exe`, e sempre `sc.exe`, non `sc`):
+   ```bat
+   %windir%\system32\inetsrv\appcmd.exe stop site /site.name:ConsulensHub
+   %windir%\system32\inetsrv\appcmd.exe stop apppool /apppool.name:ConsulensHub
+   sc.exe stop ConsulensHubWorker
+   ```
+3. Controllare che sia tutto fermo **prima di copiare**, altrimenti la copia fallisce con "impossibile accedere al file" (file in uso):
+   - `sc.exe query ConsulensHubWorker` deve dire `STOPPED` (con `STOP_PENDING` aspettare qualche secondo). Se resta acceso:
+     `taskkill /im ConsulensHub.Worker.exe /f`, poi ricontrollare, perché Windows può riavviarlo da solo dopo una chiusura forzata;
+   - `%windir%\system32\inetsrv\appcmd.exe list wp` non deve mostrare righe con `applicationPool:ConsulensHub`. Se ce n'è una,
+     `taskkill /pid <numero> /f` **solo** su quel numero: le altre righe sono i pool degli altri siti;
+   - se la copia fallisce ancora: *Monitoraggio risorse › CPU › Handle associati*, cercare `ConsulensBusinessHubDeploy` per vedere
+     chi tiene aperto il file (anche antivirus o una finestra di Esplora file).
+4. Eseguire `migrations.sql` con `hub_migrations` (applica solo le nuove). In Management Studio controllare che sia selezionato il
+   database `ConsulensBusinessHub`. Uno `1` tra i risultati è normale (righe aggiornate da una migrazione); gli errori sono nella
+   scheda *Messages*. Controllo: `SELECT COUNT(*) FROM ConsulensBusinessHub.dbo.__EFMigrationsHistory;` = numero di migrazioni
+   nel repository.
+5. Fare una copia di sicurezza e sostituire i file (la configurazione resta: è nelle variabili d'ambiente). `allegati`, `chiavi` e
+   `worker-dati` non si toccano:
+   ```bat
+   robocopy C:\ConsulensBusinessHubDeploy\api C:\ConsulensBusinessHubDeploy\backup-api /MIR
+   robocopy C:\ConsulensBusinessHubDeploy\worker C:\ConsulensBusinessHubDeploy\backup-worker /MIR
+   robocopy <cartella dei pacchetti>\api C:\ConsulensBusinessHubDeploy\api /E
+   robocopy <cartella dei pacchetti>\worker C:\ConsulensBusinessHubDeploy\worker /E
+   ```
+   Nel riepilogo di `robocopy` la colonna **FAILED** deve essere 0. Per tornare indietro: rifare il passo 2 e copiare `backup-api` e
+   `backup-worker` al loro posto con `/MIR`.
+6. Avviare solo l'Hub:
+   ```bat
+   %windir%\system32\inetsrv\appcmd.exe start apppool /apppool.name:ConsulensHub
+   %windir%\system32\inetsrv\appcmd.exe start site /site.name:ConsulensHub
+   sc.exe start ConsulensHubWorker
+   ```
+7. Rifare i controlli 1, 2 e 7 del passo 6 e ricaricare l'Hub con Ctrl+F5 (il browser può tenere in cache l'interfaccia vecchia).
 
 ### 8.1 Allineamento con ActiveCampaign e ClickUp (D-159)
 - Le variabili `Modules__Sync__*`, `Modules__ActiveCampaign__BaseUrl/ApiToken` e `Modules__ClickUp__*` vanno **sia** nel pool `ConsulensHub`
